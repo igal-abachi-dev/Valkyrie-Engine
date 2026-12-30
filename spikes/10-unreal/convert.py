@@ -68,7 +68,7 @@ def material(kind, v, tint):
     if kind == 9:
         k = (tint & 255) % 37 * 4 // 37
         a, b, mix = (0.05, 0.12, 0.03), (0.12, 0.22, 0.05), (k + 0.5) / 4
-        return f"leaves{k}", flat([x + (y - x) * mix for x, y in zip(a, b)])
+        return f"leaves{k}", {"master": "leaves", "colour": [x + (y - x) * mix for x, y in zip(a, b)]}
     if kind == 10:
         return f"paint{tint % 6}", flat(PAINT[tint % 6], rough=0.22, metal=0.35)
     if kind == 11:
@@ -145,6 +145,48 @@ def unreal_placement(m):
     return {"at": [m[3] * 100, m[11] * 100, m[7] * 100], "axes": axes, "scale": scale}
 
 
+def foliage_png(path, size=1024):
+    """Spike 9's generated leaf pattern (main.cpp, texture layer 5), so both use the same art."""
+    import zlib
+
+    def hashed(x, y, s):
+        h = (x * 374761393 + y * 668265263 + s * 2246822519) & 0xffffffff
+        h = ((h ^ (h >> 13)) * 1274126177) & 0xffffffff
+        return ((h ^ (h >> 16)) & 0xffff) / 65535.0
+
+    def lattice(cells, s):
+        grid = [[hashed(a, b, s) for a in range(cells)] for b in range(cells)]
+        steps = []
+        for n in range(size):
+            f = n / size * cells
+            i = int(f)
+            t = f - i
+            steps.append((i % cells, (i + 1) % cells, t * t * (3 - 2 * t)))
+        return grid, steps
+
+    first, second = lattice(48, 12), lattice(96, 13)
+    rows = bytearray()
+    for y in range(size):
+        lines = []
+        for grid, steps in (first, second):
+            a, b, t = steps[y]
+            lines.append(([p + (q - p) * t for p, q in zip(grid[a], grid[b])], steps))
+        rows.append(0)
+        for x in range(size):
+            k = 1.0
+            for line, steps in lines:
+                a, b, t = steps[x]
+                k *= line[a] + (line[b] - line[a]) * t
+            k = 0.35 + 1.3 * k + 0.3 * hashed(x, y, 5)
+            rows.append(max(0, min(255, int(k * 127.5))))
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 0, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b""))
+
+
 def main():
     scene, materials_json, out = map(pathlib.Path, sys.argv[1:4])
     (out / "mesh").mkdir(parents=True, exist_ok=True)
@@ -218,6 +260,7 @@ def main():
         "materials": used, "textures": json.loads(materials_json.read_text()),
     }
     (out / "scene.json").write_text(json.dumps(description))
+    foliage_png(out / "foliage.png")
     print(f"meshes {len(meshes)} ({triangles / 1e6:.2f} M triangles), groups {len(groups)}, materials {len(used)}, lights {len(lights)}")
 
 

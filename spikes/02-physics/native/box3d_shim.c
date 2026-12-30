@@ -130,6 +130,7 @@ void b3s_weld(void* p, int a, int b) {
     j.base.localFrameA.q = b3Quat_identity;
     j.base.localFrameB.p = (b3Vec3){-half.x, -half.y, -half.z};
     j.base.localFrameB.q = b3Quat_identity;
+    j.base.collideConnected = true; // as in Jolt and Rapier
     if (w->weld_count == w->weld_capacity) {
         w->weld_capacity = w->weld_capacity ? w->weld_capacity * 2 : 256;
         w->welds = realloc(w->welds, (size_t)w->weld_capacity * sizeof(b3JointId));

@@ -1,0 +1,20 @@
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8] jolt threads=8 ticks=1800 mean_ms=9.975 p99_ms=12.217 escaped=0 errors=0 final=0719c7f6d4db9123
+[PHYSX_CCD=fast PHYSX_SOLVER=tgs PHYSX_POS=8] physx threads=8 ticks=1800 mean_ms=7.752 p99_ms=15.349 escaped=0 errors=0 final=91ea0e644726ec97
+[PHYSX_CCD=fast] physx threads=8 ticks=1800 mean_ms=5.073 p99_ms=6.761 escaped=0 errors=0 final=900710336fc57420
+[RAPIER_HZ=60 RAPIER_ITERS=8] rapier threads=8 ticks=1800 mean_ms=6.433 p99_ms=8.462 escaped=0 errors=0 final=b3204cf52afab98c
+[X_=1] box3d threads=8 ticks=1800 mean_ms=3.701 p99_ms=4.779 escaped=0 errors=0 final=a5f64f22724d45d2
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8] jolt threads=16 ticks=1800 mean_ms=9.539 p99_ms=11.416 escaped=0 errors=0 final=0719c7f6d4db9123
+[PHYSX_CCD=fast PHYSX_SOLVER=tgs PHYSX_POS=8] physx threads=16 ticks=1800 mean_ms=9.507 p99_ms=52.947 escaped=0 errors=0 final=91ea0e644726ec97
+[PHYSX_CCD=fast] physx threads=16 ticks=1800 mean_ms=6.785 p99_ms=14.159 escaped=0 errors=0 final=900710336fc57420
+[RAPIER_HZ=60 RAPIER_ITERS=8] rapier threads=16 ticks=1800 mean_ms=6.029 p99_ms=7.461 escaped=0 errors=0 final=b3204cf52afab98c
+[X_=1] box3d threads=16 ticks=1800 mean_ms=3.107 p99_ms=4.018 escaped=0 errors=0 final=a5f64f22724d45d2
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8] jolt threads=8 ticks=1800 mean_ms=10.100 p99_ms=12.276 escaped=0 errors=0 final=0719c7f6d4db9123
+[PHYSX_CCD=fast PHYSX_SOLVER=tgs PHYSX_POS=8] physx threads=8 ticks=1800 mean_ms=7.928 p99_ms=15.228 escaped=0 errors=0 final=91ea0e644726ec97
+[PHYSX_CCD=fast] physx threads=8 ticks=1800 mean_ms=5.143 p99_ms=6.786 escaped=0 errors=0 final=900710336fc57420
+[RAPIER_HZ=60 RAPIER_ITERS=8] rapier threads=8 ticks=1800 mean_ms=6.448 p99_ms=8.313 escaped=0 errors=0 final=b3204cf52afab98c
+[X_=1] box3d threads=8 ticks=1800 mean_ms=3.602 p99_ms=4.631 escaped=0 errors=0 final=a5f64f22724d45d2
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8] jolt threads=16 ticks=1800 mean_ms=9.100 p99_ms=10.969 escaped=0 errors=0 final=0719c7f6d4db9123
+[PHYSX_CCD=fast PHYSX_SOLVER=tgs PHYSX_POS=8] physx threads=16 ticks=1800 mean_ms=9.813 p99_ms=59.433 escaped=0 errors=0 final=91ea0e644726ec97
+[PHYSX_CCD=fast] physx threads=16 ticks=1800 mean_ms=6.363 p99_ms=14.628 escaped=0 errors=0 final=900710336fc57420
+[RAPIER_HZ=60 RAPIER_ITERS=8] rapier threads=16 ticks=1800 mean_ms=6.086 p99_ms=7.615 escaped=0 errors=0 final=b3204cf52afab98c
+[X_=1] box3d threads=16 ticks=1800 mean_ms=3.094 p99_ms=4.058 escaped=0 errors=0 final=a5f64f22724d45d2

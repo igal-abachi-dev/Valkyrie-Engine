@@ -9,7 +9,7 @@ Written 30 December 2026. Test machine: Ryzen 9 5900X, RTX 2070 SUPER 8 GB, 32 G
 | # | Question | Answer | Verdict |
 |---|---|---|---|
 | 1 | Use Bevy or our own core? | Both are fast enough. Full Bevy rebuilds too slowly | Own core or trimmed Bevy pass |
-| 2 | Is physics deterministic? | Yes, in all three engines | Pass on AMD; Intel untested |
+| 2 | Is physics deterministic? | Yes, in Jolt, Box3D and Rapier | Pass on AMD; Intel untested |
 | 3 | Can we snapshot and replay? | Yes, exactly, 20 branches | Pass |
 | 4 | Can ray tracing keep up with changing geometry? | Yes, with cluster structures | Pass on NVIDIA; AMD untested |
 | 5 | Does a lit night city fit 16.6 ms? | Yes at 1080p; at 1440p with the hybrid | Pass with hybrid |
@@ -17,7 +17,7 @@ Written 30 December 2026. Test machine: Ryzen 9 5900X, RTX 2070 SUPER 8 GB, 32 G
 | 7 | Can scripts be sandboxed and scenes merged? | Yes | Pass |
 | 8 | Rasterise or ray trace what the camera sees? | Rasterise | Extra test |
 | 9 | Does it all fit in one frame? | By day at 1440p; night has slower frames above 16.6 ms | Extra test |
-| 10 | How do we compare with Unreal 5.9? | Not measured yet | In progress |
+| 10 | How do we compare with Unreal 5.9? | At native 1440p our frame takes less graphics time, but Unreal does more in it | Not like for like |
 
 ## Proposed decisions
 
@@ -25,15 +25,15 @@ These are recommendations for the plan, not yet agreed unless marked.
 
 | Choice | Proposal | Status |
 |---|---|---|
-| Platform | Windows 11 and later only | Agreed |
+| Platform | Windows 11 and later first; Xbox possibly later | Agreed |
 | Scripts | Rust compiled to Wasm, no Luau | Agreed |
-| Graphics API | DirectX 12 Ultimate only, no Vulkan | Proposed |
-| Engine language | Rust, with one small C++ library for vendor code and Jolt | Proposed |
+| Graphics API | DirectX 12 Ultimate only. Shaders in HLSL, graphics calls behind one layer, so Vulkan stays possible | Agreed |
+| Engine language | Rust, with one small C++ library for vendor code and physics | Proposed |
 | Primary visibility | Mesh shaders and a visibility buffer | Proposed |
 | Lighting | Hybrid as the default, path tracing as a higher setting | Proposed |
 | Output | Render at 1080p to 1440p, upscale to 4K, native as a setting | Agreed |
 | Frame rate | 30 fps minimum, 60 or more preferred | Agreed |
-| Physics | Rapier, with contacts at 60 Hz and 8 solver iterations | Proposed |
+| Physics | PhysX 5.9.1 or Jolt, both on the processor | **Open.** A deeper, more real-world comparison comes first |
 
 ## 1. Entity system
 
@@ -82,16 +82,162 @@ These are recommendations for the plan, not yet agreed unless marked.
 
 **Tuning Rapier** (8 threads; `spikes/02-physics/rapier-stiffness.txt`):
 
-| Setting | Stack sag | Heavy load sink | Welds broken before the hit (of 1,276) | Time per step |
-|---|---|---|---|---|
-| Default (4 iterations) | 10.6 cm | 3.5 cm | 48 | 4.9 ms |
-| **60 Hz, 8 iterations** | 2.8 cm | 1.4 cm | 13 | 6.6 ms |
-| 120 Hz, 8 iterations | 0.8 cm | 0.9 cm | 1,175: the wall collapses by itself | 6.7 ms |
-| Jolt tuned | 0.4 cm | 0.2 cm | 0 | 21.9 ms |
+| Setting | Stack sag | Heavy load sink | Time per step |
+|---|---|---|---|
+| Default (4 iterations) | 10.6 cm | 3.5 cm | 4.9 ms |
+| **60 Hz, 8 iterations** | 2.8 cm | 1.4 cm | 6.6 ms |
+| 120 Hz, 8 iterations | 0.8 cm | 0.9 cm | 6.7 ms |
+| Jolt tuned | 0.4 cm | 0.2 cm | 21.9 ms |
 
 - The times in this table are a second, later run. Box3D took 3.7 ms in it.
 - At 60 Hz and 8 iterations, replay stayed exact (20 of 20) and 1 and 16 threads gave the same result.
-- Very stiff contacts break welded structures, so stiffness cannot be raised freely.
+- **Correction:** the weld counts first reported here were wrong (see the wall test below), so they are removed. The claim that very stiff contacts break walls rested on them and has not been re-tested.
+
+**Speeding up Jolt** (30 December 2026). Your bar: no worse than Rapier at 60 Hz and 8 iterations.
+
+Settings: 2 collision steps, 8 velocity iterations (default 10), 1 position iteration (default 2), continuous collision only for bodies launched above 10 m/s. 5,000 bodies, two runs each (`spikes/02-physics/timings-jolt.txt`, `timings-optimised.txt`):
+
+| Build and settings | 8 threads | 16 threads |
+|---|---|---|
+| Jolt tuned (old settings), Microsoft compiler | 21.9 ms | 20.9 ms |
+| New settings, Microsoft compiler | 11.4 ms | 10.9 ms |
+| New settings, Clang with AVX2 | 9.9 to 10.4 ms | 9.8 to 9.9 ms |
+| New settings, Clang with AVX2 and profile-guided optimisation | 9.3 to 9.8 ms | 9.1 ms |
+| Rapier at 60 Hz, 8 iterations | 6.6 to 7.3 ms | 6.5 to 7.0 ms |
+
+- Link-time optimisation gave no gain. The profile was trained on the timed scene itself, so the 6 to 7% from it is optimistic.
+- Results were bit-identical across the Clang, link-time and profile-guided builds.
+- Earlier "Jolt" timings in this file were built with the Microsoft compiler and without AVX2.
+
+**Accuracy at these settings** (`jolt-chosen.txt`):
+
+| Test | Jolt | Rapier 60 Hz, 8 | Better |
+|---|---|---|---|
+| Stack of 20, top sag | 2.4 cm | 2.8 cm | Jolt |
+| Stack of 20, sideways drift | 9.3 cm | 0.2 cm | Rapier |
+| Heavy load sinking into light box | 1.0 cm | 1.4 cm | Jolt |
+| Bounce height error | -0.1% | -0.8% | Jolt |
+| Welds broken before the hit (corrected) | 1 | 764 | Jolt |
+| Sliding distance error | 0.42% | 0.15% | Rapier |
+| Free fall distance error | 0.42% | 0.10% | Rapier |
+| Pendulum swing kept after 60 s | 98.7% | 99.7% | Rapier |
+| Ball dropped on cloth | Passes through | Caught | Rapier |
+
+Both stop all fast balls, and Jolt replayed 20 of 20 branches exactly, with the same destruction result on 1 and 16 threads.
+
+**Open:**
+- Jolt takes about 1.4 times as long as Rapier.
+- The engine must switch continuous collision on itself when a body speeds up. The test only does it for bodies that start fast or are launched.
+- Jolt's cloth fails at every setting tried. The cause is not found.
+- Sleeping is off in these tests. Letting resting bodies sleep should cut the cost in a real game; not measured.
+
+**Against PhysX 5.9.1** (30 December 2026). PhysX was built for the processor only, with the same compiler and profile-guided optimisation as Jolt. Havok was dropped: its full SDK is commercial.
+
+| | Jolt, chosen settings | PhysX, TGS solver, 8 iterations |
+|---|---|---|
+| Time per step, 8 threads | 10.0 ms | 7.8 ms (6.8 with yielding workers, one run) |
+| Time per step, 16 threads | 9.1 to 9.5 ms | 6.8 ms with yielding workers (9.9 sleeping) |
+| Slowest 1 % of steps, 16 threads | 11 ms | 11 ms with yielding workers (57 to 59 sleeping) |
+| Stack of 20, sag / drift | 2.4 / 9.3 cm | 1.3 / 8.7 cm |
+| Heavy load sinking | 1.0 cm | 0.6 cm |
+| Bounce height error | -0.1 % | -0.3 % |
+| Pendulum swing kept after 60 s | 98.7 % | 100.2 % |
+| Fast balls (30 to 300 m/s, and dropped) | all stopped | all stopped |
+| Rewind a running world and replay | exact | **no**: bodies ended up to 32 m off |
+
+- With its default solver (PGS), PhysX lets the stack collapse, including at Unity's 6 iterations. It also needs continuous collision switched on, or fast balls pass through.
+- **The slow steps** came from PhysX's worker threads going to sleep between tasks. Telling them to yield (`eYIELD_THREAD`) fixed it in three of three runs, with identical results. Yielding threads keep cores busy, and the effect on the rest of a game is **not tested**.
+- **Rewind:** PhysX has no call that saves a running simulation. Restoring poses and velocities does not replay the original run. Two new worlds built from the same saved data did match each other exactly, so rebuilding the world at every checkpoint might work; that is **not tested**.
+- PhysX gave the same wall result on 1 and 16 threads.
+- PhysX cloth is GPU-only, so it was not tested.
+- Unreal's Chaos physics is compared below.
+
+**Wall test, corrected.** 660 welded bricks; welds that break before anything touches the wall (of 1,276):
+
+| Engine and settings | Broken early |
+|---|---|
+| PhysX TGS, 8 iterations | 0 |
+| Box3D | 0 |
+| Jolt, chosen settings | 1 |
+| Jolt tuned | 59 |
+| PhysX, default solver | 88 |
+| Rapier, default | 705 |
+| Rapier, 60 Hz and 8 iterations | 764 |
+
+Two faults in the earlier test are fixed: Jolt's and Rapier's weld forces were read for one internal step as if for the whole step, and PhysX and Box3D switched off contact between welded bricks while the others kept it.
+
+**Against Unreal's Chaos** (30 December 2026, `spikes/11-chaos`). The same scenes built from ordinary Unreal components and ticked at 60 Hz, no window. Chaos comes precompiled with the installed engine, so it did not get our compiler settings.
+
+| Test | Jolt, chosen | PhysX tuned | Chaos default | Chaos tuned |
+|---|---|---|---|---|
+| Stack of 20, sag / drift | 2.4 / 9.3 cm | 1.3 / 8.7 cm | **collapses** | 1.7 / 25 cm |
+| Heavy load sinking | 1.0 cm | 0.6 cm | 14 cm | 0.9 cm |
+| Free fall / slide error | 0.4 / 0.4 % | 0.8 / 0.8 % | 0.8 / 0.9 % | 0.8 / 0.9 % |
+| Bounce height error | -0.1 % | -0.3 % | -0.7 % | -0.7 % |
+| Pendulum period error | +0.05 % | +0.05 % | **+17.6 %** | +0.11 % |
+| Pendulum swing kept after 60 s | 98.7 % | 100.2 % | 20 % | **10 %** |
+| Fast balls against thin walls | all stopped | all stopped | **pass through** | all stopped |
+| Welds broken before the hit (of 1,276) | 1 | 0 | 0 | 0 |
+| 660-brick wall, per step | 1.9 ms | 1.9 ms | 5.3 ms | 9.5 ms |
+
+- Default: 8 position and 2 velocity iterations, no continuous collision. With continuous collision on, fast balls stop.
+- Tuned: 32 and 8 iterations, continuous collision, and `p.Chaos.Solver.InertiaConditioning.Enabled` off (it adds rotational inertia to small jointed bodies). At 16 and 4 iterations: stack 2.8 / 18 cm, heavy load 1.9 cm, pendulum period +0.6 %.
+- Only these settings were tried. Chaos rewind is **not tested**.
+- Chaos times include Unreal's own per-object work, which Jolt and PhysX do not pay here, so speed is not like for like.
+
+| 5,000 bodies, mean / slowest 1 % per step | 8 cores | 16 cores |
+|---|---|---|
+| Chaos default | 40.6 / 48.7 ms | 41.8 / 57.0 ms |
+| Chaos at 16 and 4 iterations | 44.9 / 53.8 ms | 43.3 / 50.8 ms |
+| Chaos at 32 and 8 iterations | 51.5 / 60.4 ms | 51.6 / 62.4 ms |
+
+One run each. For scale, Jolt and PhysX take 7 to 10 ms on the same scene.
+
+**PhysX inside spike 9** (1,200 crates, 8 physics threads, 1440p flights, `spikes/09-combined/physics-compare.sh`). "Game work" is 16 threads of fixed arithmetic each frame, standing in for the rest of a game.
+
+| | Jolt | PhysX, sleeping threads | PhysX, yielding threads |
+|---|---|---|---|
+| Physics step, typical | 2.3 to 2.7 ms | 2.2 to 2.3 ms | 1.5 to 1.7 ms |
+| Processor cores kept busy, no game work | 1.2 | 1.0 | **8.2** |
+| Game work, typical / slowest 1 % | 5.7 to 5.8 / 7.2 to 7.4 ms | 5.7 / 7.6 to 7.7 ms | 5.9 to 6.2 / **9.4 to 10.9 ms** |
+| Physics step during game work, slowest 1 % | 5.0 to 5.9 ms | 4.8 to 5.2 ms | 5.7 to 5.9 ms |
+
+- **Do not use yielding threads.** They keep 8 cores busy all the time, delay other work, and lose their speed advantage when the processor is loaded. This replaces the yielding figures in the table above.
+- With sleeping threads, the large spikes seen at 16 threads did not appear at 8 threads here. Running PhysX on the engine's own job system would be the proper design and is **not tested**.
+- Night frames over 16.6 ms varied too much between runs to compare.
+
+**Vehicles** (`spikes/12-vehicles`). One car (2,014 kg, four-wheel drive, the numbers of PhysX's example) on each engine's own vehicle code. PhysX\* is the same PhysX car with tyre and suspension forces applied at road level, as Jolt does.
+
+| Test | Jolt | PhysX | PhysX\* |
+|---|---|---|---|
+| 0 to 100 km/h | 8.6 s | 10.6 s | 10.6 s |
+| Sideways wander while accelerating | 0.3 cm | 47 cm | 60 cm |
+| Braking 100 km/h to stop (grip limit 39 m) | 51.9 m | 40.2 m | 43.6 m |
+| Turn radius at 5 m/s (no-slip geometry 18.15 m) | 18.07 m | 19.59 m | 19.29 m |
+| Cornering at 90 km/h (grip limit 9.8 m/s2) | 8.4 | **10.4** | 8.7 |
+| Rolled in 10 s, parked on a 20 degree hill | 17 cm | **178 cm** | **173 cm** |
+| 200 cars per step, 1 thread | 0.94 ms | 1.50 ms | 1.53 ms |
+| 200 cars per step, 8 threads | 0.37 ms | 2.05 ms | 2.08 ms |
+
+- Both replay exactly with 1 or 8 threads.
+- PhysX's example pushes on the body 29 cm above the road, which shortens braking and lets it corner beyond the grip limit.
+- Jolt's longer braking is what equal brake torque on all wheels gives once weight moves forward.
+- PhysX at 8 threads: each car's update ran on one thread. PhysX has a multithreaded example that was **not used**.
+- One car, untuned, with different tyre models. Hill creep in particular may be a setting.
+- From the source trees: Jolt has a motorcycle controller and tracked vehicles. PhysX has a tank drive; no motorcycle code was found.
+
+**Where Jolt and PhysX stand** (30 December 2026)
+
+| | Jolt | PhysX |
+|---|---|---|
+| Accuracy | close | slightly ahead in several tests |
+| 5,000 bodies, sleeping threads, 8 threads, typical / slowest 1 % | 10.0 / 12 ms | 7.8 / 16 ms |
+| Same, 16 threads | 9.3 / 11 ms | 9.9 / 57 ms |
+| Rewind a running world | yes | no (nice to have, not required) |
+| Stock vehicles | better out of the box | usable, needs tuning |
+
+- Vehicle handling is normally written by the game, or by an engine module of its own, so it should weigh little here.
+- To do before deciding: buildings with floors, rooms, furniture and people, car crashes and destruction, and one shared vehicle module on both engines.
 
 **Features Jolt has and Rapier lacks** (from both source trees):
 
@@ -200,6 +346,24 @@ The Tel Aviv slice with streaming, Jolt physics (1,200 crates), 700 walking peop
 
 View it: `spikes\09-combined\view.cmd` (1 night, 2 sunset, 3 midday, V changes viewpoint).
 
+## 10. Against Unreal 5.9
+
+The spike 9 street, exported mesh for mesh (1.5 million triangles, 75 materials, 211 lamps) into Unreal 5.9. 2560x1440, no upscaling on either side, graphics card time (`spikes/10-unreal/frame-times.txt`).
+
+| Scene | Spike 9, typical / slowest 1 % | Unreal, typical / slowest 1 % |
+|---|---|---|
+| Day | 13.8 / 15.0 ms | 18.3 / 20.5 ms |
+| Sunset | 15.0 / 16.5 ms | 26.2 / 29.0 ms |
+| Night | 15.1 / 20.3 ms | 25.3 / 28.2 ms |
+
+The pictures are close in day and sunset; Unreal is brighter and paler. Its night is much darker, possibly from my light or exposure settings.
+
+This does **not** show that our renderer is faster:
+- Unreal does more each frame: Lumen's several light bounces and reflections, and soft shadows from all 211 lamps.
+- Unreal is normally run with upscaling, which was switched off.
+- Spike 9 moves traffic, people, physics and streaming; the Unreal scene is still.
+- Unreal ran at a new project's settings. No attempt was made to tune it.
+
 ## What this changes in `idea.md`
 
 - **Drop Vulkan, Linux, SteamOS and io_uring.** Windows 11 only.
@@ -207,9 +371,35 @@ View it: `spikes\09-combined\view.cmd` (1 night, 2 sunset, 3 midday, V changes v
 - **Keep rasterisation for primary visibility.** `idea.md` already plans a visibility buffer and mesh shaders, and the tests support it.
 - **Make hybrid lighting a main path,** not only a fallback. Path tracing everywhere does not fit this card at high resolution.
 - **Plan ray tracing structures for changing geometry from the start.** Cluster structures are needed, with a classic path for older hardware.
-- **Keep gameplay physics on the processor.** It was deterministic there.
+- **Keep gameplay physics on the processor** (agreed). It was deterministic there. The graphics card may only do visual effects that do not affect play, with a processor or no-effect fallback.
 - **Shader language is still open.** The DirectX tests used HLSL; only the Vulkan geometry test used Slang.
 - **Keep scene data in a sorted text format.** It merged well in the test, which covered JSON, RON and our own layout, not OpenUSD.
+
+## Outside feedback on the plan (30 December 2026)
+
+A review of `idea.md` from another assistant, checked against these results.
+
+**Answered by you:** games of all types, mainly open world; agents write the Rust game code directly; rendering is probably hybrid.
+
+**Worth taking into the plan**
+
+| Point | Note from our side |
+|---|---|
+| Physics on the CPU, GPU left for graphics | Already agreed |
+| Headless first: boot, inspect, change and test the game with no window | In `idea.md` already; every spike ran this way |
+| MCP or JSON-RPC interface over the ECS world | In `idea.md` already; still the least tested idea |
+| Fixed physics time step, separate from drawing | Lets tests run faster than real time. How much faster depends on the scene: 5,000 bodies ran only about 2 times faster |
+| Run physics tasks on the engine's own job system (a custom PhysX dispatcher) | Not tested. Avoids two sets of worker threads |
+| Simple shapes and convex hulls for moving objects; triangle meshes for static world only | Standard practice; make it a rule for agent-generated content |
+| Bindless resources (Shader Model 6.6 `ResourceDescriptorHeap`) | Spike 9 already works this way |
+| Thin graphics layer, with Xbox needing Microsoft's GDK and its own DirectX 12 variant | Matches the one-layer decision |
+
+**Not taken**
+
+- **Moving PhysX to the GPU.** It needs NVIDIA's CUDA; the review withdraws it later.
+- **The `physx-rs` crate.** Embark [archived it](https://github.com/EmbarkStudios/physx-rs) and it wraps PhysX 5.1, while these tests used 5.9.1. Keep our own thin C wrapper.
+- **"PhysX TGS" as settled.** PhysX against Jolt is still open.
+- **"Rust prevents crashes".** Only in safe Rust: the physics and graphics calls are unsafe code.
 
 ## Still unknown
 

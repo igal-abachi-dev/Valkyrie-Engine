@@ -22,8 +22,11 @@ The catch is speed. ECS is fast because it reads data in order, and walking a de
 2. Programming Languages & Scripting Stack
 Choose a split architecture: a deterministic, zero-overhead systems core paired with a hot-reloadable, sandboxed scripting layer for rapid AI iteration.
 Engine Core — Rust or Modern C++23 (with LLVM/Clang):
+
 Rust is ideal for an OSS 2030+ engine: memory safety prevents multi-threaded race conditions in ECS job systems, Cargo provides deterministic builds, and strict type definitions act as guardrails against LLM hallucinations.
 C++23 remains the alternative if you want zero-friction FFI with NVIDIA/AMD/Intel SDKs (DLSS, FSR, PhysX, NVRHI), though you must enforce strict static analysis to keep AI-generated C++ safe.
+rust should support avx2 omptimizations like clang does probably
+
 Gameplay & Agent Scripting — WebAssembly (Wasm) + Luau / Rust-to-Wasm:
 Compile gameplay logic to Wasm (via Wasmtime) or use Luau (Roblox’s typed Lua). Both offer sub-millisecond hot-reloading, deterministic replay/rollback, and strict sandboxing so untrusted AI-generated code cannot crash the host engine.
 Shaders — Slang (Khronos):

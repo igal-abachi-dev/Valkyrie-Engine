@@ -181,10 +181,12 @@ impl Engine for Rapier {
     }
     fn break_welds(&mut self, max_force: f32) -> usize {
         let mut broken = 0;
+        // Rapier's impulses are per substep, one substep per solver iteration.
+        let substep = DT / self.world.integration_parameters.num_solver_iterations as f32;
         for w in &mut self.welds {
             let Some(h) = *w else { continue };
             let j = self.world.impulse_joints.get(h).unwrap().impulses;
-            let force = (j[0] * j[0] + j[1] * j[1] + j[2] * j[2]).sqrt() / DT;
+            let force = (j[0] * j[0] + j[1] * j[1] + j[2] * j[2]).sqrt() / substep;
             if force > max_force {
                 self.world.impulse_joints.remove(h, true);
                 *w = None;
@@ -337,8 +339,87 @@ impl Drop for Box3d {
     }
 }
 
+// ---- PhysX (only when built with VALK_PHYSX) ----
+
+#[cfg(physx)]
+mod physx {
+    use super::*;
+
+    unsafe extern "C" {
+        fn physx_create(b: *const BodyDesc, n: i32, p: *const Params, threads: i32) -> *mut c_void;
+        fn physx_step(w: *mut c_void, dt: f32);
+        fn physx_state(w: *mut c_void, out: *mut f32);
+        fn physx_set_velocity(w: *mut c_void, body: i32, x: f32, y: f32, z: f32);
+        fn physx_weld(w: *mut c_void, a: i32, b: i32);
+        fn physx_break_welds(w: *mut c_void, max_force: f32) -> i32;
+        fn physx_errors(w: *mut c_void) -> i32;
+        fn physx_destroy(w: *mut c_void);
+        fn physx_save(w: *mut c_void, out: *mut u8, cap: i32) -> i32;
+        fn physx_restore(w: *mut c_void, data: *const u8);
+    }
+
+    pub struct PhysX {
+        w: *mut c_void,
+        n: usize,
+    }
+    unsafe impl Send for PhysX {}
+
+    impl PhysX {
+        pub fn new(descs: &[BodyDesc], p: &Params, threads: usize) -> Self {
+            let w = unsafe { physx_create(descs.as_ptr(), descs.len() as i32, p, threads as i32) };
+            PhysX { w, n: descs.len() }
+        }
+        /// Put saved poses and velocities back; see physx_save for what is missing.
+        pub fn restore(&mut self, data: &[u8]) {
+            assert_eq!(data.len(), self.n * 13 * 4);
+            unsafe { physx_restore(self.w, data.as_ptr()) }
+        }
+    }
+
+    impl Engine for PhysX {
+        fn step(&mut self) {
+            unsafe { physx_step(self.w, DT) }
+        }
+        fn state(&mut self, out: &mut [f32]) {
+            assert!(out.len() >= self.n * 13);
+            unsafe { physx_state(self.w, out.as_mut_ptr()) }
+        }
+        fn set_velocity(&mut self, body: usize, v: [f32; 3]) {
+            unsafe { physx_set_velocity(self.w, body as i32, v[0], v[1], v[2]) }
+        }
+        fn snapshot(&mut self) -> Vec<u8> {
+            unsafe {
+                let n = physx_save(self.w, std::ptr::null_mut(), 0);
+                let mut data = vec![0u8; n as usize];
+                physx_save(self.w, data.as_mut_ptr(), n);
+                data
+            }
+        }
+        fn errors(&mut self) -> i32 {
+            unsafe { physx_errors(self.w) }
+        }
+        fn weld(&mut self, a: usize, b: usize) {
+            unsafe { physx_weld(self.w, a as i32, b as i32) }
+        }
+        fn break_welds(&mut self, max_force: f32) -> usize {
+            unsafe { physx_break_welds(self.w, max_force) as usize }
+        }
+    }
+
+    impl Drop for PhysX {
+        fn drop(&mut self) {
+            unsafe { physx_destroy(self.w) }
+        }
+    }
+}
+
+#[cfg(physx)]
+pub use physx::PhysX;
+
 pub fn create(name: &str, descs: &[BodyDesc], p: &Params, threads: usize) -> Box<dyn Engine> {
     match name {
+        #[cfg(physx)]
+        "physx" => Box::new(physx::PhysX::new(descs, p, threads)),
         "rapier" => Box::new(Rapier::new(descs, p, threads)),
         "jolt" => Box::new(Jolt::new(descs, p, threads)),
         "box3d" => Box::new(Box3d::new(descs, p, threads)),

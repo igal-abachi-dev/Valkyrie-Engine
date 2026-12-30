@@ -48,6 +48,76 @@ fn determinism() {
     );
 }
 
+/// Rewind a running world to the middle of a run and play it again, PhysX beside Jolt.
+#[cfg(physx)]
+fn rollback() {
+    let descs = arena();
+    let p = Params::default();
+    let (warmup, ticks) = (600u64, 300u64);
+    let advance = |e: &mut dyn Engine| {
+        let mut state = vec![0.0; descs.len() * 13];
+        let hashes: Vec<u64> = (warmup..warmup + ticks)
+            .map(|tick| {
+                drive(e, tick);
+                e.step();
+                e.state(&mut state);
+                state_hash(&state)
+            })
+            .collect();
+        (hashes, state)
+    };
+    let warm = |e: &mut dyn Engine| {
+        for tick in 0..warmup {
+            drive(e, tick);
+            e.step();
+        }
+    };
+    let report = |engine: &str, what: &str, a: &(Vec<u64>, Vec<f32>), b: &(Vec<u64>, Vec<f32>)| {
+        let first = a.0.iter().zip(&b.0).position(|(x, y)| x != y);
+        let worst = a.1.chunks_exact(13).zip(b.1.chunks_exact(13))
+            .map(|(x, y)| (0..3).map(|k| (x[k] - y[k]).powi(2)).sum::<f32>().sqrt())
+            .fold(0.0f32, f32::max);
+        match first {
+            None => println!("{engine:6} {what:44} exact"),
+            Some(t) => println!("{engine:6} {what:44} differs from tick {t}, worst body {worst:.3} m after {ticks} ticks"),
+        }
+    };
+    for engine in ["jolt", "physx"] {
+        let make = || (engine == "jolt").then(|| Jolt::new(&descs, &p, 8));
+        let make_x = || (engine == "physx").then(|| PhysX::new(&descs, &p, 8));
+        let (mut jolt, mut physx) = (make(), make_x());
+        let e: &mut dyn Engine = match engine { "jolt" => jolt.as_mut().unwrap(), _ => physx.as_mut().unwrap() };
+        warm(e);
+        let saved = e.snapshot();
+        let original = advance(e);
+        let again = if engine == "jolt" {
+            let j = jolt.as_mut().unwrap();
+            j.restore(&saved);
+            advance(j)
+        } else {
+            let x = physx.as_mut().unwrap();
+            x.restore(&saved);
+            advance(x)
+        };
+        report(engine, "rewound in place, against the first run", &original, &again);
+        // Two new worlds given the same saved data: do they at least agree with each other?
+        let fresh = || {
+            if engine == "jolt" {
+                let mut j = make().unwrap();
+                j.restore(&saved);
+                advance(&mut j)
+            } else {
+                let mut x = make_x().unwrap();
+                x.restore(&saved);
+                advance(&mut x)
+            }
+        };
+        let (a, b) = (fresh(), fresh());
+        report(engine, "new world, against the first run", &original, &a);
+        report(engine, "two new worlds, against each other", &a, &b);
+    }
+}
+
 /// Spike 3: snapshot a running world, replay it in parallel branches.
 fn snapshot() {
     let engine = arg("--engine", "rapier");
@@ -143,8 +213,10 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("run") => determinism(),
         Some("snapshot") => snapshot(),
+        #[cfg(physx)]
+        Some("rollback") => rollback(),
         Some("dynamics") => dynamics::run(&arg("--engine", "jolt"), arg("--threads", "16").parse().unwrap()),
-        Some("accuracy") => ["jolt", "box3d", "rapier"].iter().for_each(|e| accuracy::run(e)),
+        Some("accuracy") => ["jolt", "box3d", "rapier", "physx"].iter().filter(|e| **e != "physx" || cfg!(physx)).for_each(|e| accuracy::run(e)),
         _ => eprintln!("usage: physics run|snapshot|accuracy"),
     }
 }

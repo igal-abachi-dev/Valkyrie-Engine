@@ -1,0 +1,20 @@
+switch on:  jolt    balls dropped 200 m onto 2 cm plate 0 of 8 pass through
+switch off: jolt    balls dropped 200 m onto 2 cm plate 6 of 8 pass through
+box3d   balls dropped 200 m onto 2 cm plate 0 of 8 pass through
+rapier  balls dropped 200 m onto 2 cm plate 0 of 8 pass through
+== timing, switch on
+jolt threads=8 ticks=1800 mean_ms=10.661 p99_ms=12.451 escaped=0 errors=0 final=0719c7f6d4db9123
+jolt threads=16 ticks=1800 mean_ms=9.493 p99_ms=11.969 escaped=0 errors=0 final=0719c7f6d4db9123
+jolt threads=8 ticks=1800 mean_ms=10.424 p99_ms=12.255 escaped=0 errors=0 final=0719c7f6d4db9123
+jolt threads=16 ticks=1800 mean_ms=9.511 p99_ms=12.422 escaped=0 errors=0 final=0719c7f6d4db9123
+== timing, switch on, non-locking access
+jolt threads=8 ticks=1800 mean_ms=10.675 p99_ms=12.500 escaped=0 errors=0 final=0719c7f6d4db9123
+jolt threads=16 ticks=1800 mean_ms=9.623 p99_ms=11.594 escaped=0 errors=0 final=0719c7f6d4db9123
+jolt threads=8 ticks=1800 mean_ms=10.829 p99_ms=12.704 escaped=0 errors=0 final=0719c7f6d4db9123
+jolt threads=16 ticks=1800 mean_ms=9.528 p99_ms=11.721 escaped=0 errors=0 final=0719c7f6d4db9123
+jolt    stack of 20: top sag / drift       0.0235 m / 0.0928 m
+jolt    100:1 load, sink into light box    0.0095 m (box is 0.4 m)
+jolt    ball at 30 m/s vs 10 cm wall       stopped
+jolt    ball at 100 m/s vs 10 cm wall      stopped
+jolt    ball at 300 m/s vs 10 cm wall      stopped
+jolt    balls dropped 200 m onto 2 cm plate 0 of 8 pass through

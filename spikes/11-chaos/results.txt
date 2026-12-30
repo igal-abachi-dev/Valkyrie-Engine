@@ -1,0 +1,55 @@
+== conditioning=0
+== mode=accuracy iterations position/velocity/projection=16/4/1 ccd=1 workers=22
+chaos   free fall 2 s, distance error        -0.833 %
+chaos   slope 20 deg, creep (truth 0 m)      0.0010 m
+chaos   slope 35 deg, slide distance error   +0.88 %
+chaos   bounce height e=0.8 error            -0.7 %
+chaos   pendulum period error                +0.634 %
+chaos   pendulum amplitude after 60 s        10.5 % of start
+chaos   pendulum rod stretch, worst          0.00949 m
+chaos   collision 1:8, momentum error        -0.000 %
+chaos   collision 1:8, energy kept (100%)    100.0 %
+chaos   stack of 20: top sag / drift         0.0279 m / 0.1780 m
+chaos   100:1 load, sink into light box      0.0189 m (box is 0.4 m)
+chaos   ball at 30 m/s vs 10 cm wall         stopped
+chaos   ball at 100 m/s vs 10 cm wall        stopped
+chaos   ball at 300 m/s vs 10 cm wall        stopped
+chaos   balls dropped 200 m onto 2 cm plate  0 of 8 pass through
+chaos   weld holding 1,000 kg, reported force above 0.8 x the weight
+chaos   tumbling box (default), L drift      0.00 % (energy 0.00 %)
+== conditioning=1
+== mode=destruction iterations position/velocity/projection=8/2/1 ccd=0 workers=22
+chaos destruction bricks=660 welds=1276 broken_before_hit=0 broken=584 displaced=336 mean_ms=5.292
+== conditioning=0
+== mode=destruction iterations position/velocity/projection=16/4/1 ccd=0 workers=22
+chaos destruction bricks=660 welds=1276 broken_before_hit=0 broken=654 displaced=297 mean_ms=6.309
+== conditioning=0
+== mode=destruction iterations position/velocity/projection=32/8/1 ccd=0 workers=22
+chaos destruction bricks=660 welds=1276 broken_before_hit=0 broken=736 displaced=330 mean_ms=9.471
+corelimit=8
+== conditioning=1
+== mode=arena iterations position/velocity/projection=8/2/1 ccd=0 workers=7
+chaos arena ticks=1800 mean_ms=40.627 p99_ms=48.696 escaped=0 final=ab00fdf347da3de5
+corelimit=8
+== conditioning=0
+== mode=arena iterations position/velocity/projection=16/4/1 ccd=0 workers=7
+chaos arena ticks=1800 mean_ms=44.870 p99_ms=53.784 escaped=0 final=17f7f50e850e746a
+corelimit=8
+== conditioning=0
+== mode=arena iterations position/velocity/projection=32/8/1 ccd=0 workers=7
+chaos arena ticks=1800 mean_ms=51.484 p99_ms=60.405 escaped=0 final=dc9c8113fe6a6310
+corelimit=16
+== conditioning=1
+== mode=arena iterations position/velocity/projection=8/2/1 ccd=0 workers=14
+chaos arena ticks=1800 mean_ms=41.848 p99_ms=56.980 escaped=0 final=ab00fdf347da3de5
+corelimit=16
+== conditioning=0
+== mode=arena iterations position/velocity/projection=16/4/1 ccd=0 workers=14
+chaos arena ticks=1800 mean_ms=43.291 p99_ms=50.801 escaped=0 final=17f7f50e850e746a
+corelimit=16
+== conditioning=0
+== mode=arena iterations position/velocity/projection=32/8/1 ccd=0 workers=14
+chaos arena ticks=1800 mean_ms=51.616 p99_ms=62.353 escaped=0 final=dc9c8113fe6a6310
+corelimit=8
+== conditioning=1
+== mode=arena iterations position/velocity/projection=8/2/1 ccd=0 workers=7

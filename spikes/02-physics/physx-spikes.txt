@@ -1,0 +1,12 @@
+[physx wait=sleep] physx threads=8 ticks=1800 mean_ms=7.902 p99_ms=16.027 escaped=0 errors=0 final=91ea0e644726ec97
+[physx wait=yield] physx threads=8 ticks=1800 mean_ms=6.788 p99_ms=9.710 escaped=0 errors=0 final=91ea0e644726ec97
+[physx wait=spin ] physx threads=8 ticks=1800 mean_ms=7.262 p99_ms=9.096 escaped=0 errors=0 final=91ea0e644726ec97
+[jolt            ] jolt threads=8 ticks=1800 mean_ms=9.819 p99_ms=11.769 escaped=0 errors=0 final=0719c7f6d4db9123
+[physx wait=sleep] physx threads=12 ticks=1800 mean_ms=8.031 p99_ms=25.404 escaped=0 errors=0 final=91ea0e644726ec97
+[physx wait=yield] physx threads=12 ticks=1800 mean_ms=6.843 p99_ms=10.551 escaped=0 errors=0 final=91ea0e644726ec97
+[physx wait=spin ] physx threads=12 ticks=1800 mean_ms=7.600 p99_ms=10.343 escaped=0 errors=0 final=91ea0e644726ec97
+[jolt            ] jolt threads=12 ticks=1800 mean_ms=9.433 p99_ms=11.338 escaped=0 errors=0 final=0719c7f6d4db9123
+[physx wait=sleep] physx threads=16 ticks=1800 mean_ms=10.158 p99_ms=61.517 escaped=0 errors=0 final=91ea0e644726ec97
+[physx wait=yield] physx threads=16 ticks=1800 mean_ms=6.794 p99_ms=10.999 escaped=0 errors=0 final=91ea0e644726ec97
+[physx wait=spin ] physx threads=16 ticks=1800 mean_ms=7.162 p99_ms=10.067 escaped=0 errors=0 final=91ea0e644726ec97
+[jolt            ] jolt threads=16 ticks=1800 mean_ms=9.318 p99_ms=11.181 escaped=0 errors=0 final=0719c7f6d4db9123

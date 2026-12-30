@@ -228,8 +228,102 @@ for c in range(GRID * GRID):
                 corners = [(x, SEA_LEVEL, z), (x + size, SEA_LEVEL, z), (x + size, SEA_LEVEL, z + size), (x, SEA_LEVEL, z + size)]
                 mesh.grid(corners, [shore_at(q[0], q[2]) for q in corners], 1, 1, SHORE)
 
+# A clear lot beside the start of the camera's street, for the building you can crash into.
+# It needs the camera path, so the longest named street is worked out before the buildings.
+drivable = [(e.get("tags", {}).get("name", ""), e["tags"]["highway"], [local(p) for p in e["geometry"]])
+            for e in data["elements"]
+            if e.get("geometry") and "building" not in e.get("tags", {}) and e.get("tags", {}).get("highway") in DRIVABLE]
+
+
+def length(pts):
+    return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+
+
+# Camera path: the longest connected run of one named street.
+by_name = {}
+for name, _, pts in drivable:
+    if name:
+        by_name.setdefault(name, []).append(pts)
+best = []
+for segments in by_name.values():
+    pool = [list(s) for s in segments]
+    while pool:
+        chain = pool.pop()
+        grown = True
+        while grown:
+            grown = False
+            for s in pool:
+                if math.dist(chain[-1], s[0]) < 1:
+                    chain += s[1:]
+                elif math.dist(chain[-1], s[-1]) < 1:
+                    chain += s[::-1][1:]
+                elif math.dist(chain[0], s[-1]) < 1:
+                    chain = s[:-1] + chain
+                elif math.dist(chain[0], s[0]) < 1:
+                    chain = s[::-1][:-1] + chain
+                else:
+                    continue
+                pool.remove(s)
+                grown = True
+                break
+        if not best or length(chain) > length(best):
+            best = chain
+
+
+
+def distance_to_segment(p, a, b):
+    vx, vz = b[0] - a[0], b[1] - a[1]
+    n = vx * vx + vz * vz
+    f = max(0.0, min(1.0, ((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / n)) if n else 0.0
+    return math.hypot(p[0] - a[0] - f * vx, p[1] - a[1] - f * vz)
+
+
+def find_lot():
+    """A spot 16 to 40 m beside the street, just ahead of where the tour starts, on no road."""
+    def along(distance):
+        for a, b in zip(best, best[1:]):
+            d = math.dist(a, b)
+            if distance <= d and d > 0:
+                return a, ((b[0] - a[0]) / d, (b[1] - a[1]) / d), distance
+            distance -= d
+        return best[-1], (1.0, 0.0), 0.0
+
+    begin = 0.3 * length(best)
+    for ahead in range(30, 600, 5):
+        a, (dx, dz), rest = along(begin + ahead)
+        for off in (18, 22, 26, 30, -18, -22, -26, -30, 36, -36):
+            x, z = a[0] + dx * rest - dz * off, a[1] + dz * rest + dx * off
+            near = [(p, q, ROAD_WIDTH[kind] / 2 + 1.0) for _, kind, pts in drivable for p, q in zip(pts, pts[1:])
+                    if abs(p[0] - x) < 250 and abs(p[1] - z) < 250]
+            clear = all(distance_to_segment((x + ox, z + oz), p, q) > w
+                        for p, q, w in near for ox in (-9, -4, 0, 4, 9) for oz in (-7, 0, 7, 14, 20))
+            if clear and not is_sea(x, z):
+                return x, z
+    raise SystemExit("no free lot found")
+
+
+LOT = find_lot()
+
+
+def on_lot(x, z, margin=0.0):  # the building, and the run-up for a vehicle on its +z side
+    return abs(x - LOT[0]) < 12 + margin and -10 - margin < z - LOT[1] < 22 + margin
+
+
+def area(p):
+    return abs(sum(p[i - 1][0] * p[i][1] - p[i][0] * p[i - 1][1] for i in range(len(p)))) / 2
+
+
+# Larger buildings first, so that one lying inside another can be recognised.
+def footprint_area(e):
+    if "building" not in e.get("tags", {}) or not e.get("geometry"):
+        return 0.0
+    return area([local(p) for p in e["geometry"]])
+
+
+accepted = {}  # 64 m cell -> (footprint, height), to drop what is hidden inside another building
+walls_built = {}  # wall edge -> height already covered
 buildings = 0
-for e in data["elements"]:
+for e in sorted(data["elements"], key=footprint_area, reverse=True):
     tags, g = e.get("tags", {}), e.get("geometry")
     if not g:
         continue
@@ -246,14 +340,36 @@ for e in data["elements"]:
                 h = float(tags["building:levels"]) * 3.2
             except (KeyError, ValueError):
                 h = rng.randint(3, 8) * 3.2
+        cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        cell = (int(cx // 64), int(cz // 64))
+        if any(on_lot(x, z, 1.0) for x, z in pts) or on_lot(cx, cz):
+            continue
+        if any(h <= other_h and inside((cx, cz), other)
+               for dx in (-2, -1, 0, 1, 2) for dz in (-2, -1, 0, 1, 2)
+               for other, other_h in accepted.get((cell[0] + dx, cell[1] + dz), ())):
+            continue  # mapped twice, or a part that does not reach out of its building
+        accepted.setdefault(cell, []).append((pts, h))
         buildings += 1
+        # Overlapping outlines would put two walls or roofs in the same place, where they
+        # flicker: move each building in and up by a few centimetres of its own.
+        step = buildings % 9
+        inward = []
+        for x, z in pts:
+            d = math.hypot(x - cx, z - cz) or 1.0
+            inward.append((x - (x - cx) / d * 0.015 * step, z - (z - cz) / d * 0.015 * step))
+        edges = [tuple(sorted((pts[i], pts[(i + 1) % len(pts)]))) for i in range(len(pts))]
+        covered = [walls_built.get(k, 0.0) >= h for k in edges]
+        for k in edges:
+            walls_built[k] = max(walls_built.get(k, 0.0), h)
+        pts = inward
+        h += 0.02 * step
         variant = rng.randrange(1 << 16)
         wall = (TOWER if h > 40 else WALL) | variant << 8
         along = 0.0
         for i in range(len(pts)):
             (x0, z0), (x1, z1) = pts[i], pts[(i + 1) % len(pts)]
             d = math.hypot(x1 - x0, z1 - z0)
-            if d < 0.05:
+            if d < 0.05 or covered[i]:  # a shared wall that a taller neighbour already has
                 continue
             quad([(x0, 0, z0), (x1, 0, z1), (x1, h, z1), (x0, h, z0)],
                  [(along, 0), (along + d, 0), (along + d, h), (along, h)], wall)
@@ -352,10 +468,6 @@ for _ in range(5000):
 props.append((FOUNTAIN, 0.0, 0.0, 0.0, 0.0, 1.0))
 
 
-def length(pts):
-    return sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
-
-
 def block(pts, low, high, m):
     """A polygon extruded from low to high: breakwaters and pier heads."""
     if pts[0] == pts[-1]:
@@ -438,36 +550,6 @@ def routes(sources, count, low, high, minimum):
             for p in rng.choices(usable, weights=weights, k=count)]
 
 
-# Camera path: the longest connected run of one named street.
-by_name = {}
-for name, _, pts in roads:
-    if name:
-        by_name.setdefault(name, []).append(pts)
-best = []
-for segments in by_name.values():
-    pool = [list(s) for s in segments]
-    while pool:
-        chain = pool.pop()
-        grown = True
-        while grown:
-            grown = False
-            for s in pool:
-                if math.dist(chain[-1], s[0]) < 1:
-                    chain += s[1:]
-                elif math.dist(chain[-1], s[-1]) < 1:
-                    chain += s[::-1][1:]
-                elif math.dist(chain[0], s[-1]) < 1:
-                    chain = s[:-1] + chain
-                elif math.dist(chain[0], s[0]) < 1:
-                    chain = s[::-1][:-1] + chain
-                else:
-                    continue
-                pool.remove(s)
-                grown = True
-                break
-        if not best or length(chain) > length(best):
-            best = chain
-
 def nearby(sources):
     return [p for p in sources if length(p) > 40 and any(math.dist(p[0], q) < 120 for q in best)]
 
@@ -492,6 +574,13 @@ def route_bytes(items):
             out += struct.pack("<2f", *p)
     return bytes(out)
 
+
+# Nothing that would stand inside the building or in the vehicle's way.
+props = [q for q in props if not on_lot(q[1], q[3])]
+lamps = [l for l in lamps if not on_lot(l[0], l[2])]
+with open(sys.argv[3] + ".lot", "w") as f:
+    f.write(f"{LOT[0]:.2f} {LOT[1]:.2f}\n")
+print(f"lot {LOT[0]:.1f} {LOT[1]:.1f}")
 
 head = struct.pack("<8I", 0x31595443, GRID * GRID, len(props), len(lamps), len(cars), len(peds), len(bikes), len(best))
 tail = b"".join(struct.pack("<8f", *l) for l in lamps) + route_bytes(cars) + route_bytes(peds) + route_bytes(bikes)

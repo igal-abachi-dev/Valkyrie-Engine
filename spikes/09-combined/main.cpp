@@ -32,6 +32,91 @@
 
 #include "shim.h" // the Jolt wrapper from spike 2
 
+extern "C" { // the PhysX wrapper from spike 2, same shape as Jolt's
+void* physx_create(const BodyDesc*, int, const Params*, int);
+void physx_step(void*, float);
+void physx_state(void*, float*);
+void physx_set_velocity(void*, int, float, float, float);
+void physx_destroy(void*);
+}
+
+// VALK_PHYSICS=physx swaps the engine; the default is Jolt.
+struct PhysicsApi {
+    const char* name;
+    void* (*create)(const BodyDesc*, int, const Params*, int);
+    void (*step)(void*, float);
+    void (*state)(void*, float*);
+    void (*set_velocity)(void*, int, float, float, float);
+    void (*destroy)(void*);
+};
+static const PhysicsApi& physics_api() {
+    static const PhysicsApi jolt{"jolt", jolt_create, jolt_step, jolt_state, jolt_set_velocity, jolt_destroy};
+    static const PhysicsApi physx{"physx", physx_create, physx_step, physx_state, physx_set_velocity, physx_destroy};
+    const char* e = std::getenv("VALK_PHYSICS");
+    return e && std::strcmp(e, "physx") == 0 ? physx : jolt;
+}
+
+// A stand-in for the rest of a game's processor work: VALK_GAMEWORK=<threads> each do a
+// fixed amount of arithmetic every frame, at the same time as the physics step.
+struct GameWork {
+    std::vector<std::thread> threads;
+    std::mutex m;
+    std::condition_variable start, done;
+    uint64_t generation = 0;
+    int running = 0;
+    bool stop = false;
+    std::chrono::steady_clock::time_point began;
+    double last_ms = 0;
+    std::atomic<float> sink{0};
+    explicit GameWork(int count) {
+        for (int i = 0; i < count; ++i) threads.emplace_back([this] {
+            uint64_t seen = 0;
+            while (true) {
+                {
+                    std::unique_lock lock(m);
+                    start.wait(lock, [&] { return stop || generation != seen; });
+                    if (stop) return;
+                    seen = generation;
+                }
+                float x = 1.0f;
+                for (int k = 0; k < 4'000'000; ++k) x = x * 0.9999999f + 0.0000002f;
+                sink.store(x);
+                std::unique_lock lock(m);
+                if (--running == 0) {
+                    last_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+                    done.notify_all();
+                }
+            }
+        });
+    }
+    ~GameWork() {
+        { std::unique_lock lock(m); stop = true; }
+        start.notify_all();
+        for (auto& t : threads) t.join();
+    }
+    double wait() {
+        std::unique_lock lock(m);
+        done.wait(lock, [&] { return running == 0; });
+        return last_ms;
+    }
+    void kick() {
+        wait();
+        std::unique_lock lock(m);
+        running = int(threads.size());
+        began = std::chrono::steady_clock::now();
+        ++generation;
+        start.notify_all();
+    }
+};
+
+// Processor time used by this whole program so far, in seconds.
+static double process_cpu_seconds() {
+    FILETIME created, exited, kernel, user;
+    GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+    auto s = [](FILETIME f) { return double((uint64_t(f.dwHighDateTime) << 32) | f.dwLowDateTime) * 1e-7; };
+    return s(kernel) + s(user);
+}
+
 using Microsoft::WRL::ComPtr;
 using ulong = unsigned long;
 
@@ -918,6 +1003,7 @@ struct World {
     std::vector<uint32_t> grid_counts, grid_offsets, grid_items;
 
     void* physics = nullptr;
+    std::unique_ptr<GameWork> game_work;
     std::vector<float> body_state;
     std::thread physics_thread;
     double physics_ms = 0;
@@ -939,7 +1025,7 @@ struct World {
     }
     ~World() {
         if (physics_thread.joinable()) physics_thread.join();
-        jolt_destroy(physics);
+        physics_api().destroy(physics);
     }
 
     static std::vector<char> load_file(const std::string& path) {
@@ -1435,10 +1521,16 @@ struct World {
         params.gravity[1] = -9.81f;
         params.friction = 0.6f;
         params.restitution = 0.1f;
-        _putenv_s("JOLT_STEPS", "2"); // the two settings that fixed spike 2's failures
-        physics = jolt_create(bodies.data(), int(bodies.size()), &params, 8);
+        // Each engine at the settings spike 2 settled on.
+        for (auto [k, v] : {std::pair{"JOLT_STEPS", "2"}, {"JOLT_VEL", "8"}, {"JOLT_POS", "1"}, {"JOLT_CAST", "fast"},
+                            {"PHYSX_SOLVER", "tgs"}, {"PHYSX_POS", "8"}, {"PHYSX_CCD", "fast"}})
+            _putenv_s(k, v);
+        physics = physics_api().create(bodies.data(), int(bodies.size()), &params, 8);
+        if (const char* n = std::getenv("VALK_GAMEWORK")) game_work = std::make_unique<GameWork>(std::atoi(n));
+        std::printf("physics=%s wait=%s gamework_threads=%zu\n", physics_api().name,
+                    std::getenv("PHYSX_WAIT") ? std::getenv("PHYSX_WAIT") : "default", game_work ? game_work->threads.size() : size_t(0));
         body_state.resize(bodies.size() * 13);
-        jolt_state(physics, body_state.data());
+        physics_api().state(physics, body_state.data());
     }
 
     void step_physics(float dt) { // runs on its own thread, alongside the rest of the frame
@@ -1455,12 +1547,12 @@ struct World {
                 const float* b = &body_state[size_t(ball) * 13];
                 const float* t = &body_state[size_t(target) * 13];
                 Float3 d = normalize({t[0] - b[0], t[1] - b[1] + 0.5f, t[2] - b[2]});
-                jolt_set_velocity(physics, ball, d.x * 22, d.y * 22, d.z * 22);
+                physics_api().set_velocity(physics, ball, d.x * 22, d.y * 22, d.z * 22);
             }
             ++physics_tick;
-            jolt_step(physics, 1.0f / 60.0f);
+            physics_api().step(physics, 1.0f / 60.0f);
         }
-        if (steps) jolt_state(physics, body_state.data());
+        if (steps) physics_api().state(physics, body_state.data());
         physics_ms = now_ms() - begin;
     }
 
@@ -1763,6 +1855,7 @@ struct World {
             set_instance(at, is_ball ? wrecker : crate, from_quat(s, s + 3), uint32_t(b), dt > 0);
         }
         if (dt > 0) physics_thread = std::thread([this, dt] { step_physics(dt); });
+        if (dt > 0 && game_work) game_work->kick();
 
         build_light_grid();
         stream(camera);
@@ -2208,11 +2301,14 @@ static int upscale(World& w, const std::string& images, bool stills) {
 }
 
 // One picture, no window: shot <out.ppm> <time of day> <viewpoint, 0 = street> <frames>
-static int shot(World& w, const std::string& out, int when, int view, int frames) {
+static int shot(World& w, const std::string& out, int when, int view, int frames, float speed = 0) {
     w.resize(1920, 1080);
     auto camera = view ? w.viewpoint(view, when) : w.tour(0);
     for (int i = 0; i < frames; ++i) {
+        // With a speed, the camera drives along the street and the last eight frames are kept.
+        if (speed > 0) camera = w.tour(speed * float(i) / 60.0f);
         w.render(camera, 1.0f / 60.0f, when);
+        if (speed > 0 && i >= frames - 8) w.save(out + "." + std::to_string(i - (frames - 8)));
         bool waiting = false;
         for (int c = 0; c < CHUNKS; ++c)
             waiting |= w.chunks[c].state != 2 && World::chunk_distance(c, camera.eye.x, camera.eye.z) < LOAD;
@@ -2321,7 +2417,9 @@ static int bench(World& w, const std::string& images) {
     const Run runs[] = {{"night", 0, 2560, 1440, 8, 0},        {"sunset", 1, 2560, 1440, 8, 0},       {"day", 2, 2560, 1440, 8, 0},
                         {"night-1080p", 0, 1920, 1080, 8, 0},  {"night-fast", 0, 2560, 1440, 100, 0}, {"beach-sunset", 1, 2560, 1440, 0, 1},
                         {"marina-day", 2, 2560, 1440, 0, 2},   {"sea-city-sunset", 1, 2560, 1440, 0, 3}, {"sky-night", 0, 2560, 1440, 0, 4}};
+    const bool brief = std::getenv("VALK_BRIEF") != nullptr; // only the three 1440p flights
     for (const Run& run : runs) {
+        if (brief && &run - runs >= 3) break;
         w.resize(run.width, run.height);
         auto camera = [&](float distance) { return run.view ? w.viewpoint(run.view, run.when) : w.tour(distance); };
         // Let streaming settle at the start point, then fly.
@@ -2333,6 +2431,7 @@ static int bench(World& w, const std::string& images) {
             if (!waiting && i > 30) break;
             Sleep(2);
         }
+        const double cpu_before = process_cpu_seconds(), wall_before = now_ms();
         std::map<std::string, std::vector<double>> stats;
         int over16 = 0, over33 = 0, built = 0;
         const uint32_t loads_before = w.texture_loads, evicted_before = w.texture_evictions;
@@ -2344,6 +2443,7 @@ static int bench(World& w, const std::string& images) {
             stats["gpu"].push_back(t.gpu_ms);
             stats["cpu_update"].push_back(t.cpu_ms);
             stats["physics"].push_back(t.physics_ms);
+            if (w.game_work) stats["gamework"].push_back(w.game_work->wait());
             stats["frame_serial"].push_back(frame_ms);
             stats["meshlets_k"].push_back(t.meshlets / 1000.0);
             for (int s = 0; s < TIMESTAMPS - 1; ++s) stats[STAGE_NAMES[s]].push_back(t.stage[s]);
@@ -2357,6 +2457,7 @@ static int bench(World& w, const std::string& images) {
                     double(w.texture_resident + w.texture_low) / 1e6, w.texture_loads - loads_before, w.texture_evictions - evicted_before, w.decor.size());
         std::printf("run=%s size=%ux%u instances=%u chunks_built=%d frames_over_16.6ms=%d frames_over_33ms=%d %s\n", run.name, run.width, run.height,
                     w.instance_count, built, over16, over33, memory_line(w.g).c_str());
+        std::printf("cores_busy=%.2f\n", (process_cpu_seconds() - cpu_before) / ((now_ms() - wall_before) / 1000.0));
         for (auto& [name, v] : stats) std::printf("  %-18s p50=%.2f p99=%.2f max=%.2f\n", name.c_str(), percentile(v, 0.5), percentile(v, 0.99), percentile(v, 1.0));
         std::fflush(stdout);
         w.save(images + "/" + run.name + ".ppm");
@@ -2400,7 +2501,7 @@ static int view(World& w, uint32_t width, uint32_t height, uint32_t out_width, u
     CHECK(first.As(&chain));
 
     Camera camera = w.tour(0);
-    int when = 0, frames = 0, shown = 0;
+    int when = 1, frames = 0, shown = 0; // sunset unless 1 or 3 is pressed
     bool tour = true, paused = false, was_t = false, was_p = false, was_v = false, looking = false;
     int place_index = 0;
     POINT last_mouse{};
@@ -2508,7 +2609,7 @@ int wmain(int argc, wchar_t** argv) {
                 city.cars.size(), city.people.size(), city.bikes.size(), memory_line(g).c_str());
     std::fflush(stdout);
     if (mode == L"export" && argc >= 5) return export_scene(world, narrow(argv[4]));
-    if (mode == L"shot" && argc >= 8) return shot(world, narrow(argv[4]), _wtoi(argv[5]), _wtoi(argv[6]), _wtoi(argv[7]));
+    if (mode == L"shot" && argc >= 8) return shot(world, narrow(argv[4]), _wtoi(argv[5]), _wtoi(argv[6]), _wtoi(argv[7]), argc >= 9 ? float(_wtof(argv[8])) : 0);
     if (mode == L"bench" && argc >= 5) return bench(world, narrow(argv[4]));
     if (mode == L"upscale" && argc >= 5) return upscale(world, narrow(argv[4]), argc < 6);
     uint32_t width = 2560, height = 1440;

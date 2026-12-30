@@ -1,0 +1,15 @@
+== [PHYSX_CCD=fast]
+jolt    weld holding 1,000 kg, reported force above 0.8 x the weight
+box3d   weld holding 1,000 kg, reported force above 0.8 x the weight
+rapier  weld holding 1,000 kg, reported force below 0.25 x the weight
+physx   weld holding 1,000 kg, reported force above 0.8 x the weight
+== [PHYSX_CCD=fast PHYSX_SOLVER=tgs PHYSX_POS=8]
+jolt    weld holding 1,000 kg, reported force above 0.8 x the weight
+box3d   weld holding 1,000 kg, reported force above 0.8 x the weight
+rapier  weld holding 1,000 kg, reported force below 0.25 x the weight
+physx   weld holding 1,000 kg, reported force above 0.8 x the weight
+== [JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8 RAPIER_HZ=60 RAPIER_ITERS=8]
+jolt    weld holding 1,000 kg, reported force above 0.25 x the weight
+box3d   weld holding 1,000 kg, reported force above 0.8 x the weight
+rapier  weld holding 1,000 kg, reported force below 0.25 x the weight
+physx   weld holding 1,000 kg, reported force above 0.8 x the weight

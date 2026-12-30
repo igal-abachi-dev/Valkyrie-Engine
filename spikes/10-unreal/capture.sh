@@ -25,10 +25,12 @@ if [ "$mode" = shot ]; then
     rm -rf "$SAVED/Screenshots"
     echo "$OUT/$map.${last##*.}"
 else
-    rm -rf "$SAVED/Profiling/CSV"
+    stamp=$OUT/.started; : > "$stamp"
     "$UE" "$PROJECT" /Game/Maps/$map $common -ResX=2560 -ResY=1440 -csvCaptureFrames=1500 -ExitAfterCsvProfiling -csvGpuStats \
         -ExecCmds="r.ScreenPercentage $scale, r.VSync 0, t.MaxFPS 0" -log=time-$map.log
-    csv=$(find "$SAVED/Profiling/CSV" -type f -name '*.csv' | sort | tail -1)
+    # An installed engine writes CSV profiles to the user's engine folder, not the project.
+    csv=$(find "$SAVED/Profiling" "C:/Users/Admin/AppData/Local/UnrealEngine/5.9/Saved/Profiling" \
+        -type f -name '*.csv' -newer "$stamp" 2>/dev/null | sort | tail -1)
     [ -n "$csv" ] || { echo "no profile written"; exit 1; }
     cp "$csv" "$OUT/$map.csv"
     echo "$OUT/$map.csv"

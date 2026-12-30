@@ -140,6 +140,28 @@ pub fn run(name: &str) {
         report(&format!("ball at {speed} m/s vs 10 cm wall"), if through { "PASSES THROUGH" } else { "stopped" }.into());
     }
 
+    // 8b. Balls that start at rest and fall 200 m onto a 2 cm plate (about 63 m/s on impact).
+    // Several heights, so that no ball is saved by where its last step happens to land.
+    let mut bodies: Vec<_> = (0..8).map(|i| ball(0.1, [i as f32 - 3.5, 210.0 + i as f32 * 0.065, 0.0])).collect();
+    bodies.push(BodyDesc { half: [8.0, 0.01, 4.0], pos: [0.0, 10.0, 0.0], ..Default::default() });
+    let mut r = Run::new(name, &bodies, Default::default());
+    r.step(480);
+    let through = (0..8).filter(|&i| r.body(i)[1] < 10.0).count();
+    report("balls dropped 200 m onto 2 cm plate", format!("{through} of 8 pass through"));
+
+    // 8c. A 1,000 kg box hanging from one weld: does the engine report about its weight?
+    let top = BodyDesc { half: [0.5; 3], pos: [0.0, 10.0, 0.0], ..Default::default() };
+    let mut r = Run::new(name, &[top, cube([0.5; 3], [0.0, 8.5, 0.0])], Default::default());
+    r.e.weld(0, 1);
+    r.step(240);
+    // Thresholds are tried from high to low; the first that breaks the weld brackets the reading.
+    let weight = 9810.0f32;
+    let reading = [4.0f32, 2.0, 1.2, 0.8, 0.5, 0.25].iter().find(|&&f| r.e.break_welds(weight * f) > 0);
+    report("weld holding 1,000 kg, reported force", match reading {
+        Some(f) => format!("above {f} x the weight"),
+        None => "below 0.25 x the weight".into(),
+    });
+
     // 9. Spinning box, no gravity: angular momentum and energy must stay constant.
     for gyro in [0, 1] {
         let half = [0.1f32, 0.3, 0.6];

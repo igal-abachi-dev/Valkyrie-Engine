@@ -75,6 +75,11 @@ for (key, (_, flip)), imported in zip(wanted.items(), results):
     assets.save_loaded_asset(tex)
     textures[key] = tex
 note(f"textures {len(textures)}")
+foliage = next((a for a in import_files([(SOURCE / "foliage.png", "/Game/Tex", "T_Foliage")])[0] if isinstance(a, unreal.Texture2D)), None)
+check(foliage, "foliage texture")
+foliage.set_editor_property("srgb", False)
+foliage.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_GRAYSCALE)
+assets.save_loaded_asset(foliage)
 
 
 def surface_texture(index, kind):
@@ -267,6 +272,18 @@ def flat_master():
     return m
 
 
+def leaves_master():
+    # Spike 9: colour * pattern(world position), 2 m per repeat, stored as half brightness.
+    m = new_material("M_Leaves", False)
+    where = node(m, "WorldPosition")
+    uv = custom(m, 2, "return (p.xy + p.zz) / 200.0;", p=where)
+    leaf = node(m, "TextureSample", texture=foliage, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+    wire(uv, leaf, "UVs")
+    output(custom(m, 3, "return colour * leaf * 2.0;", colour=vector(m, "colour"), leaf=(leaf, "R")), "BASE_COLOR")
+    output(scalar(m, "rough", 0.8), "ROUGHNESS")
+    return m
+
+
 def model_master():
     m = new_material("M_Model", False)
     uv = node(m, "TextureCoordinate")
@@ -280,7 +297,7 @@ def model_master():
 
 
 masters = {"surface": surface_master(), "wall": wall_master(), "tower": tower_master(), "road": road_master(),
-           "shore": shore_master(), "flat": flat_master(), "model": model_master()}
+           "shore": shore_master(), "flat": flat_master(), "leaves": leaves_master(), "model": model_master()}
 for m in masters.values():
     mel.recompile_material(m)
     assets.save_loaded_asset(m)
@@ -323,6 +340,8 @@ def instance(name, spec):
         number("seed", spec["seed"])
     elif master == "road":
         number("half", spec["half"])
+    elif master == "leaves":
+        colour("colour", spec["colour"])
     elif master == "flat":
         colour("colour", spec["colour"])
         number("rough", spec["rough"])
@@ -383,6 +402,8 @@ def movable(component):
 
 
 for when, (name, night) in enumerate((("Night", 1.0), ("Sunset", 0.6), ("Day", 0.0))):
+    if assets.does_asset_exist("/Game/Maps/" + name): # new_level will not overwrite one
+        check(assets.delete_asset("/Game/Maps/" + name), "delete old level " + name)
     check(levels.new_level("/Game/Maps/" + name), "new level " + name)
     for group in scene["groups"]:
         mesh = meshes[group["mesh"]]

@@ -1,0 +1,4 @@
+[PHYSX_POS=6 PHYSX_VEL=1] sag/drift=19.0000 m / 22.0956 m sink=0.1728 m bounce=+3.9 % walls_passed=3 drop=6 of 8 broken_before_hit=615
+[PHYSX_CCD=fast PHYSX_SOLVER=tgs PHYSX_POS=6] sag/drift=0.0263 m / 0.4587 m sink=0.0103 m bounce=-0.3 % walls_passed=0 drop=0 of 8 broken_before_hit=829
+[unity settings] physx threads=8 ticks=1800 mean_ms=5.621 p99_ms=7.693 escaped=0 errors=0 final=da08990d05f86dc9
+[unity settings] physx threads=16 ticks=1800 mean_ms=6.548 p99_ms=14.046 escaped=0 errors=0 final=da08990d05f86dc9

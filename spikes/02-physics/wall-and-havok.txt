@@ -1,0 +1,32 @@
+== wall, welded bricks now touch in every engine
+jolt chosen threads=16: broken_before_hit=1 broken=918 displaced=337 mean_ms=1.885 hash=2880e8baf697137e 
+jolt tuned threads=16: broken_before_hit=59 broken=1206 displaced=408 mean_ms=3.359 hash=544157883df50067 
+box3d threads=16: broken_before_hit=0 broken=872 displaced=365 mean_ms=0.939 hash=7b625650b830bbb2 
+rapier default threads=16: broken_before_hit=705 broken=1145 displaced=334 mean_ms=1.240 hash=e64d7d89cdbf9bf6 
+rapier 60Hz 8 threads=16: broken_before_hit=764 broken=1201 displaced=390 mean_ms=1.875 hash=0ed10d0d97ab2816 
+physx unity 6/1 pgs threads=16: broken_before_hit=83 broken=890 displaced=588 mean_ms=1.316 hash=3542aeb100a8bd39 
+physx default+ccd threads=16: broken_before_hit=88 broken=929 displaced=585 mean_ms=1.344 hash=c8188aad7606e8f4 
+physx tgs 8 threads=16: broken_before_hit=0 broken=948 displaced=450 mean_ms=1.853 hash=92e2497d775a0721 
+jolt chosen threads=1: broken_before_hit=1 broken=918 displaced=337 mean_ms=3.337 hash=2880e8baf697137e 
+jolt tuned threads=1: broken_before_hit=59 broken=1206 displaced=408 mean_ms=5.997 hash=544157883df50067 
+box3d threads=1: broken_before_hit=0 broken=872 displaced=365 mean_ms=1.886 hash=7b625650b830bbb2 
+rapier default threads=1: broken_before_hit=705 broken=1145 displaced=334 mean_ms=1.758 hash=e64d7d89cdbf9bf6 
+rapier 60Hz 8 threads=1: broken_before_hit=764 broken=1201 displaced=390 mean_ms=2.711 hash=0ed10d0d97ab2816 
+physx unity 6/1 pgs threads=1: broken_before_hit=83 broken=890 displaced=588 mean_ms=2.470 hash=3542aeb100a8bd39 
+physx default+ccd threads=1: broken_before_hit=88 broken=929 displaced=585 mean_ms=2.330 hash=c8188aad7606e8f4 
+physx tgs 8 threads=1: broken_before_hit=0 broken=948 displaced=450 mean_ms=3.698 hash=92e2497d775a0721 
+== havok (web build, one thread)
+havok   free fall 2 s, distance error      +0.182 %
+havok   slope 20 deg, creep (truth 0 m)    0.0006 m
+havok   slope 35 deg, slide distance error +3.98 %
+havok   bounce height e=0.8 error          -2.6 %
+havok   pendulum period error              +1.311 %
+havok   pendulum amplitude after 60 s      5.7 % of start
+havok   stack of 20: top sag / drift       18.9429 m / 21.9065 m
+havok   100:1 load, sink into light box    0.1464 m (box is 0.4 m)
+havok   ball at 30 m/s vs 10 cm wall       stopped
+havok   ball at 100 m/s vs 10 cm wall      stopped
+havok   ball at 300 m/s vs 10 cm wall      stopped
+havok   balls dropped 200 m onto 2 cm plate 0 of 8 pass through
+havok   weld holding 1,000 kg, reported force above 0.8 x the weight
+havok destruction bricks=660 welds=1276 broken_before_hit=0 broken=639 mean_ms=3.019

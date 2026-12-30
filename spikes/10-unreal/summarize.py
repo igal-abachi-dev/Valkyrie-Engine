@@ -3,6 +3,7 @@
 import csv
 import sys
 
+csv.field_size_limit(1 << 30)  # Unreal writes one very long metadata line
 with open(sys.argv[1], newline="", encoding="utf-8", errors="replace") as f:
     rows = list(csv.reader(f))
 header = rows[0]

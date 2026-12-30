@@ -1,0 +1,16 @@
+== weld reading, should all be above 0.8
+jolt    weld holding 1,000 kg, reported force above 0.8 x the weight
+box3d   weld holding 1,000 kg, reported force above 0.8 x the weight
+rapier  weld holding 1,000 kg, reported force above 0.8 x the weight
+physx   weld holding 1,000 kg, reported force above 0.8 x the weight
+jolt    weld holding 1,000 kg, reported force above 0.8 x the weight
+== destruction with corrected forces
+jolt chosen: broken_before_hit=1 broken=918 displaced=337 mean_ms=2.042 hash=2880e8baf697137e 
+jolt tuned: broken_before_hit=59 broken=1206 displaced=408 mean_ms=3.656 hash=544157883df50067 
+box3d: broken_before_hit=278 broken=902 displaced=276 mean_ms=0.818 hash=2c687a14f15b05b7 
+rapier default: broken_before_hit=705 broken=1145 displaced=334 mean_ms=1.264 hash=e64d7d89cdbf9bf6 
+rapier 60Hz 8: broken_before_hit=764 broken=1201 displaced=390 mean_ms=2.074 hash=0ed10d0d97ab2816 
+physx default+ccd: broken_before_hit=583 broken=923 displaced=627 mean_ms=1.840 hash=5f5a40089234c19d 
+physx tgs 8: broken_before_hit=1023 broken=1178 displaced=631 mean_ms=2.205 hash=11e7f9a993c1443e 
+physx tgs threads=1 hash=11e7f9a993c1443e
+physx tgs threads=16 hash=11e7f9a993c1443e

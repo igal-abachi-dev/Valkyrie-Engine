@@ -1,0 +1,6 @@
+jolt   rewound in place, against the first run      exact
+jolt   new world, against the first run             exact
+jolt   two new worlds, against each other           exact
+physx  rewound in place, against the first run      differs from tick 0, worst body 31.708 m after 300 ticks
+physx  new world, against the first run             differs from tick 0, worst body 32.821 m after 300 ticks
+physx  two new worlds, against each other           exact

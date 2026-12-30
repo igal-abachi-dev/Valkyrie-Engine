@@ -49,6 +49,14 @@ void* b3s_restore(const uint8_t* data, int size, const void* original, int threa
 void b3s_destroy(void* w);
 void b3s_weld(void* w, int a, int b);
 int b3s_break_welds(void* w, float max_force);
+// For the building test (spike 13), Jolt and PhysX only. PHYSICS_SLEEP=1 lets resting bodies sleep.
+void jolt_link(void* w, int a, int b, float x, float y, float z);  // ball joint at a world point
+void jolt_release(void* w, int body);  // a held (kinematic) body becomes dynamic
+int jolt_awake(void* w);
+void physx_link(void* w, int a, int b, float x, float y, float z);
+void physx_release(void* w, int body);
+int physx_awake(void* w);
+
 void b3s_wind(void* w, int body);  // still air with drag, applied for one step
 
 #ifdef __cplusplus

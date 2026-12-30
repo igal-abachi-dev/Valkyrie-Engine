@@ -1,0 +1,10 @@
+[] sag/drift=19.0000 m / 32.4783 m sink=0.2327 m bounce=+3.9 % walls_passed=3 drop=6 of 8 broken_before_hit=583
+[PHYSX_CCD=fast] sag/drift=19.0000 m / 32.4783 m sink=0.2327 m bounce=+3.9 % walls_passed=0 drop=0 of 8 broken_before_hit=583
+[PHYSX_CCD=fast PHYSX_SOLVER=tgs] sag/drift=19.0000 m / 24.4922 m sink=0.1438 m bounce=-0.3 % walls_passed=0 drop=0 of 8 broken_before_hit=649
+[PHYSX_CCD=fast PHYSX_POS=8 PHYSX_VEL=1] sag/drift=19.0000 m / 33.0778 m sink=0.1471 m bounce=+3.9 % walls_passed=0 drop=0 of 8 broken_before_hit=631
+[PHYSX_CCD=fast PHYSX_POS=16 PHYSX_VEL=2] sag/drift=19.0000 m / 30.8157 m sink=0.0365 m bounce=+3.9 % walls_passed=0 drop=0 of 8 broken_before_hit=755
+[PHYSX_CCD=fast PHYSX_SOLVER=tgs PHYSX_POS=8] sag/drift=0.0129 m / 0.0867 m sink=0.0064 m bounce=-0.3 % walls_passed=0 drop=0 of 8 broken_before_hit=1023
+[PHYSX_CCD=fast PHYSX_SOLVER=tgs PHYSX_POS=16] sag/drift=0.0044 m / 0.0270 m sink=0.0021 m bounce=-0.3 % walls_passed=0 drop=0 of 8 broken_before_hit=1211
+[PHYSX_CCD=fast PHYSX_STEPS=2] sag/drift=19.0000 m / 32.2486 m sink=0.1373 m bounce=+1.5 % walls_passed=0 drop=0 of 8 broken_before_hit=683
+[PHYSX_CCD=fast PHYSX_STEPS=2 PHYSX_SOLVER=tgs PHYSX_POS=8] sag/drift=0.0033 m / 0.0128 m sink=0.0016 m bounce=-0.4 % walls_passed=0 drop=0 of 8 broken_before_hit=1247
+[PHYSX_CCD=fast PHYSX_STEPS=2 PHYSX_POS=8 PHYSX_VEL=2] sag/drift=0.0334 m / 0.5900 m sink=0.0115 m bounce=+1.5 % walls_passed=0 drop=0 of 8 broken_before_hit=889

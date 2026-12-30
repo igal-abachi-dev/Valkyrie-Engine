@@ -1,0 +1,7 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Modules": [
+    { "Name": "ChaosTest", "Type": "Runtime", "LoadingPhase": "Default" }
+  ]
+}

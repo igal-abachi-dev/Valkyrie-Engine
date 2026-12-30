@@ -1,0 +1,45 @@
+== Jolt chosen: JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8 (PGO build)
+jolt    free fall 2 s, distance error      +0.417 %
+jolt    slope 20 deg, creep (truth 0 m)    0.0000 m
+jolt    slope 35 deg, slide distance error +0.42 %
+jolt    bounce height e=0.8 error          -0.1 %
+jolt    pendulum period error              +0.046 %
+jolt    pendulum amplitude after 60 s      98.7 % of start
+jolt    pendulum rod stretch, worst        0.00004 m
+jolt    collision 1:8, momentum error      +0.000 %
+jolt    collision 1:8, energy kept (100%)  100.0 %
+jolt    stack of 20: top sag / drift       0.0235 m / 0.0928 m
+jolt    100:1 load, sink into light box    0.0095 m (box is 0.4 m)
+jolt    ball at 30 m/s vs 10 cm wall       stopped
+jolt    ball at 100 m/s vs 10 cm wall      stopped
+jolt    ball at 300 m/s vs 10 cm wall      stopped
+jolt    tumbling box (default), L drift    0.00 % (energy 0.00 %)
+jolt    tumbling box (gyro on), L drift    0.01 % (energy 0.02 %)
+restore_median_ms=7.28
+exact=20/20
+jolt destruction threads=1 bricks=660 welds=1276 broken_before_hit=0 broken=640 displaced=286 ball_end_z=25.4 mean_ms=3.580 hash=e15950efbaf2fee5
+jolt cloth threads=1 vertices=1089 mean_ms=0.608 worst_stretch=49.5% ball_lowest_y=0.09 ball_end_y=0.09 caught=false
+jolt drag not built in
+jolt destruction threads=16 bricks=660 welds=1276 broken_before_hit=0 broken=640 displaced=286 ball_end_z=25.4 mean_ms=1.820 hash=e15950efbaf2fee5
+jolt cloth threads=16 vertices=1089 mean_ms=0.568 worst_stretch=49.5% ball_lowest_y=0.09 ball_end_y=0.09 caught=false
+jolt drag not built in
+== Rapier 60 Hz, 8 iterations
+rapier  free fall 2 s, distance error      +0.104 %
+rapier  slope 20 deg, creep (truth 0 m)    0.0000 m
+rapier  slope 35 deg, slide distance error +0.15 %
+rapier  bounce height e=0.8 error          -0.8 %
+rapier  pendulum period error              +0.050 %
+rapier  pendulum amplitude after 60 s      99.7 % of start
+rapier  pendulum rod stretch, worst        0.00000 m
+rapier  collision 1:8, momentum error      +0.000 %
+rapier  collision 1:8, energy kept (100%)  100.0 %
+rapier  stack of 20: top sag / drift       0.0276 m / 0.0018 m
+rapier  100:1 load, sink into light box    0.0139 m (box is 0.4 m)
+rapier  ball at 30 m/s vs 10 cm wall       stopped
+rapier  ball at 100 m/s vs 10 cm wall      stopped
+rapier  ball at 300 m/s vs 10 cm wall      stopped
+rapier  tumbling box (default), L drift    0.03 % (energy 0.06 %)
+rapier  tumbling box (gyro on), L drift    0.03 % (energy 0.06 %)
+rapier destruction threads=16 bricks=660 welds=1276 broken_before_hit=13 broken=761 displaced=357 ball_end_z=15.2 mean_ms=2.365 hash=14b09b133cb627db
+rapier cloth threads=16 vertices=1089 mean_ms=2.313 worst_stretch=82.7% ball_lowest_y=1.08 ball_end_y=1.39 caught=true
+rapier drag not built in

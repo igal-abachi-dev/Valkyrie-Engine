@@ -412,6 +412,16 @@ void useSurface(inout Look o, uint index, float2 uv, float2 dx, float2 dy, float
     }
 }
 
+// How much of a pixel, `width` cells wide, lies in lo..hi of a pattern repeating every cell.
+float pulse(float x, float lo, float hi, float width)
+{
+    width = max(width, 1e-4);
+    float a = x - 0.5 * width, b = x + 0.5 * width;
+    float upper = floor(b) * (hi - lo) + clamp(frac(b) - lo, 0.0, hi - lo);
+    float lower = floor(a) * (hi - lo) + clamp(frac(a) - lo, 0.0, hi - lo);
+    return saturate((upper - lower) / width);
+}
+
 Look material(Triangle tri, uint word, uint tint, float2 uv, float3 pos, float footprint, float3 n)
 {
     Look o; o.albedo = 0.3; o.emissive = 0; o.reflectivity = 0; o.roughness = 0.8; o.metal = 0; o.ao = 1; o.normal = n;
@@ -463,32 +473,39 @@ Look material(Triangle tri, uint word, uint tint, float2 uv, float3 pos, float f
         float3 wall = o.albedo;
         float2 cell = float2(uv.x / 2.9, uv.y / 3.2), in_ = frac(cell);
         bool band = (variant & 8) != 0;
-        bool window = band ? in_.y > 0.42 && in_.y < 0.80 && in_.x > 0.06 : in_.x > 0.24 && in_.x < 0.74 && in_.y > 0.34 && in_.y < 0.80;
-        window = window && uv.y > 0.6;
-        if (band && in_.y < 0.16) wall *= 1.12;
-        if (in_.y < 0.04) wall *= 0.6;
+        // Each edge is blended over the pixel's width, so distant windows do not shimmer.
+        float2 width = footprint / float2(2.9, 3.2);
+        float window = band ? pulse(cell.x, 0.06, 1.0, width.x) * pulse(cell.y, 0.42, 0.80, width.y)
+                            : pulse(cell.x, 0.24, 0.74, width.x) * pulse(cell.y, 0.34, 0.80, width.y);
+        window *= saturate((uv.y - 0.6) / max(footprint, 1e-4) + 0.5);
+        if (band) wall *= 1.0 + 0.12 * pulse(cell.y, 0.0, 0.16, width.y);
+        wall *= 1.0 - 0.4 * pulse(cell.y, 0.0, 0.04, width.y);
         o.albedo = wall;
-        if (window)
+        if (window > 0)
         {
             float lit = hash21(floor(cell) + variant % 97);
-            bool frame = in_.x < 0.28 || abs(in_.x - 0.5) < 0.015;
-            o.albedo = frame ? float3(0.35, 0.34, 0.32) : float3(0.03, 0.045, 0.06);
-            o.reflectivity = frame ? 0 : 0.25;
-            o.roughness = frame ? 0.45 : 0.04; o.metal = 0; o.ao = 1; o.normal = n;
-            if (!frame && lit < 0.3 * night) o.emissive = lerp(float3(1.0, 0.68, 0.32), float3(0.6, 0.75, 1.0), step(0.24, lit)) * (0.07 + 0.2 * frac(lit * 17));
+            float frame = saturate(pulse(cell.x, 0.0, 0.28, width.x) + pulse(cell.x, 0.485, 0.515, width.x));
+            float glass = window * (1 - frame);
+            o.albedo = lerp(wall, lerp(float3(0.03, 0.045, 0.06), float3(0.35, 0.34, 0.32), frame), window);
+            o.reflectivity = 0.25 * glass;
+            o.roughness = lerp(o.roughness, lerp(0.04, 0.45, frame), window); o.metal *= 1 - window; o.ao = lerp(o.ao, 1, window);
+            o.normal = normalize(lerp(o.normal, n, window));
+            if (lit < 0.3 * night) o.emissive = glass * lerp(float3(1.0, 0.68, 0.32), float3(0.6, 0.75, 1.0), step(0.24, lit)) * (0.07 + 0.2 * frac(lit * 17));
         }
-        if (uv.y < 0.6) o.albedo = wall * 0.55;
+        o.albedo = lerp(wall * 0.55, o.albedo, saturate((uv.y - 0.6) / max(footprint, 1e-4) + 0.5));
     }
     else if (kind == 4) // towers: curtain wall
     {
         float2 cell = float2(uv.x / 1.5, uv.y / 3.6), in_ = frac(cell);
-        bool frame = in_.x < 0.14 || in_.y < 0.10 || in_.y > 0.92;
+        float glass = pulse(cell.x, 0.14, 1.0, footprint / 1.5) * pulse(cell.y, 0.10, 0.92, footprint / 3.6);
         float3 metal = (variant & 1) != 0 ? float3(0.68, 0.70, 0.72) : float3(0.22, 0.25, 0.30);
-        if (frame) { USE(METAL, 1.5, metal * 2.0); o.metal = 0.8; }
-        else { o.albedo = float3(0.015, 0.03, 0.05); o.roughness = 0.03; }
-        o.reflectivity = frame ? 0 : 0.55;
+        USE(METAL, 1.5, metal * 2.0); o.metal = 0.8;
+        o.albedo = lerp(o.albedo, float3(0.015, 0.03, 0.05), glass);
+        o.roughness = lerp(o.roughness, 0.03, glass); o.metal *= 1 - glass; o.ao = lerp(o.ao, 1, glass);
+        o.normal = normalize(lerp(o.normal, n, glass));
+        o.reflectivity = 0.55 * glass;
         float lit = hash21(floor(cell * float2(0.25, 1)) + variant % 89);
-        if (!frame && lit < 0.35 * night) o.emissive = lerp(float3(0.9, 0.95, 1.0), float3(1.0, 0.75, 0.45), step(0.22, lit)) * (0.06 + 0.14 * r);
+        if (lit < 0.35 * night) o.emissive = glass * lerp(float3(0.9, 0.95, 1.0), float3(1.0, 0.75, 0.45), step(0.22, lit)) * (0.06 + 0.14 * r);
     }
     else if (kind == 5) USE(CONCRETE, 2.5, lerp(0.9, 1.25, r));
     else if (kind == 6) { USE(METAL, 1.5, 2.2); o.metal = 0.5; }                                      // water tank

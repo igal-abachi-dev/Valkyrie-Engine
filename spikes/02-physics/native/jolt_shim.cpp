@@ -82,7 +82,7 @@ extern "C" void* jolt_create(const BodyDesc* descs, int count, const Params* par
     w->steps = steps ? std::atoi(steps) : tuned ? 4 : 1;
     w->system.Init(16384, 0, 131072, 65536, w->broad, w->object_vs_broad, w->pairs);
     PhysicsSettings settings = w->system.GetPhysicsSettings();
-    settings.mAllowSleeping = false;
+    settings.mAllowSleeping = std::getenv("PHYSICS_SLEEP") != nullptr;
     // Solver settings for the speed-versus-accuracy test; Jolt's defaults when unset.
     if (const char* v = std::getenv("JOLT_VEL")) settings.mNumVelocitySteps = uint(std::atoi(v));
     if (const char* v = std::getenv("JOLT_POS")) settings.mNumPositionSteps = uint(std::atoi(v));
@@ -105,7 +105,7 @@ extern "C" void* jolt_create(const BodyDesc* descs, int count, const Params* par
         s.mFriction = params->friction;
         s.mRestitution = params->restitution;
         s.mApplyGyroscopicForce = params->gyro != 0;
-        if (cast || (w->cast_fast && Vec3(d.vel[0], d.vel[1], d.vel[2]).Length() > FAST)) s.mMotionQuality = EMotionQuality::LinearCast;
+        if (cast) s.mMotionQuality = EMotionQuality::LinearCast;
         s.mLinearDamping = 0.0f;
         s.mAngularDamping = 0.0f;
         s.mLinearVelocity = Vec3(d.vel[0], d.vel[1], d.vel[2]);
@@ -123,6 +123,14 @@ extern "C" void* jolt_create(const BodyDesc* descs, int count, const Params* par
 
 extern "C" void jolt_step(void* p, float dt) {
     World* w = static_cast<World*>(p);
+    if (w->cast_fast) {
+        // Continuous collision follows each body's speed. It depends only on the current
+        // velocities, so a restored snapshot makes the same choices.
+        BodyInterface& bi = w->system.GetBodyInterfaceNoLock(); // only this thread touches bodies here
+        for (BodyID id : w->bodies)
+            if (bi.GetMotionType(id) == EMotionType::Dynamic)
+                bi.SetMotionQuality(id, bi.GetLinearVelocity(id).LengthSq() > FAST * FAST ? EMotionQuality::LinearCast : EMotionQuality::Discrete);
+    }
     w->errors |= int(w->system.Update(dt, w->steps, &w->temp, &w->jobs));
 }
 
@@ -145,8 +153,6 @@ extern "C" void jolt_state(void* p, float* out) {
 extern "C" void jolt_set_velocity(void* p, int body, float x, float y, float z) {
     World* w = static_cast<World*>(p);
     w->system.GetBodyInterface().SetLinearVelocity(w->bodies[body], Vec3(x, y, z));
-    if (w->cast_fast && Vec3(x, y, z).Length() > FAST)
-        w->system.GetBodyInterface().SetMotionQuality(w->bodies[body], EMotionQuality::LinearCast);
 }
 
 extern "C" int jolt_save(void* p, uint8_t* out, int capacity) {
@@ -181,12 +187,35 @@ extern "C" int jolt_break_welds(void* p, float max_force, float dt) {
     World* w = static_cast<World*>(p);
     int broken = 0;
     for (Ref<FixedConstraint>& c : w->welds) {
-        if (c == nullptr || c->GetTotalLambdaPosition().Length() / dt <= max_force) continue;
+        // The impulse is the last collision step's, so divide by that step's length.
+        if (c == nullptr || c->GetTotalLambdaPosition().Length() / (dt / float(w->steps)) <= max_force) continue;
+        w->system.GetBodyInterface().ActivateConstraint(c);  // the freed bodies must wake
         w->system.RemoveConstraint(c);
         c = nullptr;
         ++broken;
     }
     return broken;
+}
+
+extern "C" void jolt_link(void* p, int a, int b, float x, float y, float z) {
+    World* w = static_cast<World*>(p);
+    PointConstraintSettings s;
+    s.mSpace = EConstraintSpace::WorldSpace;
+    s.mPoint1 = s.mPoint2 = RVec3(x, y, z);
+    w->system.AddConstraint(w->system.GetBodyInterface().CreateConstraint(&s, w->bodies[a], w->bodies[b]));
+}
+
+extern "C" void jolt_release(void* p, int body) {
+    World* w = static_cast<World*>(p);
+    w->system.GetBodyInterface().SetMotionType(w->bodies[body], EMotionType::Dynamic, EActivation::Activate);
+}
+
+extern "C" int jolt_awake(void* p) {
+    World* w = static_cast<World*>(p);
+    const BodyInterface& bi = w->system.GetBodyInterface();
+    int n = 0;
+    for (BodyID id : w->bodies) n += bi.GetMotionType(id) == EMotionType::Dynamic && bi.IsActive(id);
+    return n;
 }
 
 extern "C" int jolt_add_cloth(void* p, int n, float spacing, float height) {

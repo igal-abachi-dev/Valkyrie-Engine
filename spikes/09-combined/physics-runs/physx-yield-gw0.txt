@@ -1,0 +1,66 @@
+device: NVIDIA GeForce RTX 2070 SUPER
+physics=physx wait=yield gamework_threads=0
+loaded in 1.5 s: 41607 props, 280 cars, 700 people, 180 cyclists, graphics_memory_MB=196 budget_MB=7221
+light=0.0041 exposure=6.00 textures_MB=170 loaded=29 evicted=0 decor=526
+run=night size=2560x1440 instances=44762 chunks_built=8 frames_over_16.6ms=126 frames_over_33ms=0 graphics_memory_MB=1756 budget_MB=7221
+cores_busy=8.16
+  antialias          p50=1.32 p99=1.84 max=2.12
+  bounce             p50=2.47 p99=2.94 max=3.26
+  composite          p50=1.00 p99=1.38 max=1.66
+  cpu_update         p50=2.64 p99=4.71 max=5.57
+  denoise            p50=2.02 p99=2.61 max=2.86
+  direct             p50=2.69 p99=4.32 max=5.03
+  exposure+bloom     p50=0.39 p99=0.41 max=1.01
+  frame_serial       p50=18.76 p99=21.75 max=23.51
+  gpu                p50=15.47 p99=17.65 max=18.06
+  meshlets_k         p50=68.14 p99=72.45 max=73.72
+  physics            p50=1.65 p99=2.21 max=6.02
+  raster             p50=0.56 p99=0.93 max=1.23
+  shadow_filter      p50=2.29 p99=2.79 max=2.97
+  skin+refit         p50=0.13 p99=0.14 max=0.14
+  sky                p50=0.32 p99=0.58 max=0.92
+  streaming_build    p50=0.00 p99=0.00 max=0.87
+  surfaces+pyramid   p50=1.44 p99=1.55 max=2.23
+  tlas               p50=0.71 p99=0.74 max=1.10
+light=0.0382 exposure=1.68 textures_MB=175 loaded=0 evicted=0 decor=526
+run=sunset size=2560x1440 instances=44762 chunks_built=0 frames_over_16.6ms=55 frames_over_33ms=0 graphics_memory_MB=1761 budget_MB=7221
+cores_busy=8.16
+  antialias          p50=1.33 p99=1.86 max=2.06
+  bounce             p50=2.55 p99=3.22 max=3.45
+  composite          p50=1.00 p99=1.42 max=1.92
+  cpu_update         p50=2.63 p99=3.21 max=3.48
+  denoise            p50=2.03 p99=2.51 max=3.47
+  direct             p50=2.32 p99=3.70 max=3.99
+  exposure+bloom     p50=0.39 p99=0.41 max=1.02
+  frame_serial       p50=18.49 p99=21.27 max=21.92
+  gpu                p50=15.26 p99=17.69 max=18.25
+  meshlets_k         p50=68.91 p99=73.46 max=74.72
+  physics            p50=1.57 p99=2.08 max=2.44
+  raster             p50=0.56 p99=1.01 max=1.25
+  shadow_filter      p50=2.37 p99=2.91 max=3.34
+  skin+refit         p50=0.13 p99=0.14 max=0.14
+  sky                p50=0.33 p99=0.77 max=1.08
+  streaming_build    p50=0.00 p99=0.00 max=0.00
+  surfaces+pyramid   p50=1.47 p99=1.94 max=2.16
+  tlas               p50=0.72 p99=0.75 max=0.76
+light=0.0948 exposure=0.84 textures_MB=181 loaded=0 evicted=0 decor=526
+run=day size=2560x1440 instances=44762 chunks_built=0 frames_over_16.6ms=0 frames_over_33ms=0 graphics_memory_MB=1766 budget_MB=7221
+cores_busy=8.16
+  antialias          p50=1.32 p99=1.69 max=1.95
+  bounce             p50=2.04 p99=2.54 max=2.79
+  composite          p50=1.00 p99=1.38 max=1.63
+  cpu_update         p50=2.22 p99=2.64 max=2.92
+  denoise            p50=2.02 p99=2.44 max=2.75
+  direct             p50=1.76 p99=2.18 max=2.83
+  exposure+bloom     p50=0.39 p99=0.75 max=1.23
+  frame_serial       p50=16.70 p99=17.86 max=18.76
+  gpu                p50=13.88 p99=14.91 max=15.95
+  meshlets_k         p50=68.85 p99=73.44 max=74.71
+  physics            p50=1.52 p99=1.98 max=2.26
+  raster             p50=0.57 p99=0.95 max=1.24
+  shadow_filter      p50=2.12 p99=2.63 max=3.13
+  skin+refit         p50=0.13 p99=0.14 max=0.14
+  sky                p50=0.32 p99=0.73 max=0.99
+  streaming_build    p50=0.00 p99=0.00 max=0.00
+  surfaces+pyramid   p50=1.46 p99=1.89 max=2.19
+  tlas               p50=0.72 p99=0.74 max=0.75

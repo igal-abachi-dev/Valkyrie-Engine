@@ -1,0 +1,4 @@
+physx threads=8 ticks=1800 mean_ms=5.252 p99_ms=6.760 escaped=0 errors=0 final=da08990d05f86dc9
+physx threads=16 ticks=1800 mean_ms=6.435 p99_ms=13.958 escaped=0 errors=0 final=da08990d05f86dc9
+physx threads=8 ticks=1800 mean_ms=5.195 p99_ms=6.603 escaped=0 errors=0 final=da08990d05f86dc9
+physx threads=16 ticks=1800 mean_ms=6.342 p99_ms=14.146 escaped=0 errors=0 final=da08990d05f86dc9
