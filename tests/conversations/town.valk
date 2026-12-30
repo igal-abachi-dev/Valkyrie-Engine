@@ -1,0 +1,36 @@
+valk 1
+
+entity 00000000000000a1
+
+  Lamp.watts = 60.0
+
+  Name.name = "door lamp"
+
+  Transform.position = [0.0, 3.0, 0.0]
+
+entity 00000000000000a2
+
+  Lamp.watts = 40.0
+
+  Name.name = "gate lamp"
+
+  Transform.position = [8.0, 3.0, 0.0]
+
+entity 00000000000000b1
+
+  Health.points = 2.0
+
+  Name.name = "plant"
+
+  Poison.per_second = 4.0
+
+  Transform.position = [2.0, 0.0, 1.0]
+
+entity 00000000000000c1
+
+  Name.name = "car"
+
+  Transform.position = [0.0, 0.0, 5.0]
+
+  Velocity.linear = [10.0, 0.0, 0.0]
+

@@ -1,0 +1,9 @@
+{
+  "title": "Find out what is in a world nobody described",
+  "turns": [
+    {"say": "What is here?", "tool": "summary", "expect": {"entities": 4, "tick": 0, "components": {"Lamp": 2, "Velocity": 1}}},
+    {"say": "Which lamps are there, and how strong?", "tool": "query", "args": {"with": ["Lamp"], "fields": ["Name.name", "Lamp.watts"]}, "expect": {"total": 2, "items": [{"id": "00000000000000a1", "Lamp.watts": 60}, {"id": "00000000000000a2", "Lamp.watts": 40}]}},
+    {"say": "What limits does a lamp have?", "tool": "components", "args": {"name": "Lamp"}, "expect": {"items": [{"name": "Lamp", "fields": [{"name": "watts", "units": "W", "min": 0, "max": 1000}]}]}},
+    {"say": "Everything about the car.", "tool": "get", "args": {"id": "00000000000000c1"}, "expect": {"fields": {"Name.name": "car", "Velocity.linear": [10, 0, 0]}}}
+  ]
+}

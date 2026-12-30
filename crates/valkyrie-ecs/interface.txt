@@ -78,7 +78,9 @@ impl Resource for Stores
 impl Schedule: fn add<Marker>(&mut self, name: &str, system: impl IntoSystem<Marker>) -> SystemConfig<'_>
 impl Schedule: fn build(&mut self, world: &mut World) -> Result<()>
 impl Schedule: fn describe(&self, world: &World) -> String
+impl Schedule: fn marks(&self) -> Vec<(String, u64)>
 impl Schedule: fn new() -> Self
+impl Schedule: fn resume(&mut self, world: &mut World, marks: &[(String, u64)]) -> Result<()>
 impl Schedule: fn run(&mut self, world: &mut World) -> Result<()>
 impl Schedule: fn timings(&self) -> Vec<(&str, Duration)>
 impl Schedule: fn to_dot(&self) -> String
@@ -105,6 +107,7 @@ impl World: fn change_stamp(&self) -> u64
 impl World: fn clock(&self) -> &Clock
 impl World: fn clock_mut(&mut self) -> &mut Clock
 impl World: fn collect_garbage(&mut self) -> usize
+impl World: fn column_values(&self, component: &str, field: &str) -> Result<Vec<(StableId, Value)>>
 impl World: fn components_of(&self, entity: Entity) -> Vec<&'static str>
 impl World: fn despawn(&mut self, entity: Entity) -> bool
 impl World: fn entity(&self, id: StableId) -> Option<Entity>
@@ -260,6 +263,7 @@ trait query::QueryFilter::fn plan(registry: &mut Registry, plan: &mut QueryPlan)
 trait resource::Resource: Clone + Send + Sync + 'static
 trait resource::Resource::const NAME: &'static str
 trait resource::Resource::fn hash(&self, hasher: &mut Hasher64)
+trait resource::Resource::fn lasts_one_tick(&self) -> bool
 trait resource::Resource::fn start_tick(&mut self)
 trait system::IntoSystem::fn into_system(self) -> Box<dyn System>
 trait system::IntoSystem<Marker>

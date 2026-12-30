@@ -1,0 +1,11 @@
+{
+  "title": "Try fixes side by side, apply the one that holds, prove it",
+  "turns": [
+    {"say": "The rule again.", "tool": "rule_add", "args": {"rule": {"name": "stops at the gate", "check": "field", "with": ["Velocity"], "field": "Transform.position[0]", "compare": "<", "value": 8}}},
+    {"say": "Fail once.", "tool": "step", "args": {"seconds": 10}, "expect": {"tick": 48}},
+    {"say": "From half way: drive on slower, or stop.", "tool": "branch", "args": {"from": 30, "ticks": 600, "branches": [[{"op": "set", "id": "00000000000000c1", "field": "Velocity.linear", "value": [2, 0, 0]}], [{"op": "set", "id": "00000000000000c1", "field": "Velocity.linear", "value": [0, 0, 0]}]]}, "expect": {"branches": [{"failures": [{"entity": "00000000000000c1"}]}, {"tick": 630, "failures": []}]}},
+    {"say": "Stop the car and put it back before the gate.", "tool": "edit", "args": {"label": "stop the car", "commands": [{"op": "set", "id": "00000000000000c1", "field": "Velocity.linear", "value": [0, 0, 0]}, {"op": "set", "id": "00000000000000c1", "field": "Transform.position", "value": [5, 0, 5]}]}, "expect": {"changed": 2}},
+    {"say": "Ten seconds without a failure.", "tool": "step", "args": {"seconds": 10}, "expect": {"ran": 600, "tick": 648}},
+    {"say": "The whole session replays exactly.", "tool": "verify", "expect": {"same": true, "ticks": 648}}
+  ]
+}

@@ -1,0 +1,20 @@
+[package]
+name = "valk"
+description = "Run, inspect, change and check a world from a terminal or over MCP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+valkyrie-core.workspace = true
+valkyrie-ecs.workspace = true
+valkyrie-scene.workspace = true
+valkyrie-engine.workspace = true
+valkyrie-control.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
+

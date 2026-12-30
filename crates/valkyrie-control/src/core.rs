@@ -39,7 +39,7 @@ pub(crate) fn batch(
     commands: &[Command],
 ) -> std::result::Result<Done, Vec<Error>> {
     if commands.len() > 1 {
-        let (_, errors) = try_all(world, &mut ids.clone(), actions, commands);
+        let (_, errors) = try_all(world, &mut { *ids }, actions, commands);
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -87,7 +87,7 @@ impl Core {
     pub fn fork(&self) -> Result<Core> {
         Ok(Core {
             engine: self.engine.fork()?,
-            ids: self.ids.clone(),
+            ids: self.ids,
             undo: self.undo.clone(),
             redo: self.redo.clone(),
             rules: self.rules.clone(),
@@ -140,8 +140,8 @@ impl Core {
     /// Runs one tick and checks the rules.
     pub fn tick(&mut self) -> Result<Vec<Failure>> {
         let tick = self.tick_number();
-        rules::prepare(&self.rules, self.engine.world(), &mut self.memory)?;
+        let before = rules::before(&self.rules, self.engine.world())?;
         self.engine.tick()?;
-        rules::check(&self.rules, self.engine.world(), &mut self.memory, tick)
+        rules::check(&self.rules, self.engine.world(), &before, &mut self.memory, tick)
     }
 }

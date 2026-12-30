@@ -1,0 +1,393 @@
+//! `valk` as a program: the command line, MCP, the served session and the merge driver.
+
+use serde_json::{Value as Json, json};
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+
+const VALK: &str = env!("CARGO_BIN_EXE_valk");
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn town() -> String {
+    repository().join("tests/conversations/town.valk").to_string_lossy().into_owned()
+}
+
+/// An empty folder of this test's own.
+fn folder(name: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).unwrap();
+    path
+}
+
+fn valk(folder: &Path, args: &[&str]) -> Output {
+    Command::new(VALK).args(args).current_dir(folder).output().unwrap()
+}
+
+fn text(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+struct Mcp {
+    child: Child,
+    output: BufReader<std::process::ChildStdout>,
+    next: u64,
+}
+
+impl Mcp {
+    fn start(folder: &Path, args: &[&str]) -> Mcp {
+        let mut child = Command::new(VALK)
+            .arg("mcp")
+            .args(args)
+            .current_dir(folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let output = BufReader::new(child.stdout.take().unwrap());
+        Mcp { child, output, next: 0 }
+    }
+
+    fn send(&mut self, line: &str) {
+        writeln!(self.child.stdin.as_mut().unwrap(), "{line}").unwrap();
+    }
+
+    fn read(&mut self) -> Json {
+        let mut line = String::new();
+        self.output.read_line(&mut line).unwrap();
+        serde_json::from_str(&line).unwrap_or_else(|e| panic!("{e}: {line}"))
+    }
+
+    fn request(&mut self, method: &str, params: Json) -> Json {
+        self.next += 1;
+        let message = json!({"jsonrpc": "2.0", "id": self.next, "method": method, "params": params});
+        self.send(&message.to_string());
+        loop {
+            let answer = self.read();
+            if answer["id"] == json!(self.next) {
+                return answer;
+            }
+        }
+    }
+
+    fn tool(&mut self, name: &str, arguments: Json) -> Json {
+        self.request("tools/call", json!({"name": name, "arguments": arguments}))["result"].take()
+    }
+}
+
+impl Drop for Mcp {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// What differs from run to run by its nature.
+fn steady(mut value: Json) -> Json {
+    if let Some(systems) = value.get_mut("systems").and_then(Json::as_array_mut) {
+        systems.iter_mut().for_each(|s| s["ms"] = json!(0));
+    }
+    value
+}
+
+#[test]
+fn every_tool_gives_the_same_answer_from_the_command_line_and_mcp() {
+    let dir = folder("parity");
+    let lamp = "00000000000000a1";
+    let set = json!({"op": "set", "id": lamp, "field": "Lamp.watts", "value": 9});
+    let calls: Vec<(&str, Json)> = vec![
+        ("summary", json!({})),
+        ("components", json!({})),
+        ("query", json!({"with": ["Lamp"], "fields": ["Lamp.watts"]})),
+        ("get", json!({"id": lamp})),
+        ("edit", json!({"commands": [set]})),
+        ("step", json!({"ticks": 3})),
+        ("undo", json!({})),
+        ("redo", json!({})),
+        ("begin", json!({})),
+        ("commit", json!({"transaction": 1})),
+        ("rollback", json!({"transaction": 1})),
+        ("run_until", json!({"where": [{"field": "Health.points", "compare": "<", "value": 1}], "max_ticks": 100})),
+        ("rules", json!({})),
+        ("rule_add", json!({"rule": {"name": "sane", "check": "finite"}})),
+        ("rule_remove", json!({"name": "none"})),
+        ("history", json!({})),
+        ("writer", json!({"id": lamp, "component": "Lamp"})),
+        ("logs", json!({})),
+        ("performance", json!({})),
+        ("watch", json!({"name": "w", "with": ["Lamp"]})),
+        ("verify", json!({})),
+        ("journal_save", json!({"path": "j.json"})),
+        ("replay", json!({"path": "j.json"})),
+        ("branch", json!({"ticks": 2, "branches": [[set]]})),
+        ("scene_save", json!({})),
+        ("tools", json!({"search": "rule"})),
+        ("call", json!({"name": "summary"})),
+    ];
+    let named: Vec<&str> = calls.iter().map(|c| c.0).collect();
+    let all: Vec<&str> = valkyrie_control::tools().iter().map(|t| t.name).collect();
+    assert_eq!(named, all, "every tool is in this test");
+    let scene = town();
+    for (name, args) in calls {
+        // Each way gets a fresh session of the same scene.
+        let cli = valk(&dir, &["tool", name, &args.to_string(), "--scene", &scene, "--json"]);
+        let cli: Json = serde_json::from_str(&text(&cli)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let mut mcp = Mcp::start(&dir, &["--scene", &scene]);
+        let answer = mcp.tool(name, args);
+        assert_eq!(steady(answer["structuredContent"].clone()), steady(cli.clone()), "{name}");
+        assert_eq!(answer["isError"], json!(cli.get("errors").is_some()), "{name}");
+    }
+}
+
+#[test]
+fn mcp_speaks_both_protocols_and_answers_mistakes_as_data() {
+    let dir = folder("mcp");
+    let scene = town();
+    let mut mcp = Mcp::start(&dir, &["--scene", &scene]);
+    let hello = mcp.request("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}}));
+    assert_eq!(hello["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(hello["result"]["serverInfo"]["name"], "valkyrie");
+    mcp.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    let listed = mcp.request("tools/list", json!({}))["result"]["tools"].as_array().unwrap().clone();
+    assert!(listed.len() < valkyrie_control::tools().len(), "only the core tools are listed");
+    assert!(listed.iter().all(|t| t["inputSchema"]["type"] == "object"));
+    let wrong = mcp.tool("edit", json!({"commands": [{"op": "despawn", "id": "00000000000000ff"}]}));
+    assert_eq!(wrong["isError"], true);
+    assert_eq!(wrong["structuredContent"]["errors"][0]["code"], "api.no_entity");
+    assert!(wrong["structuredContent"]["errors"][0]["fix"].is_string());
+    assert_eq!(mcp.request("tools/call", json!({"name": "nothing"}))["error"]["code"], -32602);
+    assert_eq!(mcp.request("resources/list", json!({}))["error"]["code"], -32601);
+    mcp.send("this is not JSON");
+    assert_eq!(mcp.read()["error"]["code"], -32700);
+    mcp.send(r#"[{"jsonrpc":"2.0","id":"a","method":"ping"},{"jsonrpc":"2.0","method":"ping"}]"#);
+    assert_eq!(mcp.read(), json!([{"jsonrpc": "2.0", "id": "a", "result": {}}]));
+
+    let meta = |version: &str| json!({"_meta": {"io.modelcontextprotocol/protocolVersion": version}});
+    let found = mcp.request("server/discover", meta("2026-07-28"));
+    assert_eq!(found["result"]["resultType"], "complete");
+    assert_eq!(found["result"]["supportedVersions"][0], "2026-07-28");
+    assert_eq!(mcp.request("tools/list", meta("2026-07-28"))["result"]["cacheScope"], "public");
+    let refused = mcp.request("tools/list", meta("2031-01-01"));
+    assert_eq!(
+        (refused["error"]["code"].clone(), refused["error"]["data"]["requested"].clone()),
+        (json!(-32022), json!("2031-01-01"))
+    );
+}
+
+#[test]
+fn a_long_run_reports_progress_and_can_be_cancelled() {
+    let dir = folder("cancel");
+    let mut mcp = Mcp::start(&dir, &["--scene", &town()]);
+    mcp.send(
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"step","arguments":{"ticks":1000000},"_meta":{"progressToken":"p"}}}"#,
+    );
+    let first = mcp.read();
+    assert_eq!(first["method"], "notifications/progress");
+    assert_eq!(first["params"]["total"], 1_000_000);
+    mcp.send(r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}"#);
+    // No answer to the cancelled request; the next one is served, part of the way along.
+    let summary = mcp.tool("summary", json!({}));
+    let tick = summary["structuredContent"]["tick"].as_u64().unwrap();
+    assert!(tick < 1_000_000, "{tick}");
+}
+
+#[test]
+fn rights_are_what_the_server_was_started_with() {
+    let dir = folder("rights");
+    let mut mcp = Mcp::start(&dir, &["--scene", &town(), "--allow", "read"]);
+    assert_eq!(mcp.tool("summary", json!({}))["isError"], false);
+    let refused = mcp.tool("step", json!({"ticks": 1}));
+    assert_eq!(refused["structuredContent"]["errors"][0]["code"], "api.not_allowed");
+}
+
+struct Served(Child);
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn several_commands_and_an_mcp_client_share_a_served_session() {
+    let dir = folder("serve");
+    let name = format!("test-valk-{}", std::process::id());
+    let mut child = Command::new(VALK)
+        .args(["serve", "--name", &name, "--scene", &town()])
+        .current_dir(&dir)
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut ready = String::new();
+    BufReader::new(child.stderr.take().unwrap()).read_line(&mut ready).unwrap();
+    let _served = Served(child);
+    assert!(ready.contains("serving"), "{ready}");
+    let run = |args: &[&str]| {
+        let mut all = args.to_vec();
+        all.extend(["--connect", &name, "--json"]);
+        let output = valk(&dir, &all);
+        serde_json::from_str::<Json>(&text(&output)).unwrap_or_else(|e| panic!("{e}: {output:?}"))
+    };
+    run(&["patch", "--commands", r#"{"op":"set","id":"00000000000000a1","field":"Lamp.watts","value":7}"#]);
+    run(&["step", "--ticks", "5"]);
+    let mut mcp = Mcp::start(&dir, &["--connect", &name]);
+    let got = mcp.tool("get", json!({"id": "00000000000000a1"}));
+    assert_eq!(got["structuredContent"]["fields"]["Lamp.watts"], 7.0);
+    assert_eq!(run(&["summary"])["tick"], 5);
+    run(&["undo"]);
+    let got = mcp.tool("get", json!({"id": "00000000000000a1"}));
+    assert_eq!(got["structuredContent"]["fields"]["Lamp.watts"], 60.0);
+}
+
+#[test]
+fn exit_codes_a_script_can_rely_on() {
+    let dir = folder("codes");
+    let scene = town();
+    let code = |args: &[&str]| valk(&dir, args).status.code().unwrap();
+    assert_eq!(code(&["summary", "--scene", &scene]), 0);
+    assert_eq!(code(&["summary", "--scene", "none.valk"]), 2);
+    assert_eq!(code(&["nonsense"]), 2);
+    assert_eq!(code(&["step", "--tick", "1"]), 2);
+    let rule = r#"[{"name":"x","check":"field","field":"Lamp.watts","compare":"<","value":50}]"#;
+    assert_eq!(code(&["check", "--scene", &scene, "--ticks", "2", "--rules", rule]), 1);
+    assert_eq!(code(&["record", "j.json", "--scene", &scene, "--ticks", "20"]), 0);
+    assert_eq!(code(&["replay", "j.json"]), 0);
+    let journal = std::fs::read_to_string(dir.join("j.json")).unwrap();
+    std::fs::write(dir.join("t.json"), journal.replace("Velocity.linear = [10.0", "Velocity.linear = [11.0")).unwrap();
+    assert_eq!(code(&["replay", "t.json"]), 1);
+    let fork = code(&["fork", "--scene", &scene, "--at", "5", "--ticks", "5", "--branches", "[[],[]]"]);
+    assert_eq!(fork, 0);
+}
+
+#[test]
+fn the_merge_driver_merges_what_does_not_clash() {
+    let dir = folder("merge");
+    let base = std::fs::read_to_string(town()).unwrap();
+    let ours = base.replace("Lamp.watts = 60.0", "Lamp.watts = 70.0");
+    let theirs = base.replace("Lamp.watts = 40.0", "Lamp.watts = 45.0");
+    let clash = base.replace("Lamp.watts = 60.0", "Lamp.watts = 80.0");
+    for (name, text) in [("base", &base), ("ours", &ours), ("theirs", &theirs), ("clash", &clash)] {
+        std::fs::write(dir.join(name), text).unwrap();
+    }
+    assert_eq!(valk(&dir, &["merge", "base", "ours", "theirs"]).status.code(), Some(0));
+    let merged = std::fs::read_to_string(dir.join("ours")).unwrap();
+    assert!(merged.contains("Lamp.watts = 70.0") && merged.contains("Lamp.watts = 45.0"));
+    let conflicted = valk(&dir, &["merge", "base", "ours", "clash"]);
+    assert_eq!(conflicted.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&conflicted.stderr).contains("Lamp.watts"));
+    assert!(text(&valk(&dir, &["merge", "--install"])).contains("merge.valk.driver"));
+}
+
+#[test]
+fn the_conversations_of_the_interface_play_from_the_terminal() {
+    let dir = folder("conversations");
+    let from = repository().join("tests/conversations");
+    let mut played = 0;
+    for entry in std::fs::read_dir(&from).unwrap() {
+        let file = entry.unwrap().path();
+        if file.extension().is_some_and(|x| x == "json") {
+            let output = valk(&dir, &["script", &file.to_string_lossy(), "--scene", &town()]);
+            assert!(output.status.success(), "{}: {}", file.display(), String::from_utf8_lossy(&output.stderr));
+            played += 1;
+        }
+    }
+    assert_eq!(played, 5);
+}
+
+/// Changing a component, a tool or an error without its documentation fails here.
+/// `VALKYRIE_BLESS=1 cargo test -p valk` writes the pages anew.
+#[test]
+fn the_generated_reference_is_current() {
+    let docs = repository().join("docs/reference");
+    let made = folder("reference");
+    let out = valk(&made, &["api", "docs", "."]);
+    assert!(out.status.success(), "{out:?}");
+    for name in ["components.md", "tools.md", "errors.md"] {
+        let fresh = std::fs::read_to_string(made.join(name)).unwrap();
+        if std::env::var_os("VALKYRIE_BLESS").is_some() {
+            std::fs::create_dir_all(&docs).unwrap();
+            std::fs::write(docs.join(name), &fresh).unwrap();
+        }
+        let kept = std::fs::read_to_string(docs.join(name)).unwrap_or_default().replace("\r\n", "\n");
+        assert!(kept == fresh, "docs/reference/{name} is out of date: run VALKYRIE_BLESS=1 cargo test -p valk");
+    }
+    let dump: Json = serde_json::from_slice(&valk(&made, &["api", "dump"]).stdout).unwrap();
+    assert!(dump["components"].as_array().unwrap().len() > 8 && dump["tools"].as_array().unwrap().len() > 20);
+}
+
+/// Every error code in the source is explained.
+#[test]
+fn every_error_code_is_documented() {
+    let catalogue = std::fs::read_to_string(repository().join("crates/valk/src/errors.rs")).unwrap();
+    let mut folders = vec![repository().join("crates")];
+    let mut missing = std::collections::BTreeSet::new();
+    let mut seen = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|n| n != "tests" && n != "target") {
+                    folders.push(path);
+                }
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                for part in std::fs::read_to_string(&path).unwrap().split('"').skip(1) {
+                    let Some((area, rest)) = part.split_once('.') else { continue };
+                    let code = matches!(area, "api" | "core" | "ecs" | "engine" | "scene")
+                        && !rest.is_empty()
+                        && rest.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+                    if code && !matches!(rest, "rs" | "md" | "valk" | "json") {
+                        seen += 1;
+                        if !catalogue.contains(&format!("(\"{part}\",")) {
+                            missing.insert(part.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen > 80, "{seen}");
+    assert!(missing.is_empty(), "add to crates/valk/src/errors.rs: {missing:?}");
+}
+
+/// Splits a shell line at spaces, keeping '...' together.
+fn words(line: &str) -> Vec<String> {
+    let mut out = vec![String::new()];
+    let mut quoted = false;
+    for c in line.chars() {
+        match c {
+            '\'' => quoted = !quoted,
+            ' ' if !quoted => out.push(String::new()),
+            c => out.last_mut().expect("never empty").push(c),
+        }
+    }
+    out.retain(|w| !w.is_empty());
+    out
+}
+
+#[test]
+fn the_examples_in_the_guides_run() {
+    let mut ran = 0;
+    for entry in std::fs::read_dir(repository().join("docs/guides")).unwrap() {
+        let file = entry.unwrap().path();
+        let dir = folder("guides");
+        std::fs::copy(town(), dir.join("town.valk")).unwrap();
+        for line in std::fs::read_to_string(&file).unwrap().lines() {
+            let Some(command) = line.strip_prefix("$ valk ") else { continue };
+            let (command, expected) = match command.split_once("  # exit ") {
+                Some((command, code)) => (command, code.trim().parse().unwrap()),
+                None => (command, 0),
+            };
+            let args = words(command);
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let output = valk(&dir, &args);
+            assert_eq!(output.status.code(), Some(expected), "{}: {command}\n{output:?}", file.display());
+            ran += 1;
+        }
+    }
+    assert!(ran >= 15, "{ran}");
+}

@@ -241,7 +241,9 @@ pub fn error_json(error: &Error) -> Json {
     if let Some(entity) = error.entity() {
         out["entity"] = json!(entity.to_string());
     }
-    if !error.file().is_empty() {
+    // For a request that was refused, a line of engine source helps nobody.
+    let engine_source = error.code().starts_with("api.") && error.file().ends_with(".rs");
+    if !error.file().is_empty() && !engine_source {
         out["file"] = json!(error.file());
         out["line"] = json!(error.line());
     }

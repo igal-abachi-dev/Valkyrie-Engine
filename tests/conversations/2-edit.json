@@ -1,0 +1,11 @@
+{
+  "title": "Change the lamps, see the mistake before making it, take it back",
+  "turns": [
+    {"say": "Try first: one value is out of range.", "tool": "edit", "args": {"dry_run": true, "commands": [{"op": "set", "id": "00000000000000a1", "field": "Lamp.watts", "value": 80}, {"op": "set", "id": "00000000000000a2", "field": "Lamp.watts", "value": 5000}]}, "expect": {"dry_run": true, "errors": [{"code": "ecs.out_of_range"}]}},
+    {"say": "Corrected.", "tool": "edit", "args": {"label": "brighter lamps", "commands": [{"op": "set", "id": "00000000000000a1", "field": "Lamp.watts", "value": 80}, {"op": "set", "id": "00000000000000a2", "field": "Lamp.watts", "value": 50}]}, "expect": {"changed": 2}},
+    {"say": "A misspelled field says what was meant.", "tool": "edit", "args": {"commands": [{"op": "set", "id": "00000000000000a1", "field": "Lamp.wats", "value": 1}]}, "expect": {"errors": [{"code": "ecs.unknown_field"}]}},
+    {"say": "Who changed the door lamp?", "tool": "history", "args": {"id": "00000000000000a1"}, "expect": {"total": 1, "items": [{"label": "brighter lamps", "before": 60, "after": 80}]}},
+    {"say": "Take it back.", "tool": "undo", "expect": {"label": "brighter lamps", "changed": 2}},
+    {"say": "As before.", "tool": "get", "args": {"id": "00000000000000a1"}, "expect": {"fields": {"Lamp.watts": 60}}}
+  ]
+}

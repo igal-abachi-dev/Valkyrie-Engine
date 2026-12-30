@@ -85,7 +85,8 @@ impl Outcome {
     /// The outcome as JSON, with at most `most` changes listed.
     pub fn to_json(&self, most: usize) -> Json {
         let changes: Vec<Json> = self.changes.iter().take(most).map(change_json).collect();
-        let spawned: Vec<String> = self.spawned().iter().take(most).map(StableId::to_string).collect();
+        // IDs are short, and whoever spawned needs them all.
+        let spawned: Vec<String> = self.spawned().iter().take(1000).map(StableId::to_string).collect();
         let mut out = json!({
             "request": self.request,
             "tick": self.tick,
@@ -410,7 +411,7 @@ impl Session {
 
     /// Every error the commands would cause, and what they would change, without doing it.
     pub fn dry_run(&self, commands: &[Command]) -> (Vec<Change>, Vec<Error>) {
-        let (done, errors) = try_all(self.world(), &mut self.core.ids.clone(), &self.actions, commands);
+        let (done, errors) = try_all(self.world(), &mut { self.core.ids }, &self.actions, commands);
         (done.changes, errors)
     }
 
@@ -456,7 +457,7 @@ impl Session {
     ) -> std::result::Result<Outcome, Vec<Error>> {
         self.admit(caller, commands).map_err(|e| vec![e])?;
         // IDs for new entities come from the session, so that commit creates the same ones.
-        let mut ids = self.core.ids.clone();
+        let mut ids = self.core.ids;
         let actions = self.actions.clone();
         let transaction = self.transaction(caller, number).map_err(|e| vec![e])?;
         let done = crate::core::batch(transaction.view.engine.world_mut(), &mut ids, &actions, commands)?;
@@ -598,18 +599,21 @@ impl Session {
                 break;
             }
             self.apply_queue();
+            // How long each rule had been failing before this tick.
+            let memory = self.core.memory.clone();
             let failures = self.core.tick()?;
             report.ran += 1;
             let world = self.core.engine.world();
             self.marks.push(Mark { hash: world.state_hash(), parts: world.state_parts() });
             let tick = self.tick();
-            if tick % self.every == 0 {
+            if tick.is_multiple_of(self.every) {
                 self.keep(tick, self.core.fork()?, self.ops.len());
             }
             if !failures.is_empty() {
                 // The state from which one more tick shows the failure again.
                 let before = tick - 1;
-                let (core, next) = self.rolled(before)?;
+                let (mut core, next) = self.rolled(before)?;
+                core.memory = memory;
                 self.keep(before, core, next);
                 self.failures.extend(failures.clone());
                 report.failures = failures;
@@ -647,7 +651,10 @@ impl Session {
             self.checkpoints.range(..=tick).next_back().ok_or_else(|| {
                 Error::new("api.no_checkpoint", "there is no checkpoint that early", "start from tick 0")
             })?;
-        Ok((core.fork()?, *next))
+        let mut core = core.fork()?;
+        // Rules are the session's, not the checkpoint's: one added later applies too.
+        core.rules.clone_from(&self.core.rules);
+        Ok((core, *next))
     }
 
     /// The state at `tick` with that tick's commands applied, ready to run it.

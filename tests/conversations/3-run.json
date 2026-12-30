@@ -1,0 +1,9 @@
+{
+  "title": "Let time pass and see what happens",
+  "turns": [
+    {"say": "One second.", "tool": "step", "args": {"seconds": 1}, "expect": {"ran": 60, "tick": 60}},
+    {"say": "The car has moved 10 m.", "tool": "query", "args": {"with": ["Velocity"], "where": [{"field": "Transform.position[0]", "compare": ">", "value": 9.9}]}, "expect": {"total": 1}},
+    {"say": "What did the systems say?", "tool": "logs", "args": {"level": "warn"}, "expect": {"total": 1, "items": [{"entity": "00000000000000b1", "system": "poison", "message": "health reached zero"}]}},
+    {"say": "Which system moved the car?", "tool": "writer", "args": {"id": "00000000000000c1", "component": "Transform"}, "expect": {"by": "system", "system": "move"}}
+  ]
+}

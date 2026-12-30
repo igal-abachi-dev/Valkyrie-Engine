@@ -185,47 +185,51 @@ fn a_transaction_is_seen_only_by_itself_and_refused_when_stale() {
     tool(&mut s, &a, "get", json!({"id": id})).unwrap();
 }
 
-/// Spike 7: eight agents each read a value, think, and write it back one higher, 300 times.
-/// A write based on an old value is refused and tried again. Nothing may be lost.
+/// Spike 7: eight agents, 300 edits each, on 240 fields. All of them think at once: each
+/// reads a value and later writes it back one higher, while the others have written. A write
+/// based on an old value is refused and tried again. Nothing may be lost. The spike, with real
+/// threads, needed 64 retries.
 #[test]
 fn eight_agents_lose_no_edit() {
     let mut s = session();
-    let ids = lamps(&mut s, 64);
+    let ids = lamps(&mut s, 240);
     let mut rng = valkyrie_core::SplitMix64(7);
-    // Each agent holds what it read; they take turns in a random order, so that others write
-    // between its read and its write.
-    let mut holding: Vec<Option<(usize, u64)>> = vec![None; 8];
-    let mut done = vec![0usize; 8];
+    let callers: Vec<Caller> = (0..8).map(|a| Caller::local(&format!("agent-{a}"))).collect();
+    let read = |s: &mut Session, caller: &Caller, lamp: usize| {
+        let found = tool(s, caller, "get", json!({"id": ids[lamp]})).unwrap();
+        (lamp, watts_of(&found) as u64)
+    };
+    let mut holding: Vec<(usize, u64)> = Vec::new();
+    for caller in &callers {
+        let lamp = (rng.next_u64() % 240) as usize;
+        holding.push(read(&mut s, caller, lamp));
+    }
+    let mut done = [0usize; 8];
     let mut retries = 0;
     while done.iter().any(|d| *d < 300) {
         let agent = (rng.next_u64() % 8) as usize;
         if done[agent] >= 300 {
             continue;
         }
-        let caller = Caller::local(&format!("agent-{agent}"));
-        match holding[agent].take() {
-            None => {
-                let lamp = (rng.next_u64() % 64) as usize;
-                let read = tool(&mut s, &caller, "get", json!({"id": ids[lamp]})).unwrap();
-                holding[agent] = Some((lamp, watts_of(&read) as u64));
+        let (lamp, watts) = holding[agent];
+        let set = json!({"op": "set", "id": ids[lamp], "field": "Lamp.watts", "value": watts + 1, "expect": watts});
+        let next = match tool(&mut s, &callers[agent], "edit", json!({"commands": [set]})) {
+            Ok(_) => {
+                done[agent] += 1;
+                (rng.next_u64() % 240) as usize
             }
-            Some((lamp, watts)) => {
-                let set = json!({"op": "set", "id": ids[lamp], "field": "Lamp.watts",
-                    "value": watts + 1, "expect": watts});
-                match tool(&mut s, &caller, "edit", json!({"commands": [set]})) {
-                    Ok(_) => done[agent] += 1,
-                    Err(e) => {
-                        assert_eq!(e, ["api.stale"]);
-                        retries += 1;
-                    }
-                }
+            Err(e) => {
+                assert_eq!(e, ["api.stale"]);
+                retries += 1;
+                lamp
             }
-        }
+        };
+        holding[agent] = read(&mut s, &callers[agent], next);
     }
     let total: f64 = s.world().column_values("Lamp", "watts").unwrap().iter().filter_map(|v| v.1.as_f64()).sum();
     assert_eq!(total, 2400.0);
     println!("retries: {retries}");
-    assert!((1..200).contains(&retries), "{retries} retries");
+    assert!((1..100).contains(&retries), "{retries} retries");
 }
 
 #[test]

@@ -69,8 +69,10 @@ impl Failure {
 #[derive(Clone, Default)]
 pub(crate) struct Memory {
     failing: BTreeMap<(String, StableId), u32>,
-    positions: BTreeMap<StableId, [f64; 3]>,
 }
+
+/// Where everything was before a tick, for the speed rule.
+pub(crate) struct Before(BTreeMap<StableId, [f64; 3]>);
 
 impl Rule {
     /// Reads a rule. `check` is `field`, `finite`, `inside_world`, `parents_exist` or `speed`.
@@ -150,7 +152,7 @@ impl Rule {
     }
 
     /// The entities that break the rule now, with what was found.
-    fn broken(&self, world: &World, memory: &mut Memory) -> Result<Vec<(StableId, String)>> {
+    fn broken(&self, world: &World, before: &Before) -> Result<Vec<(StableId, String)>> {
         let mut broken = Vec::new();
         let show = |path: &str, value: &Value| format!("{path} = {}", to_json(&Raw::from(value)));
         match &self.check {
@@ -206,7 +208,7 @@ impl Rule {
                 let now = positions(world)?;
                 let rate = f64::from(world.clock().rate());
                 for (id, position) in &now {
-                    let Some(before) = memory.positions.get(id) else { continue };
+                    let Some(before) = before.0.get(id) else { continue };
                     let square: f64 = (0..3).map(|i| (position[i] - before[i]) * (position[i] - before[i])).sum();
                     let speed = square.sqrt() * rate;
                     if speed > *max {
@@ -239,11 +241,17 @@ fn positions(world: &World) -> Result<BTreeMap<StableId, [f64; 3]>> {
 }
 
 /// Checks every rule after a tick.
-pub(crate) fn check(rules: &[Rule], world: &World, memory: &mut Memory, tick: u64) -> Result<Vec<Failure>> {
+pub(crate) fn check(
+    rules: &[Rule],
+    world: &World,
+    before: &Before,
+    memory: &mut Memory,
+    tick: u64,
+) -> Result<Vec<Failure>> {
     let mut failures = Vec::new();
     let mut failing = BTreeMap::new();
     for rule in rules {
-        for (entity, found) in rule.broken(world, memory)? {
+        for (entity, found) in rule.broken(world, before)? {
             let key = (rule.name.clone(), entity);
             let ticks = memory.failing.get(&key).copied().unwrap_or(0) + 1;
             failing.insert(key, ticks);
@@ -253,16 +261,12 @@ pub(crate) fn check(rules: &[Rule], world: &World, memory: &mut Memory, tick: u6
         }
     }
     memory.failing = failing;
-    if rules.iter().any(|r| matches!(r.check, Check::Speed { .. })) {
-        memory.positions = positions(world)?;
-    }
     Ok(failures)
 }
 
-/// Remembers the positions before a tick, so that a speed rule sees the first one too.
-pub(crate) fn prepare(rules: &[Rule], world: &World, memory: &mut Memory) -> Result<()> {
-    if rules.iter().any(|r| matches!(r.check, Check::Speed { .. })) {
-        memory.positions = positions(world)?;
-    }
-    Ok(())
+/// Takes the positions before a tick, so that a speed rule measures only the simulation's own
+/// movement, not an edit from outside.
+pub(crate) fn before(rules: &[Rule], world: &World) -> Result<Before> {
+    let needed = rules.iter().any(|r| matches!(r.check, Check::Speed { .. }));
+    Ok(Before(if needed { positions(world)? } else { BTreeMap::new() }))
 }

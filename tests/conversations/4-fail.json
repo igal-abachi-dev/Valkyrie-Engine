@@ -1,0 +1,8 @@
+{
+  "title": "State a rule and let the world break it",
+  "turns": [
+    {"say": "The car must not pass the gate.", "tool": "rule_add", "args": {"rule": {"name": "stops at the gate", "check": "field", "with": ["Velocity"], "field": "Transform.position[0]", "compare": "<", "value": 8}}},
+    {"say": "Run ten seconds; it stops at the failure.", "tool": "step", "args": {"seconds": 10}, "expect": {"ran": 48, "failures": [{"rule": "stops at the gate", "entity": "00000000000000c1", "tick": 47}], "checkpoint": 47}},
+    {"say": "The same moment again, from the checkpoint.", "tool": "branch", "args": {"from": "$2.checkpoint", "ticks": 5, "branches": [[]]}, "expect": {"branches": [{"tick": 48, "failures": [{"entity": "00000000000000c1"}]}]}}
+  ]
+}

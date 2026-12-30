@@ -32,6 +32,7 @@ impl fmt::Display for Change
 impl fmt::Display for Conflict
 impl fmt::Display for Path
 impl fmt::Display for Raw
+impl std::str::FromStr for Raw
 merge::fn diff(from: &Document, to: &Document) -> Patch
 merge::fn merge(base: &Document, ours: &Document, theirs: &Document) -> Merged
 prefab::fn apply(document: &mut Document, prefabs: &dyn Prefabs, at: &Path, key: &str) -> Result<Document>
@@ -63,7 +64,9 @@ use : document::{ Block, Document, FORMAT, FileName, Line, PREFAB, Path, Raw }
 use : merge::{ Change, Conflict, Merged, Patch, Said, diff, merge }
 use : prefab::{ Folder, Override, PARENT, Prefabs, apply, overrides, revert }
 use : transform::{ GlobalTransform, Parent, Transform, compose, propagate, register }
-use : world::{ Fields, PrefabOrigin, Upgrades, load, save, upgrade }
+use : world::{ Fields, PrefabOrigin, Upgrades, describe, load, save, upgrade, value_of }
+world::fn describe(world: &World, id: StableId) -> Result<Block>
 world::fn load(world: &mut World, document: &Document, prefabs: &dyn Prefabs, upgrades: &Upgrades,) -> std::result::Result<Vec<StableId>, Vec<Error>>
 world::fn save(world: &World, prefabs: &dyn Prefabs, upgrades: &Upgrades) -> Result<Document>
 world::fn upgrade(world: &World, document: &Document, upgrades: &Upgrades) -> std::result::Result<Document, Vec<Error>>
+world::fn value_of(raw: &Raw, kind: FieldKind) -> Option<Value>
