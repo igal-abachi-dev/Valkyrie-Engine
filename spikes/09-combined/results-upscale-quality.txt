@@ -1,0 +1,6 @@
+night  4k    from 1440p: upscaled 42.1 dB, stretched 37.8 dB
+night  4k    from 1080p: upscaled 39.3 dB
+night  1440p from 1080p: upscaled 41.6 dB
+sunset 4k    from 1440p: upscaled 40.9 dB, stretched 37.2 dB
+sunset 4k    from 1080p: upscaled 37.8 dB
+sunset 1440p from 1080p: upscaled 40.7 dB
