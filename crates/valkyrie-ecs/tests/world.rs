@@ -290,3 +290,40 @@ fn ids_are_unique_and_two_types_cannot_share_a_name() {
     assert_eq!(world.register::<Impostor>().unwrap_err().code(), "ecs.duplicate_component");
     assert_eq!(world.spawn((Burning, Burning)).unwrap_err().code(), "ecs.component_twice");
 }
+
+/// The hash is kept per page and component until something writes there. A write that did not
+/// clear it would show here: one world is hashed all the time, its twin only at the end.
+#[test]
+fn the_kept_page_hashes_never_go_stale() {
+    let run = |hash_often: bool| {
+        let mut rng = Rng::from_seed(21);
+        let mut world = World::new(2);
+        let mut living: Vec<Entity> = (0..3000).map(|_| world.spawn((Position::default(),)).unwrap()).collect();
+        for step in 0..20_000 {
+            let index = rng.range_u32(0, living.len() as u32) as usize;
+            let entity = living[index];
+            let number = rng.range_u32(0, 1000);
+            match rng.range_u32(0, 7) {
+                0 => {
+                    world.despawn(entity);
+                    living[index] = world.spawn((Position::default(), Health::default())).unwrap();
+                }
+                1 => drop(world.insert(entity, Burning).unwrap()),
+                2 => drop(world.remove::<Burning>(entity)),
+                3 => drop(world.insert(entity, Health { points: number as i32 }).unwrap()),
+                4 => world.get_mut::<Position>(entity).unwrap().at[0] = number as f32,
+                5 => drop(world.set_field(entity, "Position", "at", &Value::List(vec![Value::UInt(1); 3]))),
+                _ => world.query::<&mut Position>().unwrap().for_each_page(|mut page| {
+                    if number < 5 {
+                        page[0].at[1] += 1.0;
+                    }
+                }),
+            }
+            if hash_often && step % 97 == 0 {
+                world.state_hash();
+            }
+        }
+        world.state_hash()
+    };
+    assert_eq!(run(true), run(false));
+}

@@ -164,7 +164,7 @@ impl World {
             for name in names {
                 let info = self.registry.info(self.registry.named(name).expect("just listed"));
                 for field in info.fields {
-                    let left = self.field(a, name, field.name).ok()?;
+                    let left = self.field(a, name, field.name).expect("a listed component has its fields");
                     let right = match other.field(b, name, field.name) {
                         Ok(right) => right,
                         Err(e) => return differ(Some(id), name.into(), left.to_string(), e.message().into()),

@@ -234,7 +234,8 @@ Few crates, each with one owner at a time. Create a crate when its milestone sta
 | Crate | Does | Starts from | Milestone |
 |---|---|---|---|
 | `valkyrie-core` | IDs, 64-bit positions, ticks, random numbers, hashing, errors, thread pool | spike 1 | 1 |
-| `valkyrie-ecs` | World, queries, scheduler, registry, snapshot, state hash | spike 1 | 1 |
+| `valkyrie-ecs` | World, queries, scheduler, registry, snapshot, state hash, recordings | spike 1 | 1 |
+| `valkyrie-ecs-derive` | `#[derive(Component)]` | new | 1 |
 | `valkyrie-scene` | `.valk`, prefabs, tree, diff, patch, merge | spike 7 (`merge.py`) | 1 |
 | `valkyrie-control` | Commands, permissions, transactions, journal, replay, rules to check | new; ideas from Tron2WorldEngine | 2 |
 | `valk` | The program: command line, MCP server, git merge driver | new | 2 |
@@ -253,7 +254,7 @@ Few crates, each with one owner at a time. Create a crate when its milestone sta
 
 **Dependency rules**
 
-- `core` depends on no other crate of ours and also compiles for Wasm. `ecs` depends on `core`. Other engine crates may use both.
+- `core` depends on no other crate of ours and also compiles for Wasm. `ecs` depends on `core` and `ecs-derive`. Other engine crates may use them. `ecs` as built needs no unsafe code and forbids it.
 - `render` never depends on `physics`, and the reverse. They meet only in `engine`.
 - `game` is compiled for Wasm, so it uses `core` only and nothing that needs Windows.
 - **Unsafe code is allowed only in** `ecs` (storage), `physics`, `gpu`, `script`, `asset`, `save` and `engine` (Windows calls). Other crates forbid it; a later crate that must call C or Windows is added to this list on purpose.
