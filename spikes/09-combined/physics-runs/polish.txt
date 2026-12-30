@@ -1,0 +1,25 @@
+device: NVIDIA GeForce RTX 2070 SUPER
+physics=physx wait=default gamework_threads=0
+vehicles=module walls=19701 walls_left_out_on_lanes=252
+loaded in 1.7 s: 41734 props, 280 cars, 700 people, 180 cyclists, graphics_memory_MB=197 budget_MB=7221
+light=0.0435 exposure=1.53 textures_MB=153 loaded=32 evicted=0 decor=526
+run=sunset size=2560x1440 instances=47085 chunks_built=8 frames_over_16.6ms=0 frames_over_33ms=0 graphics_memory_MB=1740 budget_MB=7221
+cores_busy=0.85
+  antialias          p50=1.20 p99=1.65 max=1.84
+  bounce             p50=2.41 p99=2.97 max=3.40
+  composite          p50=0.99 p99=1.44 max=1.52
+  cpu_update         p50=2.98 p99=5.46 max=6.50
+  denoise            p50=1.92 p99=2.38 max=2.59
+  direct             p50=2.19 p99=2.91 max=3.39
+  exposure+bloom     p50=0.38 p99=0.75 max=0.98
+  frame_serial       p50=18.30 p99=20.93 max=22.47
+  gpu                p50=14.73 p99=16.07 max=16.59
+  meshlets_k         p50=67.95 p99=72.26 max=73.53
+  physics            p50=2.10 p99=3.70 max=11.66
+  raster             p50=0.56 p99=1.02 max=1.11
+  shadow_filter      p50=2.29 p99=2.75 max=3.19
+  skin+refit         p50=0.12 p99=0.13 max=0.13
+  sky                p50=0.30 p99=0.74 max=1.20
+  streaming_build    p50=0.00 p99=0.00 max=0.85
+  surfaces+pyramid   p50=1.37 p99=1.83 max=1.93
+  tlas               p50=0.73 p99=0.74 max=1.10

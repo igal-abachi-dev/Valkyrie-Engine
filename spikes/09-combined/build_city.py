@@ -24,6 +24,7 @@ TREE, PALM, TANK, PANEL, FOUNTAIN, SAILBOAT, MOTORBOAT, UMBRELLA = range(8)  # p
 WATER, STONE, SAND, DECK = 18, 19, 20, 21  # materials of the sea edge
 SEA_LEVEL = -0.02
 SHORE = 25
+WASH = 28  # sea beside a breakwater, foamed by the shader
 
 rng = random.Random(7)
 
@@ -486,6 +487,33 @@ for pts in breakwaters:
         block(pts, -1.0, 1.3, STONE)
     else:
         strip(pts, -3.0, 3.0, 1.0, STONE)
+def wash(a, b, out):
+    """Water 1.8 m out from a wall, in pieces, only where that side is in the sea."""
+    d = math.dist(a, b)
+    n = max(1, math.ceil(d / 4.0))
+    for k in range(n):
+        (x0, z0), (x1, z1) = [(a[0] + (b[0] - a[0]) * s / n, a[1] + (b[1] - a[1]) * s / n) for s in (k, k + 1)]
+        if not is_sea((x0 + x1) / 2 + out[0] * 1.2, (z0 + z1) / 2 + out[1] * 1.2):
+            continue
+        y = SEA_LEVEL + 0.015
+        quad([(x0, y, z0), (x0 + out[0] * 1.8, y, z0 + out[1] * 1.8), (x1 + out[0] * 1.8, y, z1 + out[1] * 1.8), (x1, y, z1)],
+             [(0.0, d * k / n), (1.8, d * k / n), (1.8, d * (k + 1) / n), (0.0, d * (k + 1) / n)], WASH)
+
+
+for pts in breakwaters:
+    closed = len(pts) > 3 and pts[0] == pts[-1]
+    # Which way is outwards: the sign of the outline's area. An open line is washed on both sides.
+    turn = 1.0 if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:])) > 0 else -1.0
+    for a, b in zip(pts, pts[1:]):
+        d = math.dist(a, b)
+        if d < 0.05:
+            continue
+        nx, nz = (b[1] - a[1]) / d, -(b[0] - a[0]) / d
+        if closed:
+            wash(a, b, (nx * turn, nz * turn))
+        else:
+            for side in (-1, 1):
+                wash((a[0] + nx * 3.0 * side, a[1] + nz * 3.0 * side), (b[0] + nx * 3.0 * side, b[1] + nz * 3.0 * side), (nx * side, nz * side))
 boats = []
 for pts in piers:
     if len(pts) > 3 and pts[0] == pts[-1]:

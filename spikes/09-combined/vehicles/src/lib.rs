@@ -175,3 +175,8 @@ pub unsafe extern "C" fn vh_wheels(h: *const Host, car: i32, alpha: f32, out: *m
     }
     n as i32
 }
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vh_destroy(h: *mut Host) {
+    drop(unsafe { Box::from_raw(h) });
+}

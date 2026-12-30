@@ -302,6 +302,17 @@ float3 sky(float3 d, bool detail)
     return c;
 }
 
+// The colour of the light behind a window: mostly warm lamps, some neutral, a few blue screens.
+float3 lampColour(float h)
+{
+    if (h < 0.45) return lerp(float3(1.0, 0.57, 0.26), float3(1.0, 0.72, 0.45), h / 0.45); // about 2700 to 3200 K
+    if (h < 0.80) return lerp(float3(1.0, 0.78, 0.56), float3(1.0, 0.90, 0.78), (h - 0.45) / 0.35);
+    return lerp(float3(0.82, 0.90, 1.0), float3(0.55, 0.70, 1.0), (h - 0.80) / 0.20);
+}
+
+// What far things fade into.
+float3 horizonHaze(float3 d) { return sky(normalize(float3(d.x, 0.025, d.z)), false); }
+
 // Waves on open water: a few swells plus fine chop, calmer with distance so they do not shimmer.
 float3 waterNormal(float2 p, float distance)
 {
@@ -491,7 +502,12 @@ Look material(Triangle tri, uint word, uint tint, float2 uv, float3 pos, float f
             o.reflectivity = 0.25 * glass;
             o.roughness = lerp(o.roughness, lerp(0.04, 0.45, frame), window); o.metal *= 1 - window; o.ao = lerp(o.ao, 1, window);
             o.normal = normalize(lerp(o.normal, n, window));
-            if (lit < 0.3 * night) o.emissive = glass * lerp(float3(1.0, 0.68, 0.32), float3(0.6, 0.75, 1.0), step(0.24, lit)) * (0.07 + 0.2 * frac(lit * 17));
+            if (lit < 0.3 * night)
+            {
+                float2 own = floor(cell) + float2(variant % 89, variant % 71);
+                float level = hash21(own + 31.7);
+                o.emissive = glass * lampColour(hash21(own + 5.3)) * (0.035 + 0.40 * level * level);
+            }
         }
         o.albedo = lerp(wall * 0.55, o.albedo, saturate((uv.y - 0.6) / max(footprint, 1e-4) + 0.5));
     }
@@ -506,7 +522,13 @@ Look material(Triangle tri, uint word, uint tint, float2 uv, float3 pos, float f
         o.normal = normalize(lerp(o.normal, n, glass));
         o.reflectivity = 0.55 * glass;
         float lit = hash21(floor(cell * float2(0.25, 1)) + variant % 89);
-        if (lit < 0.35 * night) o.emissive = glass * lerp(float3(0.9, 0.95, 1.0), float3(1.0, 0.75, 0.45), step(0.22, lit)) * (0.06 + 0.14 * r);
+        if (lit < 0.35 * night)
+        {
+            float2 own = floor(cell * float2(0.25, 1)) + float2(variant % 83, variant % 67);
+            float level = hash21(own + 31.7);
+            // Offices: whiter than homes.
+            o.emissive = glass * lampColour(0.3 + 0.7 * hash21(own + 5.3)) * (0.025 + 0.32 * level * level);
+        }
     }
     else if (kind == 5) USE(CONCRETE, 2.5, lerp(0.9, 1.25, r));
     else if (kind == 6) { USE(METAL, 1.5, 2.2); o.metal = 0.5; }                                      // water tank
@@ -530,6 +552,15 @@ Look material(Triangle tri, uint word, uint tint, float2 uv, float3 pos, float f
     else if (kind == 15) { o.albedo = 0.1; o.emissive = night > 0 ? float3(1.0, 0.95, 0.8) : 0.3; }   // headlight
     else if (kind == 17) { o.albedo = 0.1; o.emissive = night > 0 ? float3(0.8, 0.02, 0.01) : float3(0.15, 0, 0); }
     else if (kind == 18) { o.albedo = float3(0.006, 0.035, 0.045); o.reflectivity = 1.0; o.roughness = 0.02; } // sea
+    else if (kind == 28) // sea beside a breakwater: uv holds the distance out from the wall and along it
+    {
+        float run = 0.75 + 0.45 * sin(f.time * 1.6 + noise2(float2(uv.y * 0.11, 0.5)) * 9.0); // swells and falls back
+        float churn = noise2(pos.xz * 1.3 + f.time * 0.5) * 0.65 + noise2(pos.xz * 4.1 - f.time * 0.9) * 0.35;
+        float foam = saturate((run + 0.35 - uv.x) / 0.9) * smoothstep(0.34, 0.62, churn);
+        o.albedo = lerp(float3(0.006, 0.035, 0.045), 0.8, foam);
+        o.reflectivity = 1 - foam;
+        o.roughness = lerp(0.02, 0.9, foam);
+    }
     else if (kind == 19) USE(CONCRETE, 3.0, 1.1);                                                    // rock
     else if (kind == 20) // sand, dark where the water has just been, with surf on the edge
     {
@@ -819,7 +850,7 @@ void resolve(uint3 id : SV_DispatchThreadID)
         wantFeedback = false;
         float3 flatNormal = n;
         if (dot(look.normal, dir) < 0) n = look.normal;
-        bool water = (t.material & 255) == 18 || ((t.material & 255) == 25 && uv.x > 0);
+        bool water = (t.material & 255) == 18 || ((t.material & 255) == 25 && uv.x > 0) || ((t.material & 255) == 28 && look.albedo.x < 0.3);
         if (water) n = flatNormal = waterNormal(pos.xz, distance);
         s.valid = 1; s.pos = pos; s.depth = distance; s.normal = packNormal(n);
         s.albedo = packColor(look.albedo); s.emissive = packColor(look.emissive * 0.25);
@@ -1212,7 +1243,11 @@ void composite(uint3 id : SV_DispatchThreadID)
     Packed s = gCur[i];
     float3 dir = rayThrough(float2(id.xy) + 0.5);
     float3 c;
-    if (s.valid == 0) c = sky(dir, true);
+    if (s.valid == 0)
+    {
+        c = sky(dir, true);
+        if (dir.y < 0.035) c = lerp(horizonHaze(dir), c, smoothstep(0.0, 0.035, dir.y));
+    }
     else
     {
         float3 n = unpackNormal(asuint(guide[i].w));
@@ -1237,9 +1272,11 @@ void composite(uint3 id : SV_DispatchThreadID)
         float3 albedo = unpackColor(s.albedo);
         // Metals have no diffuse colour; their soft surroundings are tinted by it instead.
         c = unpackColor(s.emissive) * 4.0 + albedo * ((1 - metal) * (sharp[i].rgb * shadowOut[i].rgb + soft * ao) + metal * soft * 0.5);
-        // Haze with distance.
-        float3 haze = sky(normalize(float3(dir.x, 0.025, dir.z)), false);
-        c = lerp(haze, c, exp(-s.depth * (f.sunDir.w < 0.5 ? 0.00035 : 0.00025)));
+        // Haze with distance, complete before the sea and land end at 12 km. The sky fades into
+        // the same colour at its foot, so there is no line where they meet.
+        float3 haze = horizonHaze(dir);
+        float clear = exp(-s.depth * (f.sunDir.w < 0.5 ? 0.00035 : 0.00025)) * (1 - smoothstep(4000.0, 11000.0, s.depth));
+        c = lerp(haze, c, clear);
     }
     hdr[i] = float4(c, 1);
 }

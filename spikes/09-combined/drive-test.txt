@@ -1,0 +1,28 @@
+device: NVIDIA GeForce RTX 2070 SUPER
+physics=physx wait=default gamework_threads=0
+vehicles=module walls=19701 walls_left_out_on_lanes=252
+loaded in 1.7 s: 41734 props, 280 cars, 700 people, 180 cyclists, graphics_memory_MB=196 budget_MB=7221
+traffic seconds=60 cars=280 spawned=280 mean_speed=6.53 stopped_share=0.060 lane_error_mean=0.18 lane_error_worst=7.8
+traffic put_back stuck=10 strayed=1 tipped=0 street_ends=595 on_their_side_now=0
+traffic physics_ms p50=2.04 p99=3.52 cpu_update_ms p50=2.93 p99=4.50 state_hash=034967e0a8fef22f
+you car        throttle  speed_along=10.9 m/s moved=12.9 m turned_right=-0 deg gear=2 wheels_down=4 upright=1.00
+you car        right     speed_along=-0.2 m/s moved=9.9 m turned_right=8 deg gear=2 wheels_down=4 upright=1.00
+you car        left      speed_along=0.0 m/s moved=0.1 m turned_right=-3 deg gear=1 wheels_down=4 upright=1.00
+you car        brake     speed_along=-8.1 m/s moved=5.9 m turned_right=0 deg gear=-1 wheels_down=4 upright=1.00
+you car        reverse   speed_along=-1.1 m/s moved=19.9 m turned_right=8 deg gear=-1 wheels_down=4 upright=0.99
+you car        handbrake speed_along=0.0 m/s moved=0.1 m turned_right=1 deg gear=0 wheels_down=4 upright=1.00
+you car        walls_tried=20 reached=20 crossed=0
+you motorcycle throttle  speed_along=11.9 m/s moved=18.5 m turned_right=-0 deg gear=1 wheels_down=2 upright=1.00
+you motorcycle right     speed_along=15.5 m/s moved=13.6 m turned_right=42 deg gear=1 wheels_down=2 upright=0.93
+you motorcycle left      speed_along=-4.6 m/s moved=13.4 m turned_right=-100 deg gear=1 wheels_down=1 upright=0.55
+you motorcycle brake     speed_along=-1.6 m/s moved=7.8 m turned_right=95 deg gear=-1 wheels_down=2 upright=0.98
+you motorcycle reverse   speed_along=-8.9 m/s moved=10.6 m turned_right=-1 deg gear=-1 wheels_down=2 upright=1.00
+you motorcycle handbrake speed_along=0.0 m/s moved=9.8 m turned_right=5 deg gear=0 wheels_down=2 upright=1.00
+you motorcycle walls_tried=20 reached=19 crossed=0
+you tank       throttle  speed_along=8.9 m/s moved=17.4 m turned_right=0 deg gear=3 wheels_down=14 upright=1.00
+you tank       right     speed_along=4.4 m/s moved=7.1 m turned_right=104 deg gear=4 wheels_down=14 upright=1.00
+you tank       left      speed_along=5.7 m/s moved=5.0 m turned_right=-70 deg gear=4 wheels_down=14 upright=1.00
+you tank       brake     speed_along=-5.3 m/s moved=3.4 m turned_right=-20 deg gear=-2 wheels_down=14 upright=1.00
+you tank       reverse   speed_along=-7.1 m/s moved=13.7 m turned_right=0 deg gear=-2 wheels_down=14 upright=1.00
+you tank       handbrake speed_along=0.0 m/s moved=1.3 m turned_right=0 deg gear=0 wheels_down=14 upright=1.00
+you tank       walls_tried=20 reached=13 crossed=0

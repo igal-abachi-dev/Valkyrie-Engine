@@ -421,17 +421,57 @@ static MeshData make_wrecker() {
     m.ball({0, 0, 0}, 0.8f, 10, 16, DARK);
     return m;
 }
-static MeshData make_car() {
+static MeshData make_car(bool wheels = true) {
     MeshData m;
     m.box({-2.2f, 0.35f, -0.9f}, {2.2f, 0.95f, 0.9f}, PAINT);
     m.box({-1.3f, 0.95f, -0.82f}, {0.8f, 1.55f, 0.82f}, DARK);
     m.box({-1.32f, 1.55f, -0.84f}, {0.82f, 1.62f, 0.84f}, PAINT);
-    for (float x : {-1.45f, 1.45f})
-        for (float z : {-0.92f, 0.92f}) m.tube({x, 0.34f, z - 0.12f}, {x, 0.34f, z + 0.12f}, 0.34f, 0.34f, 12, 1, DARK);
+    if (wheels)
+        for (float x : {-1.45f, 1.45f})
+            for (float z : {-0.92f, 0.92f}) m.tube({x, 0.34f, z - 0.12f}, {x, 0.34f, z + 0.12f}, 0.34f, 0.34f, 12, 1, DARK);
     for (float z : {-0.6f, 0.6f}) {
         m.box({2.2f, 0.62f, z - 0.16f}, {2.23f, 0.78f, z + 0.16f}, HEADLIGHT);
         m.box({-2.23f, 0.62f, z - 0.16f}, {-2.2f, 0.78f, z + 0.16f}, TAILLIGHT);
     }
+    return m;
+}
+
+// What the vehicle module drives. A wheel turns about its local x axis; bodies are built
+// around their centre of mass, facing +z.
+static MeshData make_road_wheel(float radius, float width) {
+    MeshData m;
+    m.tube({-width / 2, 0, 0}, {width / 2, 0, 0}, radius, radius, 14, 1, DARK);
+    // A bar across the hub, so that turning shows.
+    m.box({-width / 2 - 0.02f, -radius * 0.12f, -radius * 0.6f}, {width / 2 + 0.02f, radius * 0.12f, radius * 0.6f}, HULL);
+    return m;
+}
+static MeshData make_motorcycle() {
+    MeshData m;
+    m.tube({0, 0.12f, -0.75f}, {0, 0.25f, 0.1f}, 0.07f, 0.09f, 8, 1, DARK);
+    m.box({-0.13f, 0.22f, -0.1f}, {0.13f, 0.48f, 0.45f}, PAINT);
+    m.box({-0.11f, 0.33f, -0.65f}, {0.11f, 0.43f, -0.1f}, DARK);
+    for (float x : {-0.09f, 0.09f}) m.tube({x, 0.62f, 0.52f}, {x, -0.05f, 0.76f}, 0.03f, 0.03f, 6, 1, HULL);
+    m.tube({-0.32f, 0.66f, 0.48f}, {0.32f, 0.66f, 0.48f}, 0.025f, 0.025f, 6, 1, DARK);
+    m.box({-0.07f, 0.5f, 0.56f}, {0.07f, 0.62f, 0.62f}, HEADLIGHT);
+    // The rider, each part starting inside the one before so that no gaps show.
+    m.tube({0, 0.43f, -0.33f}, {0, 0.98f, 0.06f}, 0.16f, 0.18f, 8, 1, CLOTH); // body
+    m.tube({0, 0.95f, 0.04f}, {0, 1.14f, 0.11f}, 0.07f, 0.06f, 8, 1, SKIN);   // neck
+    m.ball({0, 1.2f, 0.13f}, 0.14f, 8, 12, DARK);                             // helmet
+    for (float x : {-1.0f, 1.0f}) {
+        m.tube({x * 0.14f, 0.9f, 0.03f}, {x * 0.29f, 0.67f, 0.47f}, 0.065f, 0.045f, 6, 1, CLOTH);  // arm
+        m.tube({x * 0.09f, 0.45f, -0.3f}, {x * 0.22f, 0.45f, 0.1f}, 0.1f, 0.08f, 6, 1, CLOTH);     // thigh
+        m.tube({x * 0.22f, 0.46f, 0.09f}, {x * 0.2f, 0.06f, 0.14f}, 0.08f, 0.05f, 6, 1, CLOTH);    // shin
+        m.box({x * 0.2f - 0.06f, 0.0f, 0.07f}, {x * 0.2f + 0.06f, 0.09f, 0.3f}, DARK);             // boot
+    }
+    return m;
+}
+static MeshData make_battle_tank() {
+    MeshData m;
+    m.box({-1.35f, 0.05f, -3.2f}, {1.35f, 1.0f, 3.2f}, LEAVES);
+    for (float x : {-1.7f, 1.7f}) m.box({x - 0.35f, 0.82f, -3.3f}, {x + 0.35f, 0.92f, 3.3f}, LEAVES);
+    m.box({-1.0f, 1.0f, -1.4f}, {1.0f, 1.65f, 0.9f}, LEAVES);
+    m.tube({0, 1.35f, 0.9f}, {0, 1.4f, 4.3f}, 0.13f, 0.11f, 10, 1, DARK);
+    for (float x : {-0.9f, 0.9f}) m.box({x - 0.15f, 0.55f, 3.2f}, {x + 0.15f, 0.75f, 3.24f}, HEADLIGHT);
     return m;
 }
 
@@ -821,6 +861,8 @@ struct Route {
         return {a[0] + (b[0] - a[0]) * t - sn * keep, a[1] + (b[1] - a[1]) * t + c * keep, c, sn};
     }
 };
+#include "fleet.h"
+
 struct ChunkEntry { uint64_t offset; uint32_t vertices, triangles; uint64_t coarse_offset; uint32_t coarse_vertices, coarse_triangles; };
 struct Prop { uint32_t kind; float x, y, z, yaw, scale; };
 constexpr uint32_t PAYLOAD = 4u << 20;
@@ -999,12 +1041,18 @@ struct World {
 
     std::vector<Mesh> coarse, props, poses, skinned;
     Mesh cyclist, car, crate, wrecker, surroundings;
+    Mesh vehicle_bodies[VEHICLE_KINDS], vehicle_wheels[VEHICLE_KINDS];
+    // Cars and your own vehicles on the vehicle module; kinematic traffic when this is off.
+    bool module_traffic = false;
+    Fleet fleet;
+    std::vector<Wall> walls;
+    int walls_open = 0;
     ComPtr<ID3D12Resource> noise, dome;
     int sky_when = -1;
     struct Car { float s = 0, waited = 0; bool hidden = false; std::array<float, 4> pose{}; };
     std::vector<Car> traffic;
     std::vector<uint32_t> boats; // prop indices, so they can bob
-    std::vector<std::vector<int>> obstacle_cells;
+    ObstacleGrid kinematic_grid;
     Buffer person_rest;
     uint32_t person_rest_srv = 0;
     std::vector<uint32_t> skinned_uav;
@@ -1047,16 +1095,20 @@ struct World {
     void crash() { crash_requested = true; }
     void reset_building() {
         if (physics_thread.joinable()) physics_thread.join();
+        fleet.destroy();
         physics_api().destroy(physics);
         crashing = released = false;
         physics_tick = 0;
         create_physics();
+        if (module_traffic) create_fleet();
     }
     Camera lived_view() const { return {{lot[0] + 8.0f, 5.0f, lot[1] + 24.0f}, std::atan2(-19.0f, -9.0f), 0.02f}; }
     float sim_time = 0;
     int skinned_count = SKINNED;
 
-    World(Gpu& g, const City& city, const std::wstring& path, const std::string& shaders) : g(g), city(city), loader(city, path) {
+    World(Gpu& g, const City& city, const std::wstring& path, const std::string& shaders, bool module) : g(g), city(city), loader(city, path) {
+        const char* kinematic = std::getenv("VALK_TRAFFIC");
+        module_traffic = module && std::strcmp(physics_api().name, "physx") == 0 && !(kinematic && std::strcmp(kinematic, "kinematic") == 0);
         create_pipelines(shaders);
         create_textures();
         load_assets(path.substr(0, path.find_last_of(L"\\/")) + L"/assets/assets.bin");
@@ -1068,9 +1120,16 @@ struct World {
         create_physics();
         create_scene();
         for (int i = 0; i < 900; ++i) { sim_time += 1.0f / 30.0f; drive(1.0f / 30.0f); }
+        if (module_traffic) { // the vehicles start where 30 s of traffic left off
+            const char* no_walls = std::getenv("VALK_WALLS");
+            if (!(no_walls && std::strcmp(no_walls, "0") == 0)) collect_walls();
+            create_fleet();
+            std::printf("vehicles=module walls=%zu walls_left_out_on_lanes=%d\n", walls.size(), walls_open);
+        }
     }
     ~World() {
         if (physics_thread.joinable()) physics_thread.join();
+        fleet.destroy();
         physics_api().destroy(physics);
     }
 
@@ -1509,13 +1568,19 @@ struct World {
         list.clear();
         for (int i = 0; i < POSES; ++i) list.push_back(pack(posed(person, 6.2831853f * float(i) / POSES)));
         poses = upload_meshes(g, std::move(list), STATIC_FLAGS);
-        list = {pack(make_cyclist()), pack(make_car()), pack(make_crate()), pack(make_wrecker()), pack(make_surroundings())};
+        list = {pack(make_cyclist()), pack(make_car()), pack(make_crate()), pack(make_wrecker()), pack(make_surroundings()),
+                pack(make_car(false)), pack(make_motorcycle()), pack(make_battle_tank()),
+                pack(make_road_wheel(0.34f, 0.24f)), pack(make_road_wheel(0.31f, 0.09f)), pack(make_road_wheel(0.3f, 0.5f))};
         auto others = upload_meshes(g, std::move(list), STATIC_FLAGS);
         cyclist = std::move(others[0]);
         car = std::move(others[1]);
         crate = std::move(others[2]);
         wrecker = std::move(others[3]);
         surroundings = std::move(others[4]);
+        for (int k = 0; k < VEHICLE_KINDS; ++k) {
+            vehicle_bodies[k] = std::move(others[size_t(5 + k)]);
+            vehicle_wheels[k] = std::move(others[size_t(8 + k)]);
+        }
         Packed rest = pack(person);
         list.assign(SKINNED, rest);
         skinned = upload_meshes(g, std::move(list), SKINNED_FLAGS);
@@ -1569,7 +1634,7 @@ struct World {
         std::vector<BodyDesc> bodies;
         BodyDesc ground{};
         ground.shape = 0; ground.motion = 0;
-        ground.half[0] = 1200; ground.half[1] = 1; ground.half[2] = 1200;
+        ground.half[0] = 4000; ground.half[1] = 1; ground.half[2] = 4000; // some streets run past the map slice
         ground.pos[1] = -1;
         bodies.push_back(ground);
         for (int p = 0; p < PILES; ++p) {
@@ -1642,6 +1707,7 @@ struct World {
                 physics_api().set_velocity(physics, int(lived_first) + lived.car, 0, 0, -16.7f);
                 crashing = true;
             }
+            if (fleet.host) vh_solve(fleet.host, 1.0f / 60.0f);
             physics_api().step(physics, 1.0f / 60.0f);
             physics_api().break_welds(physics, 200000.0f);
             if (crashing && !released) {
@@ -1731,6 +1797,7 @@ struct World {
         first_decor = first_prop + uint32_t(city.props.size());
         first_dynamic = first_decor + uint32_t(decor.size());
         instance_count = first_dynamic + uint32_t(city.cars.size() + city.bikes.size() + city.people.size()) + PILES * CRATES + PILES + uint32_t(lived.bodies.size() - 1);
+        instance_count += car_slots() - uint32_t(city.cars.size());
         shadow.assign(instance_count, Instance{});
         instances = g.buffer(size_t(instance_count) * sizeof(Instance), Memory::Upload);
         tlas_instances = g.buffer(size_t(instance_count) * sizeof(D3D12_RAYTRACING_INSTANCE_DESC), Memory::Upload);
@@ -1751,7 +1818,7 @@ struct World {
         tlas_scratch = g.buffer(info.ScratchDataSizeInBytes, Memory::Device);
         work = g.buffer(8u << 20, Memory::Upload);
         frame_cb = g.buffer(sizeof(Frame), Memory::Upload);
-        size_t most_lights = city.lamps.size() + city.cars.size() + 48;
+        size_t most_lights = city.lamps.size() + city.cars.size() + VEHICLE_KINDS + 48;
         lights = g.buffer(most_lights * sizeof(Light), Memory::Upload);
         cells = g.buffer(GRID_DIM * GRID_DIM * 8, Memory::Upload);
         cell_lights = g.buffer(most_lights * 36 * 4, Memory::Upload);
@@ -1832,37 +1899,9 @@ struct World {
     }
 
     // ---- Traffic: cars brake and queue, so they do not drive through each other ----
-    struct Obstacle { float x, z, c, s, half_length, half_width; int car; };
-    static constexpr int CELLS = 144;
-    static int cell_of(float v) { return std::clamp(int((v + 1152.0f) / 16.0f), 0, CELLS - 1); }
-    // Extent of one box along and across another one's heading.
-    static void extents(const Obstacle& me, const Obstacle& other, float& along, float& across) {
-        float cosine = std::fabs(me.c * other.c + me.s * other.s), sine = std::fabs(me.c * other.s - me.s * other.c);
-        along = me.half_length + other.half_length * cosine + other.half_width * sine;
-        across = me.half_width + other.half_length * sine + other.half_width * cosine;
-    }
-    static bool in_front(const Obstacle& me, const Obstacle& other) {
-        float dx = other.x - me.x, dz = other.z - me.z, forward = dx * me.c + dz * me.s, side = -dx * me.s + dz * me.c, along, across;
-        extents(me, other, along, across);
-        return forward > 0.1f && forward < along + 3.0f && std::fabs(side) < across + 0.2f;
-    }
-    static bool overlaps(const Obstacle& a, const Obstacle& b) {
-        float dx = b.x - a.x, dz = b.z - a.z, forward = dx * a.c + dz * a.s, side = -dx * a.s + dz * a.c, along, across;
-        extents(a, b, along, across);
-        return std::fabs(forward) < along && std::fabs(side) < across;
-    }
-    static Obstacle car_box(const std::array<float, 4>& p, int index) { return {p[0], p[1], p[2], p[3], 2.25f, 0.95f, index}; }
-
-    void drive(float dt) {
-        if (traffic.empty()) {
-            traffic.resize(city.cars.size());
-            for (size_t i = 0; i < traffic.size(); ++i) traffic[i].s = city.cars[i].offset;
-        }
+    // What traffic stops for, other than traffic.
+    std::vector<Obstacle> obstacles() const {
         std::vector<Obstacle> all;
-        for (size_t i = 0; i < traffic.size(); ++i) {
-            traffic[i].pose = city.cars[i].sample(traffic[i].s);
-            if (!traffic[i].hidden) all.push_back(car_box(traffic[i].pose, int(i)));
-        }
         for (const Route& r : city.bikes) {
             auto p = r.sample(r.offset + r.speed * sim_time, 0.5f);
             all.push_back({p[0], p[1], p[2], p[3], 0.9f, 0.35f, -1});
@@ -1875,21 +1914,27 @@ struct World {
         for (int b = 1; b < BODIES; ++b) {
             const float* s = &body_state[size_t(b) * 13];
             float half = b > PILES * CRATES ? 0.8f : 0.35f;
-            all.push_back({s[0], s[2], 1, 0, half, half, -1});
+            all.push_back({s[0], s[2], 1, 0, half, half, LOOSE_THING});
         }
-        obstacle_cells.assign(CELLS * CELLS, {});
-        for (size_t i = 0; i < all.size(); ++i) obstacle_cells[size_t(cell_of(all[i].z) * CELLS + cell_of(all[i].x))].push_back(int(i));
-        auto neighbours = [&](const Obstacle& me, auto&& fn) {
-            for (int z = std::max(cell_of(me.z) - 1, 0); z <= std::min(cell_of(me.z) + 1, CELLS - 1); ++z)
-                for (int x = std::max(cell_of(me.x) - 1, 0); x <= std::min(cell_of(me.x) + 1, CELLS - 1); ++x)
-                    for (int k : obstacle_cells[size_t(z * CELLS + x)])
-                        if (fn(all[size_t(k)])) return;
-        };
+        return all;
+    }
+
+    void drive(float dt) {
+        if (traffic.empty()) {
+            traffic.resize(city.cars.size());
+            for (size_t i = 0; i < traffic.size(); ++i) traffic[i].s = city.cars[i].offset;
+        }
+        kinematic_grid.clear();
+        for (size_t i = 0; i < traffic.size(); ++i) {
+            traffic[i].pose = city.cars[i].sample(traffic[i].s);
+            if (!traffic[i].hidden) kinematic_grid.add(car_box(traffic[i].pose, int(i)));
+        }
+        for (const Obstacle& o : obstacles()) kinematic_grid.add(o);
         for (size_t i = 0; i < traffic.size(); ++i) {
             Car& car_i = traffic[i];
             Obstacle me = car_box(car_i.pose, int(i));
             bool blocked = false, inside = false;
-            neighbours(me, [&](const Obstacle& o) {
+            kinematic_grid.around(me, [&](const Obstacle& o) {
                 if (o.car == int(i)) return false;
                 if (o.car >= 0 && o.car < int(i) && overlaps(me, o)) inside = true;
                 // Two cars facing each other's path: the lower number goes first.
@@ -1909,20 +1954,117 @@ struct World {
         }
     }
 
+    // ---- Vehicles from the module ----
+
+    // Instance slots: every traffic car with its wheels, then one of each kind for you.
+    uint32_t car_slots() const {
+        if (!module_traffic) return uint32_t(city.cars.size());
+        uint32_t n = uint32_t(city.cars.size()) * 5;
+        for (int w : WHEEL_COUNT) n += 1 + uint32_t(w);
+        return n;
+    }
+    // How far the drawn moment is between the last two physics steps.
+    float step_alpha() const { return std::clamp(physics_clock * 60.0f, 0.0f, 1.0f); }
+
+    void draw_vehicle(uint32_t& at, int kind, int vehicle, uint32_t tint, bool moving, bool lit) {
+        VhState s{};
+        VhWheel wheels[18]{};
+        if (vehicle >= 0) {
+            vh_state(fleet.host, vehicle, step_alpha(), &s);
+            vh_wheels(fleet.host, vehicle, step_alpha(), wheels, WHEEL_COUNT[kind]);
+        }
+        Mat body = vehicle >= 0 ? from_quat(s.position, s.rotation) : Mat{};
+        if (kind == CAR_KIND) { // the car mesh faces +x and stands on the ground
+            Mat fit;
+            fit.m[0][0] = 0; fit.m[0][2] = -1; fit.m[2][0] = 1; fit.m[2][2] = 0; fit.m[1][3] = -0.52f;
+            body = body * fit;
+        }
+        set_instance(at++, vehicle_bodies[kind], body, tint, moving, 0, vehicle >= 0);
+        for (int w = 0; w < WHEEL_COUNT[kind]; ++w)
+            set_instance(at++, vehicle_wheels[kind], vehicle >= 0 ? from_quat(wheels[w].position, wheels[w].rotation) : Mat{}, 0, moving, 0, vehicle >= 0);
+        if (lit && vehicle >= 0) {
+            const Float3 f = vehicle_forward(s.rotation);
+            all_lights.push_back({{s.position[0] + f.x * 3.2f, 0.8f, s.position[2] + f.z * 3.2f}, 20.0f, {12, 11.5f, 10}, 0});
+        }
+    }
+
+    // Static boxes where the buildings' outer walls are, from the coarse city geometry. Where a
+    // traffic lane runs through a building (an arch, or the map's error) there is no wall.
+    void collect_walls() {
+        std::map<std::pair<int, int>, std::vector<std::array<float, 2>>> lanes; // points per 4 m cell
+        auto cell = [](float v) { return int(std::floor(v / 4)); };
+        for (const Route& r : city.cars)
+            for (float s = 0; s < 2 * r.at.back(); s += 1) {
+                const auto p = r.sample(s);
+                lanes[{cell(p[0]), cell(p[1])}].push_back({p[0], p[1]});
+            }
+        auto crosses_a_lane = [&](float ax, float az, float bx, float bz) {
+            const float length = std::hypot(bx - ax, bz - az);
+            for (float on = 0; on <= length; on += 0.5f) {
+                const float x = ax + (bx - ax) * on / length, z = az + (bz - az) * on / length;
+                for (int i = cell(x - 1.2f); i <= cell(x + 1.2f); ++i)
+                    for (int k = cell(z - 1.2f); k <= cell(z + 1.2f); ++k)
+                        if (auto found = lanes.find({i, k}); found != lanes.end())
+                            for (const auto& p : found->second)
+                                if (std::hypot(p[0] - x, p[1] - z) < 1.2f) return true;
+            }
+            return false;
+        };
+        void* scratch = VirtualAlloc(nullptr, 64 << 20, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        std::map<std::array<int, 4>, bool> seen;
+        for (int c = 0; c < CHUNKS; ++c) {
+            const ChunkEntry& e = city.chunks[c];
+            const uint32_t nv = e.coarse_vertices, nt = e.coarse_triangles;
+            if (!nt) continue;
+            loader.read(e.coarse_offset, scratch, align_up(nv * sizeof(Vertex) + nt * 16ull, 4096));
+            auto* base = static_cast<const std::byte*>(scratch);
+            auto* v = reinterpret_cast<const Vertex*>(base);
+            auto* indices = reinterpret_cast<const uint32_t*>(base + nv * sizeof(Vertex));
+            for (uint32_t i = 0; i < nt; ++i)
+                for (int k = 0; k < 3; ++k) { // an upright triangle standing on a level edge
+                    const Vertex &a = v[indices[i * 3 + k]], &b = v[indices[i * 3 + (k + 1) % 3]], &top = v[indices[i * 3 + (k + 2) % 3]];
+                    const float dx = b.x - a.x, dz = b.z - a.z, length = std::hypot(dx, dz), height = top.y - a.y;
+                    if (std::fabs(a.y - b.y) > 0.01f || a.y > 1.5f || length < 0.6f || height < 1.2f) continue;
+                    if (std::min(std::hypot(top.x - a.x, top.z - a.z), std::hypot(top.x - b.x, top.z - b.z)) > 0.05f) continue;
+                    std::array<int, 4> key{int(a.x * 10), int(a.z * 10), int(b.x * 10), int(b.z * 10)};
+                    if (std::tie(key[2], key[3]) < std::tie(key[0], key[1])) key = {key[2], key[3], key[0], key[1]};
+                    if (!seen.emplace(key, true).second) continue;
+                    if (crosses_a_lane(a.x, a.z, b.x, b.z)) { ++walls_open; continue; }
+                    const float turn = std::atan2(-dz, dx) / 2;
+                    walls.push_back({{length / 2, height / 2, 0.1f}, {(a.x + b.x) / 2, a.y + height / 2, (a.z + b.z) / 2}, {0, std::sin(turn), 0, std::cos(turn)}});
+                }
+        }
+        VirtualFree(scratch, 0, MEM_RELEASE);
+    }
+
+    void create_fleet() {
+        std::vector<float> starts;
+        for (const Car& c : traffic) starts.push_back(c.s);
+        fleet.create(valk_newest_scene(), walls, city.cars, starts);
+        fleet.think(1.0f / 60.0f, city.cars, obstacles()); // every car gets its vehicle now, not mid-frame
+    }
+    void sync() {
+        if (physics_thread.joinable()) physics_thread.join();
+    }
+    // Behind your vehicle, turning with it; the mouse and arrows look around.
+    bool chase(Camera& camera, float orbit_yaw, float orbit_pitch) const {
+        VhState s;
+        if (!fleet.host || !fleet.mine_state(step_alpha(), s)) return false;
+        const Float3 f = normalize(vehicle_forward(s.rotation));
+        const float yaw = std::atan2(f.z, f.x) + orbit_yaw;
+        const float back[VEHICLE_KINDS] = {9, 6, 14}, up[VEHICLE_KINDS] = {2.8f, 2.2f, 5.0f};
+        camera = {{s.position[0] - std::cos(yaw) * back[fleet.kind], std::max(s.position[1] + up[fleet.kind], 0.6f),
+                   s.position[2] - std::sin(yaw) * back[fleet.kind]}, yaw, -0.2f + orbit_pitch};
+        return true;
+    }
+
     // Everything that moves, the lights and the list of things to draw.
     void update(const Camera& camera, float dt, int when) {
         sim_time += dt;
         const float t = sim_time;
         all_lights.clear();
         if (when < 2) all_lights = city.lamps;
-        uint32_t at = first_dynamic;
-        if (dt > 0 || traffic.empty()) drive(dt);
-        for (size_t i = 0; i < city.cars.size(); ++i, ++at) {
-            const auto& s = traffic[i].pose;
-            set_instance(at, car, place(s[0], 0.06f, s[1], s[2], s[3]), uint32_t(i), dt > 0, 0, !traffic[i].hidden);
-            if (when < 2 && !traffic[i].hidden)
-                all_lights.push_back({{s[0] + s[2] * 3.2f, 0.8f, s[1] + s[3] * 3.2f}, 20.0f, {12, 11.5f, 10}, 0});
-        }
+        uint32_t car_at = first_dynamic, at = first_dynamic + car_slots();
         // Boats rise, fall and roll a little.
         for (uint32_t b : boats) {
             const Prop& p = city.props[b];
@@ -1953,6 +2095,21 @@ struct World {
             }
         }
         if (physics_thread.joinable()) physics_thread.join(); // the step started last frame
+        if (module_traffic && fleet.host) {
+            if (dt > 0) fleet.think(dt, city.cars, obstacles());
+            for (size_t i = 0; i < fleet.drivers.size(); ++i)
+                draw_vehicle(car_at, CAR_KIND, fleet.drivers[i].vehicle, uint32_t(i), dt > 0, when < 2);
+            for (int k = 0; k < VEHICLE_KINDS; ++k)
+                draw_vehicle(car_at, k, fleet.mine[k], 1u + uint32_t(k), dt > 0, when < 2);
+        } else {
+            if (dt > 0 || traffic.empty()) drive(dt);
+            for (size_t i = 0; i < city.cars.size(); ++i, ++car_at) {
+                const auto& s = traffic[i].pose;
+                set_instance(car_at, car, place(s[0], 0.06f, s[1], s[2], s[3]), uint32_t(i), dt > 0, 0, !traffic[i].hidden);
+                if (when < 2 && !traffic[i].hidden)
+                    all_lights.push_back({{s[0] + s[2] * 3.2f, 0.8f, s[1] + s[3] * 3.2f}, 20.0f, {12, 11.5f, 10}, 0});
+            }
+        }
         for (int b = 1; b < BODIES; ++b, ++at) {
             const float* s = &body_state[size_t(b) * 13];
             const bool is_ball = b > PILES * CRATES;
@@ -2583,6 +2740,117 @@ static int bench(World& w, const std::string& images) {
     return 0;
 }
 
+// The module's vehicles without a window: how the traffic drives, then each of your
+// vehicles driven by a script of key presses.
+static int drive_test(World& w, const std::string& images, int seconds) {
+    if (!w.fleet.host) return std::fprintf(stderr, "no module vehicles (PhysX only)\n"), 1;
+    w.resize(1280, 720);
+    const Camera street = w.tour(0);
+    std::vector<double> physics, cpu;
+    for (int i = 0; i < seconds * 60; ++i) {
+        auto t = w.render(street, 1.0f / 60.0f, 1);
+        physics.push_back(t.physics_ms);
+        cpu.push_back(t.cpu_ms);
+    }
+    w.sync();
+    const Fleet::Tally& n = w.fleet.tally;
+    int spawned = 0, over = 0;
+    uint64_t hash = 14695981039346656037ull;
+    for (const auto& d : w.fleet.drivers) {
+        if (d.vehicle < 0) continue;
+        ++spawned;
+        const float* q = d.state.rotation;
+        over += 1 - 2 * (q[0] * q[0] + q[2] * q[2]) < 0.5f;
+        for (float v : d.state.position) {
+            uint32_t bits;
+            std::memcpy(&bits, &v, 4);
+            hash = (hash ^ bits) * 1099511628211ull;
+        }
+    }
+    std::printf("traffic seconds=%d cars=%zu spawned=%d mean_speed=%.2f stopped_share=%.3f lane_error_mean=%.2f lane_error_worst=%.1f\n", seconds,
+                w.fleet.drivers.size(), spawned, n.speed / std::max(n.samples, 1l), double(n.stopped) / std::max(n.samples, 1l),
+                n.error / std::max(n.samples, 1l), n.worst_error);
+    std::printf("traffic put_back stuck=%d strayed=%d tipped=%d street_ends=%d on_their_side_now=%d\n", n.stuck, n.strayed, n.tipped, n.route_end, over);
+    std::printf("traffic physics_ms p50=%.2f p99=%.2f cpu_update_ms p50=%.2f p99=%.2f state_hash=%016llx\n", percentile(physics, 0.5),
+                percentile(physics, 0.99), percentile(cpu, 0.5), percentile(cpu, 0.99), static_cast<unsigned long long>(hash));
+
+    struct Phase { const char* name; Keys keys; float seconds; };
+    const Phase phases[] = {{"throttle", {true, false, false, false, false}, 3.0f},   {"right", {true, false, false, true, false}, 1.0f},
+                            {"left", {true, false, true, false, false}, 1.0f},        {"brake", {false, true, false, false, false}, 2.0f},
+                            {"reverse", {false, true, false, false, false}, 2.0f},    {"handbrake", {false, false, false, false, true}, 2.0f}};
+    const char* kinds[] = {"car", "motorcycle", "tank"};
+    auto run = [&](const Keys& keys, float time) {
+        for (int i = 0; i < int(time * 60); ++i) {
+            w.sync();
+            w.fleet.control(keys, 1.0f / 60.0f);
+            Camera camera = street;
+            w.chase(camera, 0, 0);
+            w.render(camera, 1.0f / 60.0f, 1);
+        }
+        w.sync();
+    };
+    auto read = [&](VhState& s, float& yaw, float& up) {
+        w.fleet.mine_state(1.0f, s);
+        const Float3 f = vehicle_forward(s.rotation);
+        yaw = std::atan2(f.x, f.z);
+        up = 1 - 2 * (s.rotation[0] * s.rotation[0] + s.rotation[2] * s.rotation[2]);
+    };
+    for (int k = 0; k < VEHICLE_KINDS; ++k) {
+        w.sync();
+        w.fleet.kind = k;
+        w.fleet.take(w.city.camera, street.eye.x, street.eye.z);
+        run({}, 1.5f);
+        for (const Phase& phase : phases) {
+            VhState before{}, after{};
+            float yaw0, yaw1, up0, up1;
+            read(before, yaw0, up0);
+            run(phase.keys, phase.seconds);
+            read(after, yaw1, up1);
+            const Float3 f = vehicle_forward(after.rotation);
+            std::printf("you %-10s %-9s speed_along=%.1f m/s moved=%.1f m turned_right=%.0f deg gear=%d wheels_down=%d upright=%.2f\n", kinds[k], phase.name,
+                        after.velocity[0] * f.x + after.velocity[2] * f.z,
+                        std::hypot(after.position[0] - before.position[0], after.position[2] - before.position[2]),
+                        -std::remainder(yaw1 - yaw0, 6.2831853f) * 57.2958f, after.gear, after.wheels_on_ground, up1);
+            if (std::strcmp(phase.name, "right") == 0) w.save(images + "/drive-" + kinds[k] + ".ppm");
+        }
+        // Straight at twenty building walls: none may be crossed. No pictures are needed.
+        int tried = 0, reached = 0, crossed = 0;
+        const Camera near_here = w.tour(0);
+        for (size_t i = 0; i < w.walls.size() && tried < 20; ++i) {
+            const Wall& wall = w.walls[i];
+            if (wall.half[0] < 4 || wall.half[1] < 1.5f) continue;
+            if (std::hypot(wall.position[0] - near_here.eye.x, wall.position[2] - near_here.eye.z) > 500) continue;
+            const float turn = 2 * std::atan2(wall.rotation[1], wall.rotation[3]);
+            const float ax = std::cos(turn), az = -std::sin(turn), nx = std::sin(turn), nz = std::cos(turn);
+            const float back = 8 + BOX_LENGTH[k];
+            const float at[3] = {wall.position[0] + nx * back, SPAWN_HEIGHT[k], wall.position[2] + nz * back};
+            w.sync();
+            vh_place(w.fleet.host, w.fleet.mine[k], at, std::atan2(-nx, -nz));
+            ++tried;
+            float closest = back;
+            bool through = false;
+            for (int frame = 0; frame < 180; ++frame) {
+                w.fleet.control({true, false, false, false, false}, 1.0f / 60.0f);
+                w.fleet.think(1.0f / 60.0f, w.city.cars, w.obstacles());
+                w.physics_clock = 0;
+                w.step_physics(1.0f / 60.0f);
+                VhState s{};
+                w.fleet.mine_state(1.0f, s);
+                const float dx = s.position[0] - wall.position[0], dz = s.position[2] - wall.position[2];
+                if (std::fabs(dx * ax + dz * az) > wall.half[0]) continue; // past the end of it
+                const float out = dx * nx + dz * nz;
+                closest = std::min(closest, out);
+                through |= out < 0;
+            }
+            reached += closest < BOX_LENGTH[k] + 1.5f;
+            crossed += through;
+        }
+        std::printf("you %-10s walls_tried=%d reached=%d crossed=%d\n", kinds[k], tried, reached, crossed);
+        w.fleet.driving = false;
+    }
+    return 0;
+}
+
 static LRESULT CALLBACK view_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     if (m == WM_DESTROY || (m == WM_KEYDOWN && wp == VK_ESCAPE)) { PostQuitMessage(0); return 0; }
     return DefWindowProcW(h, m, wp, lp);
@@ -2621,7 +2889,8 @@ static int view(World& w, uint32_t width, uint32_t height, uint32_t out_width, u
     Camera camera = w.tour(0);
     int when = 1, frames = 0, shown = 0; // sunset unless 1 or 3 is pressed
     bool tour = true, paused = false, was_t = false, was_p = false, was_v = false, looking = false;
-    bool was_c = false, was_x = false;
+    bool was_c = false, was_x = false, was_f = false, was_m = false, was_r = false;
+    float orbit_yaw = 0, orbit_pitch = 0;
     int place_index = 0;
     POINT last_mouse{};
     float travelled = 0;
@@ -2647,20 +2916,40 @@ static int view(World& w, uint32_t width, uint32_t height, uint32_t out_width, u
         POINT mouse{};
         GetCursorPos(&mouse);
         const bool drag = down(VK_RBUTTON) || down(VK_LBUTTON);
+        const float mouse_dx = float(mouse.x - last_mouse.x), mouse_dy = float(mouse.y - last_mouse.y);
         if (drag && looking) {
-            camera.yaw += float(mouse.x - last_mouse.x) * 0.004f;
-            camera.pitch -= float(mouse.y - last_mouse.y) * 0.004f;
+            camera.yaw += mouse_dx * 0.004f;
+            camera.pitch -= mouse_dy * 0.004f;
         }
+        const bool was_looking = looking;
         looking = drag;
         last_mouse = mouse;
         camera.yaw += (float(down(VK_RIGHT)) - float(down(VK_LEFT))) * 1.8f * dt;
         camera.pitch += (float(down(VK_UP)) - float(down(VK_DOWN))) * 1.2f * dt;
         camera.pitch = std::clamp(camera.pitch, -1.45f, 1.45f);
         const float forward = float(down('W')) - float(down('S')), side = float(down('D')) - float(down('A')), lift = float(down('E')) - float(down('Q'));
+        const bool was_t_before = was_t;
         if (t_key && !was_t) tour = !tour;
         if (forward != 0 || side != 0 || lift != 0 || drag) tour = false;
         was_t = t_key;
         was_p = p_key;
+        // Driving: F takes or leaves a vehicle, M changes its kind, R stands it up.
+        const bool f_key = down('F'), m_key = down('M'), r_key = down('R');
+        if (w.fleet.host) {
+            w.sync(); // vehicles are only touched while the physics thread is idle
+            if (f_key && !was_f) {
+                if (w.fleet.driving) w.fleet.driving = false;
+                else w.fleet.take(w.city.camera, camera.eye.x, camera.eye.z);
+                orbit_yaw = orbit_pitch = 0;
+                if (w.fleet.driving) tour = false;
+            }
+            if (m_key && !was_m) w.fleet.next_kind();
+            if (r_key && !was_r) w.fleet.upright();
+            if ((t_key && !was_t_before) || down('V') || down('B')) w.fleet.driving = false;
+        }
+        was_f = f_key;
+        was_m = m_key;
+        was_r = r_key;
         const bool b_key = down('B'), c_key = down('C'), x_key = down('X');
         if (b_key) { camera = w.lived_view(); tour = false; }
         if (c_key && !was_c) w.crash();
@@ -2674,7 +2963,14 @@ static int view(World& w, uint32_t width, uint32_t height, uint32_t out_width, u
             tour = place_index == 0;
         }
         was_v = v_key;
-        if (tour) {
+        if (w.fleet.host && w.fleet.driving) {
+            tour = false;
+            w.fleet.control({down('W'), down('S'), down('A'), down('D'), down(VK_SPACE)}, dt);
+            if (drag && was_looking) { orbit_yaw += mouse_dx * 0.004f; orbit_pitch -= mouse_dy * 0.004f; }
+            orbit_yaw += (float(down(VK_RIGHT)) - float(down(VK_LEFT))) * 1.8f * dt;
+            orbit_pitch = std::clamp(orbit_pitch + (float(down(VK_UP)) - float(down(VK_DOWN))) * 1.2f * dt, -0.9f, 0.5f);
+            w.chase(camera, orbit_yaw, orbit_pitch);
+        } else if (tour) {
             travelled += paused ? 0 : dt * 8;
             camera = w.tour(travelled);
         } else {
@@ -2702,9 +2998,15 @@ static int view(World& w, uint32_t width, uint32_t height, uint32_t out_width, u
         since_title += dt;
         if (since_title > 0.5) {
             const char* names[] = {"Night", "Sunset", "Midday"};
-            wchar_t title[220];
-            swprintf_s(title, L"%hs  %ux%u -> %ux%u  GPU %.1f ms  CPU %.1f ms  physics %.1f ms  %.0f fps  |  WASD, Q/E, drag, Shift, 1 night 2 sunset 3 day, V viewpoints, T tour, P pause",
+            wchar_t title[320];
+            swprintf_s(title, L"%hs  %ux%u -> %ux%u  GPU %.1f ms  CPU %.1f ms  physics %.1f ms  %.0f fps  |  WASD, Q/E, drag, Shift, 1 night 2 sunset 3 day, V viewpoints, F drive, T tour, P pause",
                        names[when], width, height, w.out_width, w.out_height, t.gpu_ms, t.cpu_ms, t.physics_ms, frames / since_title);
+            VhState mine;
+            if (w.fleet.host && (w.sync(), w.fleet.mine_state(1.0f, mine))) {
+                const char* kinds[] = {"Car", "Motorcycle", "Tank"};
+                swprintf_s(title, L"%hs  %.0f km/h  gear %d  |  W throttle, S brake and reverse, A/D steer, Space handbrake, M next vehicle, R upright, F leave  |  %.0f fps",
+                           kinds[w.fleet.kind], std::hypot(mine.velocity[0], mine.velocity[2]) * 3.6f, mine.gear, frames / since_title);
+            }
             SetWindowTextW(window, title);
             std::printf("gpu=%.1f cpu=%.1f physics=%.1f fps=%.0f\n", t.gpu_ms, t.cpu_ms, t.physics_ms, frames / since_title);
             since_title = 0;
@@ -2729,13 +3031,15 @@ int wmain(int argc, wchar_t** argv) {
     Gpu g;
     std::printf("device: %s\n", g.name.c_str());
     double begin = now_ms();
-    World world(g, city, path, narrow(argv[3]));
+    // The exported scene is the one Unreal was compared with: kinematic traffic.
+    World world(g, city, path, narrow(argv[3]), mode != L"export");
     std::printf("loaded in %.1f s: %zu props, %zu cars, %zu people, %zu cyclists, %s\n", (now_ms() - begin) / 1000, city.props.size(),
                 city.cars.size(), city.people.size(), city.bikes.size(), memory_line(g).c_str());
     std::fflush(stdout);
     if (mode == L"export" && argc >= 5) return export_scene(world, narrow(argv[4]));
     if (mode == L"shot" && argc >= 8) return shot(world, narrow(argv[4]), _wtoi(argv[5]), _wtoi(argv[6]), _wtoi(argv[7]), argc >= 9 ? float(_wtof(argv[8])) : 0);
     if (mode == L"bench" && argc >= 5) return bench(world, narrow(argv[4]));
+    if (mode == L"drive" && argc >= 5) return drive_test(world, narrow(argv[4]), argc >= 6 ? _wtoi(argv[5]) : 60);
     if (mode == L"upscale" && argc >= 5) return upscale(world, narrow(argv[4]), argc < 6);
     uint32_t width = 2560, height = 1440;
     if (argc >= 6 && argv[4][0] != L'-') {

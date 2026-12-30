@@ -272,7 +272,16 @@ One run each. For scale, Jolt and PhysX take 7 to 10 ms on the same scene.
 - **Differences left:** wheels find the ground with their axes fixed to y up, z forward. Filtering what wheels can hit is left to the host. On a loose object the car sits about 3 cm lower, because the module cannot see what holds the object up.
 - **Slower than Jolt** at 200 cars. Most of the 8-thread gap is PhysX's own step; our vehicle code is not yet optimised.
 - **Shared quirk:** at the rev limiter on a hill, wheel speed flips between two states on alternate steps, in Jolt too. Hill speeds differ by about 10 % because of it (46.7 m against 51.1 m in 8 s). Worth fixing in our module.
-- **Limits of the test:** flat ground, boxes and ramps. Not yet driven by a person, on real road meshes, or in spike 9.
+- **Limits of the test:** flat ground, boxes and ramps. Not yet driven by a person or on real road meshes.
+
+**Our module in spike 9.** All 280 traffic cars now run on the module in PhysX's scene, and you can take over a car, a motorcycle or a tank. Checked without a window, with scripted keys:
+
+- 60 s of traffic: mean 6.5 m/s, typically 0.18 m off the lane, 10 cars put back as stuck, 1 as strayed, 1 as tipped or fallen: none tipped.
+- The same state hash with the vehicles on 1 and 8 threads.
+- Each of your three vehicles driven at up to 20 building walls: none crossed. The car reached 20, the motorcycle 19, the tank 13.
+- Sunset flight at 1440p: physics 2.1 ms against 0.5 ms for the old scripted traffic, typical step. Graphics card time about the same (14.8 and 15.0 ms).
+- Traffic drives round crates and balls after 2 s. It is moved ahead when stuck or at a street's end. Walls are left open where a street passes through a building, and trees and lamp posts have no collision.
+- Steering and camera in the window have not been tried by a person.
 
 **In spike 9** (sunset flight, 1440p, building at rest): graphics card 14.6 ms with PhysX and 14.9 ms with Jolt, typical frame. In the viewer, B looks at the building, C drives a truck into it, X puts it back. Pieces and people within 6 m of the impact are released whatever their floor, so some upper-floor people slump too.
 
@@ -324,8 +333,6 @@ Applying gravity every iteration, stabilisation, a bounce threshold and zero vel
 - Double-precision positions with single-precision math. Rapier's 64-bit version is double throughout.
 
 **Project health** (30 December 2026): Rapier is Apache-2.0, 6,600 stars, 103 open and 402 closed issues. Jolt is MIT, 13,900 stars, 9 open and 509 closed issues, and ships in Horizon Forbidden West and Death Stranding 2. Each depends mainly on one author. Rapier's soft bodies arrived in September 2026, and 0.36 cannot load older snapshots.
-
-**PhysX 5 comparison: still to do.** It is a reference point only; its GPU acceleration works only on NVIDIA.
 
 ## 3. Snapshot and replay
 
@@ -421,6 +428,8 @@ The Tel Aviv slice with streaming, Jolt physics (1,200 crates), 700 walking peop
 - **Open fault:** native 4K took about 860 ms a frame. Running out of graphics memory is the suspected cause, unconfirmed.
 
 View it: `spikes\09-combined\view.cmd` (1 night, 2 sunset, 3 midday, V changes viewpoint).
+
+**Three visual fixes from outside feedback** (30 December 2026): the horizon line is gone (the sky and the far sea now fade into one colour), lit windows each have their own lamp colour and brightness, and water foams along the breakwaters (a strip of triangles added to the city data). Checked in still pictures, not in motion. Sunset flight: graphics card 14.7 ms, unchanged.
 
 ## 10. Against Unreal 5.9
 
@@ -521,6 +530,28 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 - Build the Rust DirectX 12 layer first, with clear ownership of graphics resources, then write the render passes on it. The C++ spike programs (05, 06, 08, 09) are reference, not code to port. Their HLSL shaders carry over.
 - One physics backend in production, PhysX, behind one thin boundary. Jolt stays a reference in the spikes.
 - Make the replay (determinism) and image comparisons automatic checks that every change must pass. Image checks need a machine with a graphics card and an agreed tolerance.
+
+## Gaps found by reading a Unity 6 traversal prototype 
+
+**Gaps it shows in our plan**
+
+- **Character on foot.** Walking, jumping, slopes, ledges and wall running. No spike and no document mentions it. PhysX has a character controller module; not tested.
+- **Camera as a system.** First and third person, collision with walls, field of view, shake, and comfort settings against motion sickness.
+- **Large worlds.** It moves everything back near the origin every 2 km, and each system that keeps a position must listen for the move. Better for us: the ECS keeps 64-bit world positions, drawing and physics work relative to a local origin (PhysX has `PxScene::shiftOrigin`). Not tested.
+- **Fast movement.** It runs physics at 100 Hz for speeds of 70 m/s. The engine must let a game choose its physics rate and set gravity per body.
+- **Scene queries from scripts.** It fires a fan of sphere casts plus line checks along the swing path. Ray, sweep and overlap queries need a batched script interface.
+- **Effects a finished renderer has:** fog, motion blur and other post-processing. Motion vectors are also needed by upscalers, so put them in the visibility buffer resolve early.
+
+**Ideas to take**
+
+- Game maths as pure functions over plain data, tested without a scene. It suits agents, who cannot feel a game but can run tests.
+- Tuning values in data files with allowed ranges, changed while the game runs.
+- Sound driven by the same numbers as the simulation: speed, rope tension, distance to walls.
+- One build command that checks for missing shaders and assets and fails loudly.
+- Streaming in rings (collision near, detail further, silhouettes far), changing a chunk's level in place instead of rebuilding it. Their rebuild is a listed weak point.
+- Generate the agent documentation from the code. Their hand-written `AGENTS.md` already disagrees with the code about the camera's folder and how input is set up.
+
+**A second test game.** Spike 9 tests driving. This game would test the character, the camera, fast streaming, large coordinates and audio.
 
 ## Still unknown
 
