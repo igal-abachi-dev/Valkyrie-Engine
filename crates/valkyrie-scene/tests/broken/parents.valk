@@ -1,0 +1,17 @@
+valk 1
+
+entity 0000000000000001
+
+  Parent.entity = @00000000000000ff
+
+entity 0000000000000002
+
+  Parked
+
+  Parent.entity = @0000000000000003
+
+entity 0000000000000003
+
+  Parked
+
+  Parent.entity = @0000000000000002

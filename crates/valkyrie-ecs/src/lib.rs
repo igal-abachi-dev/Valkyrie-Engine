@@ -45,6 +45,7 @@ mod commands;
 mod component;
 mod field;
 mod query;
+mod replay;
 mod resource;
 mod schedule;
 mod snapshot;
@@ -57,13 +58,12 @@ pub use commands::Commands;
 pub use component::{Component, ComponentId, ComponentInfo, FieldInfo, Registry, nearest};
 pub use field::{Field, FieldKind, Item, Value};
 pub use query::{Changed, Columns, PageMut, Query, QueryData, QueryFilter, QueryPlan, With, Without};
+pub use replay::Recording;
 pub use resource::{Events, Resource};
 pub use schedule::{Schedule, SystemConfig};
 pub use snapshot::{Difference, Snapshot};
 pub use store::{List, Marks, Stores, Text};
-pub use system::{
-    EventReader, EventWriter, Given, IntoSystem, Random, Res, ResMut, Setup, System, SystemParam, Time,
-};
+pub use system::{EventReader, EventWriter, Given, IntoSystem, Random, Res, ResMut, Setup, System, SystemParam, Time};
 pub use table::{Entity, PAGE_ROWS};
 pub use valkyrie_core::{Hasher64, StableId};
 pub use valkyrie_ecs_derive::Component;

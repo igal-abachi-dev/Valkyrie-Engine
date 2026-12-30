@@ -133,7 +133,8 @@ fn two_unordered_writers_refuse_to_start_and_say_how_to_fix_it() {
     let mut world = busy_world(2);
     let mut schedule = Schedule::new();
     schedule.add("movement", movement);
-    schedule.add("push", |mut q: Query<&mut Position>| q.for_each_page(|mut p| p.iter_mut().for_each(|p| p.at[1] += 1.0)));
+    schedule
+        .add("push", |mut q: Query<&mut Position>| q.for_each_page(|mut p| p.iter_mut().for_each(|p| p.at[1] += 1.0)));
     let error = schedule.run(&mut world).unwrap_err();
     assert_eq!(error.code(), "ecs.unordered_systems");
     for part in ["movement", "push", "Position"] {

@@ -121,7 +121,11 @@ pub(crate) fn distribute<'w>(tables: &'w mut [Table], requests: &[Request<'_>]) 
                 let component = components[column];
                 let mut askers = taking.iter().enumerate().flat_map(|(n, r)| {
                     let wanted = &requests[*r].plan.wanted;
-                    wanted.iter().enumerate().filter(|(_, w)| w.component == component).map(move |(i, w)| (n, i, w.write))
+                    wanted
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, w)| w.component == component)
+                        .map(move |(i, w)| (n, i, w.write))
                 });
                 if let Some((n, i, _)) = askers.clone().find(|a| a.2) {
                     lent[n][i] = Some(ColumnRef::Write(slot));

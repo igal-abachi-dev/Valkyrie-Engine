@@ -145,7 +145,10 @@ fn want_resource<R: Resource>(setup: &mut Setup<'_>, write: bool) -> Result<()> 
             "call world.insert_resource before building the schedule",
         )
     })?;
-    let twice = setup.access.iter().any(|a| matches!(a, Access::Resource { index: i, write: w } if *i == index && (*w || write)));
+    let twice = setup
+        .access
+        .iter()
+        .any(|a| matches!(a, Access::Resource { index: i, write: w } if *i == index && (*w || write)));
     if twice {
         return Err(Error::new(
             "ecs.aliasing_resource",

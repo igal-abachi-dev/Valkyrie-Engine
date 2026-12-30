@@ -386,7 +386,13 @@ impl World {
     }
 
     /// Moves an entity to the table with one component more or one fewer.
-    fn move_entity(&mut self, entity: Entity, from: Location, to: u32, added: Option<(ComponentId, &dyn Column, usize)>) {
+    fn move_entity(
+        &mut self,
+        entity: Entity,
+        from: Location,
+        to: u32,
+        added: Option<(ComponentId, &dyn Column, usize)>,
+    ) {
         let stamp = self.next_stamp();
         let id = self.state.entities.slots[entity.index as usize].id;
         let [source, target] = self
@@ -407,7 +413,13 @@ impl World {
     }
 
     /// Adds or replaces one component. False when the entity is gone.
-    pub(crate) fn insert_part(&mut self, entity: Entity, component: ComponentId, column: &dyn Column, row: usize) -> bool {
+    pub(crate) fn insert_part(
+        &mut self,
+        entity: Entity,
+        component: ComponentId,
+        column: &dyn Column,
+        row: usize,
+    ) -> bool {
         let Some(location) = self.state.entities.location(entity) else { return false };
         let table = &self.state.tables[location.table as usize];
         if let Some(index) = table.column_of(component) {
@@ -472,11 +484,8 @@ impl World {
     /// The names of an entity's components, sorted.
     pub fn components_of(&self, entity: Entity) -> Vec<&'static str> {
         let Some(location) = self.state.entities.location(entity) else { return Vec::new() };
-        let mut names: Vec<&str> = self.state.tables[location.table as usize]
-            .components
-            .iter()
-            .map(|c| self.registry.info(*c).name)
-            .collect();
+        let mut names: Vec<&str> =
+            self.state.tables[location.table as usize].components.iter().map(|c| self.registry.info(*c).name).collect();
         names.sort_unstable();
         names
     }

@@ -285,12 +285,20 @@ fn names(access: &[Access], world: &World) -> (Vec<String>, Vec<String>) {
             Access::Query(plan) => {
                 for (component, write) in plan.touched() {
                     let name = world.registry.info(component).name.to_string();
-                    if write { writes.insert(name) } else { reads.insert(name) };
+                    if write {
+                        writes.insert(name)
+                    } else {
+                        reads.insert(name)
+                    };
                 }
             }
             Access::Resource { index, write } => {
                 let name = world.state.resources[*index].name().to_string();
-                if *write { writes.insert(name) } else { reads.insert(name) };
+                if *write {
+                    writes.insert(name)
+                } else {
+                    reads.insert(name)
+                };
             }
             Access::Stream(name) => {
                 writes.insert(format!("random:{name}"));

@@ -229,6 +229,11 @@ impl ComponentInfo {
         })
     }
 
+    /// The value field `index` has in a new component. Text and lists are read from `stores`.
+    pub fn default_value(&self, index: usize, stores: &mut Stores) -> Option<Value> {
+        (self.default_column)().field(0, index, stores)
+    }
+
     /// A column holding one default value.
     pub(crate) fn one_default(&self) -> Box<dyn Column> {
         (self.default_column)()

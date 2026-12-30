@@ -1,0 +1,11 @@
+valk 1
+
+entity 0000000000000001
+
+  # an entry
+
+  Body.mass 1.0
+
+  Mesh.asset = "car
+
+  Body.bounce = 1 2

@@ -1,0 +1,15 @@
+[package]
+name = "valkyrie-scene"
+description = "The .valk scene format, prefabs, the parent tree, diff, patch and merge."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+valkyrie-core.workspace = true
+valkyrie-ecs.workspace = true
+
+[lints]
+workspace = true

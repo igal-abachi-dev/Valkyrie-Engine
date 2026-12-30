@@ -73,7 +73,11 @@ impl Table {
             let slots = self
                 .components
                 .iter()
-                .map(|c| Slot { data: Arc::from((registry.info(*c).new_column)()), changed: stamp, hash: OnceLock::new() })
+                .map(|c| Slot {
+                    data: Arc::from((registry.info(*c).new_column)()),
+                    changed: stamp,
+                    hash: OnceLock::new(),
+                })
                 .collect();
             self.pages.push(Page { entities: Vec::new(), ids: Vec::new(), slots });
         }
@@ -96,11 +100,8 @@ impl Table {
         let (page, row) = (page as usize, row as usize);
         let last_page = self.pages.len() - 1;
         let last_row = self.pages[last_page].entities.len() - 1;
-        let moved = if (page, row) == (last_page, last_row) {
-            None
-        } else {
-            Some(self.pages[last_page].entities[last_row])
-        };
+        let moved =
+            if (page, row) == (last_page, last_row) { None } else { Some(self.pages[last_page].entities[last_row]) };
         if page == last_page {
             let target = &mut self.pages[page];
             target.entities.swap_remove(row);

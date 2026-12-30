@@ -1,0 +1,11 @@
+valk 1
+
+entity 0000000000000001
+
+  Body.mass = "heavy"
+
+  Mesh.visible = 1
+
+  Transform.position = [1.0, 2.0]
+
+  Light.count = -1

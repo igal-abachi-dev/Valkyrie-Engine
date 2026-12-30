@@ -1,0 +1,5 @@
+valk 1
+
+entity 0000000000000001
+
+  Body.mass = 1e999
