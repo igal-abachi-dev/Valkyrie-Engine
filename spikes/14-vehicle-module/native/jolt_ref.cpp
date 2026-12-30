@@ -66,6 +66,10 @@ void wheel(WheelSettings& to, const WheelDesc& d) {
     to.mPosition = vec(d.position);
     to.mSuspensionDirection = vec(d.suspension_direction).Normalized();
     to.mSteeringAxis = vec(d.steering_axis).Normalized();
+    to.mWheelUp = vec(d.wheel_up).Normalized();
+    to.mWheelForward = vec(d.wheel_forward).Normalized();
+    to.mEnableSuspensionForcePoint = d.use_force_point != 0;
+    to.mSuspensionForcePoint = vec(d.force_point);
     to.mRadius = d.radius;
     to.mWidth = d.width;
     to.mSuspensionMinLength = d.suspension_min;
@@ -276,6 +280,30 @@ extern "C" void jr_state(void* world, int car, VehicleState* out) {
         out->gear = t->GetTransmission().GetCurrentGear();
     }
     for (const Wheel* wh : c.constraint->GetWheels()) out->wheels_on_ground += wh->HasContact();
+}
+
+extern "C" void jr_set_gravity(void* world, int car, const float* gravity) {
+    static_cast<World*>(world)->cars[car].constraint->OverrideGravity(vec(gravity));
+}
+
+extern "C" void jr_check_every(void* world, int car, int steps) {
+    VehicleConstraint* c = static_cast<World*>(world)->cars[car].constraint;
+    c->SetNumStepsBetweenCollisionTestActive(uint(steps));
+    c->SetNumStepsBetweenCollisionTestInactive(uint(steps));
+}
+
+extern "C" void jr_scale_grip(void* world, int car, float scale) {
+    VehicleConstraint* c = static_cast<World*>(world)->cars[car].constraint;
+    static_cast<WheeledVehicleController*>(c->GetController())->SetTireMaxImpulseCallback(
+        [scale](uint, float& out_long, float& out_lat, float suspension, float friction_long, float friction_lat, float, float, float) {
+            out_long = scale * friction_long * suspension;
+            out_lat = scale * friction_lat * suspension;
+        });
+}
+
+extern "C" void jr_tyre_friction_only(void* world, int car) {
+    static_cast<World*>(world)->cars[car].constraint->SetCombineFriction(
+        [](uint, float&, float&, const Body&, const SubShapeID&) {});
 }
 
 extern "C" void jr_step(void* world, float dt) {

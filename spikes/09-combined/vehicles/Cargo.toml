@@ -1,0 +1,17 @@
+[package]
+name = "spike9-vehicles"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+vehicle-module = { path = "../../14-vehicle-module", features = ["hosted"] }
+glam = "0.34"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"

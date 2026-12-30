@@ -10,6 +10,7 @@
 
 use crate::desc::*;
 use glam::{Mat3, Quat, Vec3};
+use std::sync::Arc;
 
 const RPM_PER_RADIAN_PER_SECOND: f32 = 60.0 / std::f32::consts::TAU;
 const ITERATIONS: usize = 10;
@@ -69,8 +70,8 @@ pub struct Hit {
 /// What the module asks of the physics engine.
 pub trait Ground: Sync {
     fn body(&self, id: u32) -> Body;
-    /// The nearest surface along `direction` whose normal is within `min_up` of straight up.
-    fn cast(&self, ignore: u32, probe: Probe, origin: Vec3, direction: Vec3, length: f32, min_up: f32) -> Option<Hit>;
+    /// The nearest surface along `direction` whose normal has at least `min_up` of `up` in it.
+    fn cast(&self, ignore: u32, probe: Probe, origin: Vec3, direction: Vec3, length: f32, up: Vec3, min_up: f32) -> Option<Hit>;
     fn gravity(&self) -> Vec3;
 }
 
@@ -143,6 +144,9 @@ pub struct Wheel {
     pub longitudinal_impulse: f32,
     pub lateral_impulse: f32,
     pub longitudinal_slip: f32,
+    /// Angle between where the wheel points and where it moves, in radians.
+    pub lateral_slip: f32,
+    max_lateral: f32,
     friction_long: f32,
     friction_lat: f32,
     brake_impulse: f32,
@@ -167,6 +171,22 @@ pub struct Contact {
     plane: f32,
 }
 
+/// What a tyre hook is told. It returns the largest forward and sideways impulses allowed.
+pub struct TyreState {
+    pub wheel: usize,
+    pub suspension_impulse: f32,
+    pub friction_long: f32,
+    pub friction_lat: f32,
+    pub slip_ratio: f32,
+    pub slip_angle: f32,
+    pub dt: f32,
+}
+
+/// Arguments: wheel, tyre friction forward and sideways, the ground body, its friction.
+pub type CombineFriction = Arc<dyn Fn(usize, f32, f32, u32, f32) -> (f32, f32) + Send + Sync>;
+pub type TyreHook = Arc<dyn Fn(&TyreState) -> (f32, f32) + Send + Sync>;
+
+#[derive(Clone)]
 struct Transmission {
     gear: i32,
     clutch: f32,
@@ -228,12 +248,23 @@ impl Transmission {
     }
 }
 
+/// Cloning a vehicle saves its whole state; together with the body's this is enough to rewind it.
+#[derive(Clone)]
 pub struct Vehicle {
     pub desc: VehicleDesc,
     pub body: u32,
     pub input: Input,
     pub wheels: Vec<Wheel>,
     pub rpm: f32,
+    /// Replaces the world's gravity for this vehicle: loops, walls, small planets.
+    pub gravity: Option<Vec3>,
+    /// Look for the ground every this many steps and predict in between. 0 never looks.
+    pub check_ground_every: u32,
+    /// How tyre and ground friction combine: the geometric mean unless replaced.
+    pub combine_friction: CombineFriction,
+    /// Replaces the friction limit of each tyre, for custom tyre models.
+    pub tyre_hook: Option<TyreHook>,
+    steps: u32,
     transmission: Transmission,
     previous_dt: f32,
     track_velocity: [f32; 2],
@@ -260,6 +291,11 @@ impl Vehicle {
             input: Input { left_ratio: 1.0, right_ratio: 1.0, ..Default::default() },
             wheels,
             rpm: desc.engine.min_rpm,
+            gravity: None,
+            check_ground_every: 1,
+            combine_friction: Arc::new(|_, long, lat, _, ground| ((long * ground).sqrt(), (lat * ground).sqrt())),
+            tyre_hook: None,
+            steps: 0,
             transmission: Transmission { gear: 0, clutch: 1.0, switch_left: 0.0, release_left: 0.0, latency_left: 0.0 },
             previous_dt: 0.0,
             track_velocity: [0.0; 2],
@@ -295,13 +331,14 @@ impl Vehicle {
     pub fn step<G: Ground>(&mut self, world: &G, dt: f32) -> Effects {
         let original = world.body(self.body);
         let mut body = original;
-        let gravity = world.gravity();
+        let world_gravity = world.gravity();
+        let gravity = self.gravity.unwrap_or(world_gravity);
         let up = (-gravity).normalize_or(Vec3::Y);
         let forward = body.rotation * Vec3::Z;
 
         self.steer(&body, gravity, up, dt);
         let mut grounds: Vec<(u32, Body, Body)> = Vec::new(); // id, as read, as solved
-        self.probe(world, &body, &mut grounds);
+        self.probe(world, &body, up, &mut grounds);
 
         for bar in &self.desc.anti_roll[..self.desc.n_anti_roll as usize] {
             let (l, r) = (bar.left as usize, bar.right as usize);
@@ -317,7 +354,7 @@ impl Vehicle {
             self.drive_wheels(&body, dt);
         }
 
-        // The engine will add gravity during its own step, so solve with it and take it off again.
+        // The engine will add the world's gravity during its own step, so take that off the result.
         body.velocity += gravity * dt;
         self.build_rows(&body, &grounds, dt);
         let mut fixed = Body::FIXED;
@@ -387,8 +424,9 @@ impl Vehicle {
         }
 
         self.previous_dt = dt;
+        self.steps = self.steps.wrapping_add(1);
         Effects {
-            velocity: body.velocity - gravity * dt - original.velocity,
+            velocity: body.velocity - world_gravity * dt - original.velocity,
             angular: body.angular - original.angular,
             shift: -0.2 * shift * shift_direction,
             ground: grounds
@@ -486,16 +524,16 @@ impl Vehicle {
         }
     }
 
-    fn probe<G: Ground>(&mut self, world: &G, body: &Body, grounds: &mut Vec<(u32, Body, Body)>) {
+    fn probe<G: Ground>(&mut self, world: &G, body: &Body, up: Vec3, grounds: &mut Vec<(u32, Body, Body)>) {
         let min_up = 80f32.to_radians().cos();
         let cast = self.desc.cast;
         let cast_radius = self.desc.cast_radius;
-        for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
+        for (i, (w, d)) in self.wheels.iter_mut().zip(&self.desc.wheels).enumerate() {
             let at = body.centre + body.rotation * Vec3::from(d.position);
             let direction = body.rotation * Vec3::from(d.suspension_direction);
             let steer = Quat::from_axis_angle(Vec3::from(d.steering_axis).normalize(), w.steer);
-            let wheel_up = steer * Vec3::Y;
-            let wheel_forward = steer * Vec3::Z;
+            let wheel_up = steer * Vec3::from(d.wheel_up);
+            let wheel_forward = steer * Vec3::from(d.wheel_forward);
             let right = wheel_forward.cross(wheel_up).normalize();
             let wheel_forward = wheel_up.cross(right).normalize();
             let (right, wheel_forward) = (body.rotation * right, body.rotation * wheel_forward);
@@ -509,13 +547,29 @@ impl Vehicle {
                 ),
                 _ => (Probe::Ray, d.suspension_max + d.radius, -d.radius),
             };
+            let every = self.check_ground_every;
+            let found = if every != 0 && self.steps.wrapping_add(i as u32) % every == 0 {
+                world.cast(self.body, probe, at, direction, length, up, min_up).map(|h| (h, (h.distance + offset).max(0.0)))
+            } else {
+                // Between checks, take the last surface to go on as a flat plane.
+                w.contact.map(|c| {
+                    let along = direction.dot(c.normal);
+                    let (point, length) = if along < -1.0e-6 {
+                        let point = at + (c.point - at).dot(c.normal) / along * direction;
+                        (point, ((point - at).dot(direction) - d.radius).clamp(0.0, d.suspension_max))
+                    } else {
+                        (c.point, d.suspension_max)
+                    };
+                    (Hit { body: c.body, distance: length, point, normal: c.normal, friction: c.friction }, length)
+                })
+            };
             w.suspension_length = d.suspension_max;
             w.contact = None;
             w.ground = usize::MAX;
-            let Some(hit) = world.cast(self.body, probe, at, direction, length, min_up) else {
+            let Some((hit, length)) = found else {
                 continue;
             };
-            w.suspension_length = (hit.distance + offset).max(0.0);
+            w.suspension_length = length;
 
             let ground = world.body(hit.body);
             let velocity = ground.point_velocity(hit.point);
@@ -556,7 +610,11 @@ impl Vehicle {
                 let (mut stiffness, mut damping) = (d.spring, d.damper);
                 if d.spring_mode == 0 {
                     // Frequency and damping ratio, against the mass this wheel appears to carry.
-                    let middle = Vec3::from(d.position) + 0.5 * (d.suspension_min + d.suspension_max) * Vec3::from(d.suspension_direction);
+                    let middle = if d.use_force_point != 0 {
+                        Vec3::from(d.force_point)
+                    } else {
+                        Vec3::from(d.position) + 0.5 * (d.suspension_min + d.suspension_max) * Vec3::from(d.suspension_direction)
+                    };
                     let lever = middle.cross(Vec3::NEG_Y);
                     let local = Mat3::from_quat(body.rotation).transpose() * body.inverse_inertia * Mat3::from_quat(body.rotation);
                     let mass = 1.0 / (body.inverse_mass + lever.dot(local * lever));
@@ -567,15 +625,15 @@ impl Vehicle {
                 let direction = body.rotation * Vec3::from(d.suspension_direction);
                 let cos = direction.dot(-c.normal).max(0.1);
                 let compression = w.suspension_length - d.suspension_max - d.preload;
-                let mut row = Row::new(body, &ground, c.point, c.normal);
+                let mut row = Row::new(body, &ground, force_at(body, d, &c), c.normal);
                 row.soften(dt, compression, stiffness / cos, damping / cos, w.anti_roll);
                 w.suspension = row;
             }
             if w.suspension_length < d.suspension_min {
-                w.stop = Row::new(body, &ground, c.point, c.normal);
+                w.stop = Row::new(body, &ground, force_at(body, d, &c), c.normal);
             }
-            w.long = Row::new(body, &ground, c.point, c.longitudinal);
-            w.lat = Row::new(body, &ground, c.point, c.lateral);
+            w.long = Row::new(body, &ground, force_at(body, d, &c), c.longitudinal);
+            w.lat = Row::new(body, &ground, force_at(body, d, &c), c.lateral);
         }
     }
 
@@ -583,7 +641,7 @@ impl Vehicle {
         let old_rpm = self.rpm;
         let engine = self.desc.engine;
 
-        for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
+        for (i, (w, d)) in self.wheels.iter_mut().zip(&self.desc.wheels).enumerate() {
             w.angular_velocity *= (1.0 - d.angular_damping * dt).max(0.0);
             w.angle = (w.angle + w.angular_velocity * dt) % std::f32::consts::TAU;
             if let Some(c) = w.contact {
@@ -594,10 +652,11 @@ impl Vehicle {
                 w.longitudinal_slip = ((w.angular_velocity * d.radius - along) / along_safe).abs();
                 let speed = relative.length();
                 let slip_angle = if speed < 1.0e-3 { 0.0 } else { acos(along.abs() / speed) };
-                w.friction_long = (d.longitudinal.value(w.longitudinal_slip) * c.friction).sqrt();
-                w.friction_lat = (d.lateral.value(slip_angle.to_degrees()) * c.friction).sqrt();
+                w.lateral_slip = slip_angle;
+                let (long, lat) = (d.longitudinal.value(w.longitudinal_slip), d.lateral.value(slip_angle.to_degrees()));
+                (w.friction_long, w.friction_lat) = (self.combine_friction)(i, long, lat, c.body, c.friction);
             } else {
-                (w.longitudinal_slip, w.friction_long, w.friction_lat) = (0.0, 0.0, 0.0);
+                (w.longitudinal_slip, w.lateral_slip, w.friction_long, w.friction_lat) = (0.0, 0.0, 0.0, 0.0);
             }
         }
 
@@ -645,34 +704,39 @@ impl Vehicle {
         }
 
         let ratio = self.transmission.ratio(&self.desc.transmission);
-        let mut drive: Vec<(usize, f32, f32)> = Vec::with_capacity(8); // wheel, clutch ratio, torque share
+        let mut drive = [(0usize, 0.0f32, 0.0f32); 8]; // wheel, clutch ratio, torque share
+        let mut n_drive = 0;
+        let mut add = |d: (usize, f32, f32)| {
+            drive[n_drive] = d;
+            n_drive += 1;
+        };
         for &(i, _, share) in driven.iter() {
             let d = &differentials[i];
             let clutch_ratio = ratio * d.ratio;
             match (d.left, d.right) {
                 (l, r) if l >= 0 && r >= 0 => {
                     let (left, right) = split(d, self.wheels[l as usize].angular_velocity, self.wheels[r as usize].angular_velocity);
-                    drive.push((l as usize, clutch_ratio, share * left));
-                    drive.push((r as usize, clutch_ratio, share * right));
+                    add((l as usize, clutch_ratio, share * left));
+                    add((r as usize, clutch_ratio, share * right));
                 }
-                (l, _) if l >= 0 => drive.push((l as usize, clutch_ratio, share)),
-                (_, r) if r >= 0 => drive.push((r as usize, clutch_ratio, share)),
+                (l, _) if l >= 0 => add((l as usize, clutch_ratio, share)),
+                (_, r) if r >= 0 => add((r as usize, clutch_ratio, share)),
                 _ => {}
             }
         }
 
+        let drive = &drive[..n_drive];
         // Engine and driven wheels are coupled through the clutch: solve them together.
         let mut solved = false;
         if !drive.is_empty() {
             let size = drive.len() + 1;
             let last = size - 1;
-            let mut a = vec![0.0f32; size * size];
-            let mut b = vec![0.0f32; size];
+            let (mut a, mut b) = ([0.0f32; 81], [0.0f32; 9]);
             let count = drive.len() as f32;
             let strength = if ratio != 0.0 { self.transmission.clutch * self.desc.transmission.clutch_strength } else { 0.0 };
             let engine_dt = dt / engine.inertia;
             let scale = if self.previous_dt > 0.0 { dt / self.previous_dt } else { 0.0 };
-            let mut estimated = [0.0f32; 16];
+            let mut estimated = [0.0f32; 8];
             for (i, &(wheel, clutch_ratio, share)) in drive.iter().enumerate() {
                 let (w, d) = (&self.wheels[wheel], &self.desc.wheels[wheel]);
                 let s = strength * clutch_ratio;
@@ -730,10 +794,23 @@ impl Vehicle {
 
     fn solve_tyres(&mut self, body: &mut Body, grounds: &mut [(u32, Body, Body)]) {
         let mut fixed = Body::FIXED;
-        for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
+        for (i, (w, d)) in self.wheels.iter_mut().zip(&self.desc.wheels).enumerate() {
             let Some(c) = w.contact else { continue };
             let ground = if w.ground == usize::MAX { &mut fixed } else { &mut grounds[w.ground].2 };
-            let max = w.friction_long * (w.suspension_impulse + w.stop_impulse);
+            let carried = w.suspension_impulse + w.stop_impulse;
+            let (max, max_lateral) = match &self.tyre_hook {
+                Some(hook) => hook(&TyreState {
+                    wheel: i,
+                    suspension_impulse: carried,
+                    friction_long: w.friction_long,
+                    friction_lat: w.friction_lat,
+                    slip_ratio: w.longitudinal_slip,
+                    slip_angle: w.lateral_slip,
+                    dt: self.previous_dt,
+                }),
+                None => (w.friction_long * carried, w.friction_lat * carried),
+            };
+            w.max_lateral = max_lateral;
             let along = (body.point_velocity(c.point) - c.ground_velocity).dot(c.longitudinal);
             if w.brake_impulse != 0.0 {
                 let brake = w.brake_impulse.min(max);
@@ -752,8 +829,7 @@ impl Vehicle {
                 continue;
             }
             let ground = if w.ground == usize::MAX { &mut fixed } else { &mut grounds[w.ground].2 };
-            let max = w.friction_lat * (w.suspension_impulse + w.stop_impulse);
-            w.lat.solve(body, ground, &mut w.lateral_impulse, -max, max);
+            w.lat.solve(body, ground, &mut w.lateral_impulse, -w.max_lateral, w.max_lateral);
         }
     }
 
@@ -775,13 +851,14 @@ impl Vehicle {
     fn drive_tracks(&mut self, dt: f32) {
         let engine = self.desc.engine;
         let tracks = self.desc.tracks;
-        for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
+        for (i, (w, d)) in self.wheels.iter_mut().zip(&self.desc.wheels).enumerate() {
             w.angular_velocity = self.track_velocity[w.track] * self.desc.wheels[tracks[w.track].driven_wheel as usize].radius / d.radius;
             w.angle = (w.angle + w.angular_velocity * dt) % std::f32::consts::TAU;
             w.brake_impulse = 0.0;
-            let ground = w.contact.map_or(0.0, |c| c.friction);
-            w.friction_long = (d.track_longitudinal * ground).sqrt();
-            w.friction_lat = (d.track_lateral * ground).sqrt();
+            (w.friction_long, w.friction_lat) = match w.contact {
+                Some(c) => (self.combine_friction)(i, d.track_longitudinal, d.track_lateral, c.body, c.friction),
+                None => (0.0, 0.0),
+            };
         }
 
         let mut can_apply = false;
@@ -880,6 +957,10 @@ impl Vehicle {
             w.lat.solve(body, ground, &mut w.lateral_impulse, -max, max);
         }
     }
+}
+
+fn force_at(body: &Body, d: &WheelDesc, c: &Contact) -> Vec3 {
+    if d.use_force_point != 0 { body.centre + body.rotation * Vec3::from(d.force_point) } else { c.point }
 }
 
 /// How one differential divides its torque between its two wheels.

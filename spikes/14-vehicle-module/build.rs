@@ -4,7 +4,7 @@
 fn main() {
     println!("cargo:rerun-if-changed=native");
     println!("cargo:rerun-if-env-changed=PHYS_LIBS");
-    let libs = std::env::var("PHYS_LIBS").expect("set PHYS_LIBS (see build.sh)");
+    let hosted = std::env::var_os("CARGO_FEATURE_HOSTED").is_some();
     let physx = std::env::var("VALK_PHYSX").expect("set VALK_PHYSX (see build.sh)");
 
     let flags = |b: &mut cc::Build| {
@@ -16,6 +16,10 @@ fn main() {
     px.include(format!("{physx}/include")).flag("/std:c++17");
     px.define("PX_PHYSX_STATIC_LIB", None).define("DISABLE_CUDA_PHYSX", None);
     px.file("native/physx_world.cpp").compile("physx_world");
+    if hosted {
+        return; // the host links PhysX itself
+    }
+    let libs = std::env::var("PHYS_LIBS").expect("set PHYS_LIBS (see build.sh)");
 
     let mut jolt = cc::Build::new();
     flags(&mut jolt);

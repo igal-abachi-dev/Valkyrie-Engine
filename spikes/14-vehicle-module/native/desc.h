@@ -14,6 +14,8 @@ struct WheelDesc {
     float spring, damper, inertia, angular_damping, max_steer, brake_torque, handbrake_torque;
     Curve longitudinal, lateral;
     float track_longitudinal, track_lateral;
+    float wheel_up[3], wheel_forward[3], force_point[3];
+    int32_t use_force_point;
 };
 struct EngineDesc { float max_torque, min_rpm, max_rpm, inertia, angular_damping; Curve torque; };
 struct TransmissionDesc {

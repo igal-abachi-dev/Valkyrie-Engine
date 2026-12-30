@@ -2,112 +2,13 @@
 
 use glam::{Quat, Vec3};
 use vehicle::desc::*;
+use vehicle::presets::*;
 use vehicle::worlds::{DT, Ours, Reference, Rig};
 
 type Make = fn(Vec3, usize) -> Box<dyn Rig>;
 type Rows = Vec<(&'static str, String)>;
 
 const G: f32 = 9.81;
-
-// ---- the three vehicles ----
-
-/// PhysX's four-wheel-drive example car, as in spike 12.
-fn car() -> VehicleDesc {
-    let mut d = VehicleDesc { mass: 2014.4, inertia: [3200.0, 3414.0, 750.0], half: [0.84, 0.65, 2.47], box_centre: [0.0, 0.28, -0.224], ..Default::default() };
-    for i in 0..4 {
-        let front = i < 2;
-        d.wheel(WheelDesc {
-            position: [if i % 2 == 1 { -0.795 } else { 0.795 }, -0.108, if front { 1.269 } else { -1.594 }],
-            radius: 0.3433,
-            width: 0.315,
-            suspension_min: 0.0,
-            suspension_max: 0.2211,
-            spring_mode: 1,
-            spring: 32833.3,
-            damper: 8528.1,
-            inertia: 1.1717,
-            max_steer: if front { 0.5236 } else { 0.0 },
-            brake_torque: 1875.0,
-            handbrake_torque: if front { 0.0 } else { 4000.0 },
-            longitudinal: Curve::new(&[[0.0, 0.0], [0.23, 1.0], [1.0, 1.0]]),
-            lateral: Curve::new(&[[0.0, 0.0], [2.7, 1.0], [90.0, 1.0]]),
-            ..Default::default()
-        });
-    }
-    d.engine = EngineDesc { max_torque: 500.0, min_rpm: 100.0, max_rpm: 5730.0, inertia: 1.0, angular_damping: 0.15, torque: Curve::new(&[[0.0, 1.0], [1.0, 1.0]]) };
-    d.transmission.gears(&[4.0, 2.0, 1.5, 1.1, 1.0], &[-4.0]);
-    d.transmission.shift_up_rpm = 3724.0;
-    d.transmission.shift_down_rpm = 2865.0;
-    for axle in 0..2 {
-        d.differential(DifferentialDesc { left: axle * 2, right: axle * 2 + 1, ratio: 4.0, torque_ratio: 0.5, ..Default::default() });
-    }
-    d
-}
-
-fn with_anti_roll(mut d: VehicleDesc) -> VehicleDesc {
-    d.n_anti_roll = 2;
-    d.anti_roll[0] = AntiRollBarDesc { left: 0, right: 1, stiffness: 1000.0 };
-    d.anti_roll[1] = AntiRollBarDesc { left: 2, right: 3, stiffness: 1000.0 };
-    d
-}
-
-/// Jolt's sample motorcycle. Positions are relative to its centre of mass, 0.3 m under the box.
-fn motorcycle() -> VehicleDesc {
-    let mut d = VehicleDesc {
-        kind: MOTORCYCLE,
-        mass: 240.0,
-        inertia: [41.6, 16.0, 32.0],
-        half: [0.2, 0.3, 0.4],
-        box_centre: [0.0, 0.3, 0.0],
-        max_pitch_roll: 60f32.to_radians(),
-        cast: CAST_CYLINDER,
-        ..Default::default()
-    };
-    let caster = 30f32.to_radians().tan();
-    let fork = Vec3::new(0.0, -1.0, caster).normalize();
-    d.wheel(WheelDesc { position: [0.0, 0.03, 0.75], suspension_direction: fork.to_array(), steering_axis: (-fork).to_array(), radius: 0.31, width: 0.05, max_steer: 30f32.to_radians(), brake_torque: 500.0, ..Default::default() });
-    d.wheel(WheelDesc { position: [0.0, 0.03, -0.75], radius: 0.31, width: 0.05, spring: 2.0, max_steer: 0.0, brake_torque: 250.0, ..Default::default() });
-    d.engine = EngineDesc { max_torque: 150.0, min_rpm: 1000.0, max_rpm: 10000.0, ..Default::default() };
-    d.transmission.gears(&[2.27, 1.63, 1.3, 1.09, 0.96, 0.88], &[-4.0]);
-    d.transmission.shift_down_rpm = 2000.0;
-    d.transmission.shift_up_rpm = 8000.0;
-    d.transmission.clutch_strength = 2.0;
-    d.differential(DifferentialDesc { left: -1, right: 1, ratio: 1.93 * 40.0 / 16.0, ..Default::default() });
-    d
-}
-
-/// Jolt's sample tank, without its turret.
-fn tank() -> VehicleDesc {
-    let mut d = VehicleDesc {
-        kind: TRACKED,
-        mass: 4000.0,
-        inertia: [14987.0, 17507.0, 5187.0],
-        half: [1.7, 0.5, 3.2],
-        box_centre: [0.0, 0.5, 0.0],
-        max_pitch_roll: 60f32.to_radians(),
-        ..Default::default()
-    };
-    let along = [2.95, 2.1, 1.4, 0.7, 0.0, -0.7, -1.4, -2.1, -2.75];
-    for t in 0..2usize {
-        let mut track = TrackDesc { n_wheels: along.len() as i32, ..Default::default() };
-        for (i, &z) in along.iter().enumerate() {
-            let end = i == 0 || i == along.len() - 1;
-            track.wheels[i] = d.wheel(WheelDesc {
-                position: [if t == 0 { 1.7 } else { -1.7 }, if end { 0.5 } else { 0.2 }, z],
-                suspension_max: if end { 0.3 } else { 0.5 },
-                spring: 1.0,
-                ..Default::default()
-            });
-        }
-        track.driven_wheel = track.wheels[along.len() - 1];
-        d.tracks[t] = track;
-    }
-    d.engine = EngineDesc { max_torque: 500.0, min_rpm: 500.0, max_rpm: 4000.0, ..Default::default() };
-    d.transmission.gears(&[4.0, 3.0, 2.0, 1.0], &[-4.0, -3.0]);
-    d.transmission.shift_down_rpm = 1000.0;
-    d.transmission.shift_up_rpm = 3500.0;
-    d
-}
 
 // ---- helpers ----
 
@@ -200,29 +101,6 @@ fn circle(w: &mut dyn Rig, target: f32, steer: f32, seconds: f32) -> (f32, f32) 
 
 // ---- car ----
 
-/// Prints a car's progress, to see why a test barely moves.
-fn trace(w: &mut dyn Rig, seconds: u32, input: Input, extra: Option<u32>) {
-    for second in 1..=seconds {
-        drive(w, 1.0, input);
-        let s = w.state(0);
-        let other = extra.map_or(String::new(), |id| format!(" box z={:.2}", w.body_motion(id).0.z));
-        println!("  t={second} z={:.2} y={:.2} v={:.2} rpm={:.0} gear={} ground={}{other}", s.position[2], s.position[1], speed(&s), s.rpm, s.gear, s.wheels_on_ground);
-    }
-}
-
-fn traces(make: Make) {
-    println!(" hill");
-    let mut w = settled(make, 20.0, &car(), 0.67);
-    drive(w.as_mut(), 10.0, pedals(0.0, 0.0, 1.0));
-    trace(w.as_mut(), 5, pedals(1.0, 0.0, 0.0), None);
-    println!(" box");
-    let mut w = world(make, 0.0, 1);
-    let id = w.add_box(Vec3::new(0.5, 0.5, 0.5), Vec3::new(0.0, 0.5, 20.0), Quat::IDENTITY, 200.0, 0.6);
-    w.add_vehicle(&car(), Vec3::new(0.0, 0.67, 0.0), Quat::IDENTITY);
-    drive(w.as_mut(), 2.0, pedals(0.0, 0.0, 1.0));
-    trace(w.as_mut(), 5, pedals(0.5, 0.0, 0.0), Some(id));
-}
-
 fn car_tests(make: Make) -> Rows {
     let mut r = Rows::new();
     let c = car();
@@ -309,6 +187,14 @@ fn car_tests(make: Make) -> Rows {
         r.push(("parked on a 20 deg hill for 10 s, rolled", format!("{:.3} m", (w.state(0).position[2] - a.position[2]).abs())));
         drive(w.as_mut(), 20.0, pedals(1.0, 0.0, 0.0));
         r.push(("then drives up the hill for 20 s", format!("{:.1} m", w.state(0).position[2] - a.position[2])));
+    }
+    {
+        let mut d = car();
+        d.transmission.gears(&[4.0], &[-4.0]);
+        let mut w = settled(make, 20.0, &d, 0.67);
+        let a = w.state(0);
+        drive(w.as_mut(), 8.0, pedals(1.0, 0.0, 0.0));
+        r.push(("20 deg hill in first gear only, 8 s", format!("{:.1} m", w.state(0).position[2] - a.position[2])));
     }
     {
         let mut w = settled(make, 0.0, &c, 0.67);
@@ -400,6 +286,87 @@ fn car_tests(make: Make) -> Rows {
         r.push(("parked on a loose 3 t slab: car height", format!("{:.3} m", w.state(0).position[1])));
         r.push(("parked on a loose 3 t slab: slab speed", format!("{:.3} m/s, moved {:.3} m", velocity.length(), Vec3::new(at.x, 0.0, at.z).length())));
     }
+    {
+        let mut w = world(make, 0.0, 1);
+        w.add_box(Vec3::new(2.0, 1.0, 0.5), Vec3::new(0.0, 1.0, 0.0), Quat::IDENTITY, 0.0, 1.0);
+        w.add_box(Vec3::new(2.0, 0.25, 4.0), Vec3::new(0.0, 2.25, 0.0), Quat::IDENTITY, 3000.0, 1.0);
+        w.add_vehicle(&car(), Vec3::new(0.0, 3.19, 0.0), Quat::IDENTITY);
+        drive(w.as_mut(), 6.0, pedals(0.0, 0.0, 1.0));
+        let parked = w.state(0).position[1];
+        w.add_box(Vec3::new(0.5, 0.5, 0.5), Vec3::new(0.0, 8.0, 3.5), Quat::IDENTITY, 2000.0, 1.0);
+        drive(w.as_mut(), 4.0, pedals(0.0, 0.0, 1.0));
+        r.push(("parked on a balanced slab that gets hit: fell", format!("{:.1} m", parked - w.state(0).position[1])));
+    }
+    r
+}
+
+// ---- settings and hooks ----
+
+fn option_tests(make: Make) -> Rows {
+    let mut r = Rows::new();
+    let run = |d: &VehicleDesc| settled(make, 0.0, d, 0.67);
+    {
+        let mut d = car();
+        for i in 0..2 {
+            d.wheels[i].wheel_forward = (Quat::from_rotation_y(3f32.to_radians()) * Vec3::Z).to_array();
+        }
+        let mut w = run(&d);
+        let (radius, _) = circle(w.as_mut(), 5.0, 0.0, 15.0);
+        r.push(("front wheels toed 3 deg, no steering: radius", format!("{radius:.1} m")));
+    }
+    {
+        let mut d = car();
+        for i in 0..4 {
+            d.wheels[i].wheel_up = (Quat::from_rotation_z(if i % 2 == 0 { 0.1 } else { -0.1 }) * Vec3::Y).to_array();
+        }
+        let mut w = run(&d);
+        let t = accelerate(w.as_mut(), 27.78);
+        r.push(("cambered wheels: 0 to 100 km/h", t.map_or_else(|v| format!("{v:.1} m/s"), |t| format!("{t:.2} s"))));
+    }
+    {
+        let mut d = car();
+        for i in 0..4 {
+            let p = d.wheels[i].position;
+            d.wheels[i].force_point = [p[0], 0.0, p[2]];
+            d.wheels[i].use_force_point = 1;
+        }
+        let mut w = run(&d);
+        accelerate(w.as_mut(), 15.0).ok();
+        let (radius, roll) = circle(w.as_mut(), 15.0, 0.25, 10.0);
+        r.push(("forces at centre-of-mass height: radius, roll", format!("{radius:.1} m, {roll:.2} deg")));
+    }
+    {
+        let mut w = run(&car());
+        w.set_gravity(0, Vec3::new(0.0, -0.4 * G, 0.0));
+        drive(w.as_mut(), 4.0, pedals(0.0, 0.0, 1.0));
+        r.push(("own gravity at 40 %: height", format!("{:.3} m", w.state(0).position[1])));
+        let t = accelerate(w.as_mut(), 13.89);
+        r.push(("own gravity at 40 %: 0 to 50 km/h", t.map_or_else(|v| format!("{v:.1} m/s"), |t| format!("{t:.2} s"))));
+    }
+    {
+        let mut w = run(&car());
+        w.check_ground_every(0, 4);
+        let t = accelerate(w.as_mut(), 27.78);
+        r.push(("ground checked every 4th step: 0 to 100", t.map_or_else(|v| format!("{v:.1} m/s"), |t| format!("{t:.2} s"))));
+        let (distance, _) = stop(w.as_mut());
+        r.push(("ground checked every 4th step: braking", format!("{distance:.1} m")));
+    }
+    {
+        let mut w = run(&car());
+        w.scale_grip(0, 0.5);
+        accelerate(w.as_mut(), 20.0).ok();
+        let (distance, _) = stop(w.as_mut());
+        r.push(("tyre hook at half grip: braking from 72 km/h", format!("{distance:.1} m")));
+    }
+    {
+        let mut w = world(make, 0.0, 1);
+        w.add_box(Vec3::new(1.5, 0.05, 200.0), Vec3::new(1.8, -0.045, 190.0), Quat::IDENTITY, 0.0, 0.01);
+        w.add_vehicle(&car(), Vec3::new(0.0, 0.68, 0.0), Quat::IDENTITY);
+        w.tyre_friction_only(0);
+        drive(w.as_mut(), 2.0, pedals(0.0, 0.0, 1.0));
+        drive(w.as_mut(), 5.0, pedals(0.5, 0.0, 0.0));
+        r.push(("ice, friction hook ignores it: speed after 5 s", format!("{:.1} m/s", speed(&w.state(0)))));
+    }
     r
 }
 
@@ -472,13 +439,14 @@ fn tank_tests(make: Make) -> Rows {
 
 // ---- traffic ----
 
-fn traffic(make: Make, count: usize, threads: usize, parked: bool) -> (f64, u64) {
+fn traffic(make: Make, count: usize, threads: usize, parked: bool) -> (f64, u64, Option<(f64, f64)>) {
     let mut w = world(make, 0.0, threads);
     let c = car();
     for i in 0..count {
         w.add_vehicle(&c, Vec3::new((i % 20) as f32 * 8.0, 0.67, (i / 20) as f32 * 12.0), Quat::IDENTITY);
     }
     let mut total = 0.0;
+    let mut before = None;
     for t in 0..600 {
         for i in 0..count {
             let input = if parked {
@@ -487,6 +455,9 @@ fn traffic(make: Make, count: usize, threads: usize, parked: bool) -> (f64, u64)
                 pedals(if t < 60 { 0.0 } else { 0.4 }, if i % 2 == 1 { 0.2 } else { -0.2 }, if t < 60 { 1.0 } else { 0.0 })
             };
             w.input(i, input);
+        }
+        if parked && t == 300 {
+            before = w.split_ms();
         }
         let begin = std::time::Instant::now();
         w.step();
@@ -501,17 +472,23 @@ fn traffic(make: Make, count: usize, threads: usize, parked: bool) -> (f64, u64)
             hash = (hash ^ u64::from(f.to_bits())).wrapping_mul(0x100000001B3);
         }
     }
-    (total / if parked { 300.0 } else { 600.0 }, hash)
+    let steps = if parked { 300.0 } else { 600.0 };
+    let (c, d) = before.unwrap_or((0.0, 0.0)); // totals when the timed part began
+    let split = w.split_ms().map(|(a, b)| ((a - c) / steps, (b - d) / steps));
+    (total / steps, hash, split)
 }
 
 fn traffic_tests(make: Make) -> Rows {
-    let (one, a) = traffic(make, 200, 1, false);
-    let (eight, b) = traffic(make, 200, 8, false);
-    let (_, c) = traffic(make, 200, 8, false);
-    let (parked, _) = traffic(make, 200, 8, true);
+    let (one, a, split_one) = traffic(make, 200, 1, false);
+    let (eight, b, split_eight) = traffic(make, 200, 8, false);
+    let (_, c, _) = traffic(make, 200, 8, false);
+    let (parked, _, _) = traffic(make, 200, 8, true);
+    let split = |s: Option<(f64, f64)>| s.map_or("-".to_string(), |(v, p)| format!("vehicles {v:.2} ms, PhysX {p:.2} ms"));
     vec![
         ("200 cars driving, per step, 1 thread", format!("{one:.2} ms")),
+        ("  of which, 1 thread", split(split_one)),
         ("200 cars driving, per step, 8 threads", format!("{eight:.2} ms")),
+        ("  of which, 8 threads", split(split_eight)),
         ("200 cars parked, per step, 8 threads", format!("{parked:.3} ms")),
         ("1 and 8 threads, and a rerun, agree", if a == b && b == c { "exactly".into() } else { "NO".into() }),
     ]
@@ -521,14 +498,7 @@ fn main() {
     let jolt: Make = |g, t| Box::new(Reference::new(g, t));
     let ours: Make = |g, t| Box::new(Ours::new(g, t));
     let only = std::env::args().nth(1);
-    if only.as_deref() == Some("trace") {
-        println!("Jolt");
-        traces(jolt);
-        println!("ours");
-        traces(ours);
-        return;
-    }
-    let groups: [(&str, fn(Make) -> Rows); 4] = [("car", car_tests), ("motorcycle", motorcycle_tests), ("tracked vehicle", tank_tests), ("traffic", traffic_tests)];
+    let groups: [(&str, fn(Make) -> Rows); 5] = [("car", car_tests), ("settings", option_tests), ("motorcycle", motorcycle_tests), ("tracked vehicle", tank_tests), ("traffic", traffic_tests)];
     for (name, tests) in groups {
         if only.as_deref().is_some_and(|o| !name.starts_with(o)) {
             continue;

@@ -65,6 +65,14 @@ pub struct WheelDesc {
     /// Tracked vehicles use fixed friction numbers instead of curves.
     pub track_longitudinal: f32,
     pub track_lateral: f32,
+    /// The wheel's own axes before steering. Tilting `wheel_up` gives camber, turning
+    /// `wheel_forward` gives toe.
+    pub wheel_up: [f32; 3],
+    pub wheel_forward: [f32; 3],
+    /// Where suspension and tyre forces act on the body, if `use_force_point` is 1.
+    /// Otherwise they act where the wheel touches the ground.
+    pub force_point: [f32; 3],
+    pub use_force_point: i32,
 }
 
 impl Default for WheelDesc {
@@ -90,6 +98,10 @@ impl Default for WheelDesc {
             lateral: Curve::new(&[[0.0, 0.0], [3.0, 1.2], [20.0, 1.0]]),
             track_longitudinal: 4.0,
             track_lateral: 2.0,
+            wheel_up: [0.0, 1.0, 0.0],
+            wheel_forward: [0.0, 0.0, 1.0],
+            force_point: [0.0; 3],
+            use_force_point: 0,
         }
     }
 }

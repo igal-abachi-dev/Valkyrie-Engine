@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
-#include <tuple>
 #include <vector>
 
 using namespace physx;
@@ -36,8 +35,7 @@ struct World {
     PxScene* scene;
     std::vector<PxRigidActor*> actors;  // index = body id
     std::map<float, PxMaterial*> materials;
-    mutable std::mutex meshes_lock;
-    mutable std::map<std::tuple<float, float>, PxConvexMesh*> cylinders;
+    bool owns = true;  // false when the scene belongs to a host program
 };
 
 // Every shape except the vehicle's own body, as touches so that steep ones can be passed over.
@@ -59,27 +57,6 @@ struct Ignore : PxQueryFilterCallback {
     }
 };
 
-PxConvexMesh* cylinder(const World& w, float radius, float half_width) {
-    std::lock_guard<std::mutex> lock(w.meshes_lock);
-    PxConvexMesh*& mesh = w.cylinders[{radius, half_width}];
-    if (!mesh) {
-        constexpr int SIDES = 24;  // the axle lies along x
-        PxVec3 points[SIDES * 2];
-        for (int i = 0; i < SIDES; ++i) {
-            const float a = PxTwoPi * float(i) / SIDES;
-            points[i] = PxVec3(half_width, radius * std::cos(a), radius * std::sin(a));
-            points[SIDES + i] = PxVec3(-half_width, radius * std::cos(a), radius * std::sin(a));
-        }
-        PxConvexMeshDesc desc;
-        desc.points.count = SIDES * 2;
-        desc.points.stride = sizeof(PxVec3);
-        desc.points.data = points;
-        desc.flags = PxConvexFlag::eCOMPUTE_CONVEX;
-        const PxCookingParams params(g_physics->getTolerancesScale());
-        mesh = PxCreateConvexMesh(params, desc, g_physics->getPhysicsInsertionCallback());
-    }
-    return mesh;
-}
 }  // namespace
 
 extern "C" void* pxw_create(const float* gravity, int threads) {
@@ -97,12 +74,49 @@ extern "C" void* pxw_create(const float* gravity, int threads) {
     return w;
 }
 
+// Join a scene the host already runs. Its bodies get ids, so that wheels can stand on them.
+extern "C" void* pxw_attach(void* scene) {
+    g_physics = &PxGetPhysics();
+    World* w = new World;
+    w->dispatcher = nullptr;
+    w->scene = static_cast<PxScene*>(scene);
+    w->owns = false;
+    const PxActorTypeFlags types = PxActorTypeFlag::eRIGID_STATIC | PxActorTypeFlag::eRIGID_DYNAMIC;
+    std::vector<PxActor*> found(w->scene->getNbActors(types));
+    w->scene->getActors(types, found.data(), PxU32(found.size()));
+    for (PxActor* a : found) {
+        a->userData = reinterpret_cast<void*>(uintptr_t(w->actors.size()));
+        w->actors.push_back(static_cast<PxRigidActor*>(a));
+    }
+    return w;
+}
+
+// Continuous collision only while a body is fast, the engine's rule. The scene must allow it.
+extern "C" void pxw_ccd(void* world, uint32_t id, bool on) {
+    PxRigidDynamic* body = static_cast<World*>(world)->actors[id]->is<PxRigidDynamic>();
+    if (body && bool(body->getRigidBodyFlags() & PxRigidBodyFlag::eENABLE_CCD) != on)
+        body->setRigidBodyFlag(PxRigidBodyFlag::eENABLE_CCD, on);
+}
+
+// Put a vehicle somewhere else, standing still.
+extern "C" void pxw_place(void* world, uint32_t id, const float* position, const float* rotation) {
+    PxRigidDynamic* body = static_cast<World*>(world)->actors[id]->is<PxRigidDynamic>();
+    if (!body) return;
+    body->setGlobalPose(PxTransform(PxVec3(position[0], position[1], position[2]),
+                                    PxQuat(rotation[0], rotation[1], rotation[2], rotation[3])));
+    body->setLinearVelocity(PxVec3(0.0f));
+    body->setAngularVelocity(PxVec3(0.0f));
+}
+
 extern "C" void pxw_destroy(void* world) {
     World* w = static_cast<World*>(world);
+    if (!w->owns) {
+        delete w;  // the host releases its own scene
+        return;
+    }
     w->scene->release();
     for (PxRigidActor* a : w->actors) a->release();
     for (auto& m : w->materials) m.second->release();
-    for (auto& c : w->cylinders) c.second->release();
     w->dispatcher->release();
     delete w;
 }
@@ -180,6 +194,12 @@ extern "C" bool pxw_sleeping(void* world, uint32_t id) {
     return body && body->isSleeping();
 }
 
+// A loose body that is moving or could be: fixed bodies are never awake.
+extern "C" bool pxw_awake(void* world, uint32_t id) {
+    const PxRigidDynamic* body = static_cast<World*>(world)->actors[id]->is<PxRigidDynamic>();
+    return body && !body->isSleeping();
+}
+
 extern "C" void pxw_sleep(void* world, uint32_t id, bool asleep) {
     PxRigidDynamic* body = static_cast<World*>(world)->actors[id]->is<PxRigidDynamic>();
     if (!body) return;
@@ -190,7 +210,8 @@ extern "C" void pxw_sleep(void* world, uint32_t id, bool asleep) {
 // shape 0 ray, 1 sphere, 2 cylinder. Returns the nearest hit whose normal points up enough.
 extern "C" bool pxw_cast(const void* world, uint32_t ignore, int shape, float radius, float half_width,
                          const float* origin, const float* rotation, const float* direction, float length,
-                         float min_up, PxwHit* out) {
+                         const float* up_axis, float min_up, PxwHit* out) {
+    const PxVec3 up(up_axis[0], up_axis[1], up_axis[2]);
     const World* w = static_cast<const World*>(world);
     const PxVec3 from(origin[0], origin[1], origin[2]), dir = PxVec3(direction[0], direction[1], direction[2]).getNormalized();
     Ignore filter(w->actors[ignore]);
@@ -202,7 +223,7 @@ extern "C" bool pxw_cast(const void* world, uint32_t ignore, int shape, float ra
     const auto consider = [&](const auto& h) {
         const bool overlapping = h.distance <= 0.0f;
         const PxVec3 normal = overlapping ? -dir : h.normal;
-        if (normal.y <= min_up || (found && h.distance >= kept.distance)) return;
+        if (normal.dot(up) <= min_up || (found && h.distance >= kept.distance)) return;
         kept = {h.actor, h.shape, overlapping ? from : h.position, normal, overlapping ? 0.0f : h.distance};
         found = true;
     };
@@ -216,7 +237,9 @@ extern "C" bool pxw_cast(const void* world, uint32_t ignore, int shape, float ra
         if (shape == 1) {
             w->scene->sweep(PxSphereGeometry(radius), pose, dir, length, hits, flags, data, &filter);
         } else {
-            const PxConvexMeshGeometry geometry(cylinder(*w, radius, half_width));
+            // PhysX's own cylinder (axis along x), with the edges rounded as Jolt rounds them.
+            const float round = 0.1f * PxMin(radius, half_width);
+            const PxConvexCoreGeometry geometry(PxConvexCore::Cylinder(2.0f * (half_width - round), radius - round), round);
             w->scene->sweep(geometry, pose, dir, length, hits, flags, data, &filter);
         }
         for (PxU32 i = 0; i < hits.getNbTouches(); ++i) consider(hits.getTouch(i));

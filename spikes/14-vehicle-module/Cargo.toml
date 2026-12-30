@@ -7,6 +7,10 @@ publish = false
 [lib]
 name = "vehicle"
 
+[features]
+# For a program that runs its own PhysX scene: no Jolt reference, no libraries linked here.
+hosted = []
+
 [dependencies]
 glam = "0.34"
 rayon = "1.12"

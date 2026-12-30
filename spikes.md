@@ -29,11 +29,12 @@ These are recommendations for the plan, not yet agreed unless marked.
 | Scripts | Rust compiled to Wasm, no Luau | Agreed |
 | Graphics API | DirectX 12 Ultimate only. Shaders in HLSL, graphics calls behind one layer, so Vulkan stays possible | Agreed |
 | Engine language | Rust, with one small C++ library for vendor code and physics | Agreed |
-| Primary visibility | Mesh shaders and a visibility buffer | Proposed |
-| Lighting | Hybrid as the default, path tracing as a higher setting | Proposed |
+| Primary visibility | Mesh shaders and a visibility buffer | Agreed |
+| Lighting | Hybrid as the default, path tracing as a higher setting | Agreed |
 | Output | Render at 1080p to 1440p, upscale to 4K, native as a setting | Agreed |
 | Frame rate | 30 fps minimum, 60 or more preferred | Agreed |
-| Entity system (ECS) | Own core or a trimmed Bevy | **Open** |
+| Entity system (ECS) | Our own small core | Agreed |
+| Vehicles | Our own module on PhysX (`spikes/14-vehicle-module`) | Built |
 | Physics | PhysX 5.9.1 on the processor: TGS, 8 iterations, continuous collision on fast bodies, push-apart cap 5 m/s | Agreed |
 
 ## 1. Entity system
@@ -245,12 +246,33 @@ One run each. For scale, Jolt and PhysX take 7 to 10 ms on the same scene.
 | 5,000 bodies, sleeping threads, 8 threads, typical / slowest 1 % | 10.0 / 12 ms | 7.8 / 16 ms |
 | Same, 16 threads | 9.3 / 11 ms | 9.9 / 57 ms |
 | Rewind a running world | yes | no (nice to have, not required) |
-| Stock vehicles | better out of the box | usable, needs tuning |
+| Stock vehicles (no longer matters: we have our own) | better out of the box | usable, needs tuning |
 | 10-minute run (36,000 steps, 5,000 bodies), 1 and 16 threads | identical at every step, none escaped | identical at every step, 1 body left the test area |
 
 - Vehicle handling is normally written by the game, or by an engine module of its own, so it should weigh little here.
 - Done since: a lived-in building with crashes (below), also inside spike 9.
-- To do next: our own vehicle module on PhysX.
+- Done since: our own vehicle module on PhysX (below).
+
+**Our own vehicle module** (`spikes/14-vehicle-module`). Rust code that follows Jolt 5.7.0's vehicle model (MIT, licence included) and runs on PhysX through a small interface. Each test builds the same vehicle twice: on Jolt's own code, and on ours.
+
+| Test | Jolt's own | Ours on PhysX |
+|---|---|---|
+| Car: 0 to 100 km/h / braking to stop | 8.57 s / 51.9 m | 8.55 s / 51.8 m |
+| Car: turn radius / cornering | 18.07 m / 8.4 m/s² | 18.07 m / 8.4 m/s² |
+| Car: parked on a 20° hill 10 s, rolled | 0.166 m | 0.166 m |
+| Car: 10° ramp, time in the air | 0.92 s | 0.93 s |
+| Motorcycle: 0 to 100 km/h | 7.87 s | 7.87 s |
+| Motorcycle: lean at 16 m/s | 40.7° | 40.4° |
+| Tank: speed after 15 s / turn on the spot | 21.15 m/s / 178°/s | 21.15 m/s / 179°/s |
+| 200 cars, per step, 1 thread (with physics) | 0.92 ms | 1.33 ms |
+| 200 cars, per step, 8 threads | 0.33 ms | 0.71 ms (ours 0.25, PhysX's own step 0.46) |
+| Same result on 1 and 8 threads | yes | yes |
+
+- **Covered:** cars, motorcycles and tracked vehicles; engine, automatic and manual gearbox, differentials with limited slip, anti-roll bars, pitch and roll limit; ray, sphere and cylinder wheel casts; camber, toe, separate force point, own gravity, less frequent ground checks, friction and tyre hooks; saving a vehicle's state; sleeping and waking.
+- **Differences left:** wheels find the ground with their axes fixed to y up, z forward. Filtering what wheels can hit is left to the host. On a loose object the car sits about 3 cm lower, because the module cannot see what holds the object up.
+- **Slower than Jolt** at 200 cars. Most of the 8-thread gap is PhysX's own step; our vehicle code is not yet optimised.
+- **Shared quirk:** at the rev limiter on a hill, wheel speed flips between two states on alternate steps, in Jolt too. Hill speeds differ by about 10 % because of it (46.7 m against 51.1 m in 8 s). Worth fixing in our module.
+- **Limits of the test:** flat ground, boxes and ramps. Not yet driven by a person, on real road meshes, or in spike 9.
 
 **In spike 9** (sunset flight, 1440p, building at rest): graphics card 14.6 ms with PhysX and 14.9 ms with Jolt, typical frame. In the viewer, B looks at the building, C drives a truck into it, X puts it back. Pieces and people within 6 m of the impact are released whatever their floor, so some upper-floor people slump too.
 
@@ -494,6 +516,11 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 - Every change passes automated checks: compile, windowless tests, replay hashes, screenshot comparison and frame-time limits.
 - Speed tests need an otherwise idle machine and graphics card, so they queue. Plan test hardware, not only agents.
 
+**Moving from spikes to the engine** (from an outside review, 30 December 2026)
+
+- Build the Rust DirectX 12 layer first, with clear ownership of graphics resources, then write the render passes on it. The C++ spike programs (05, 06, 08, 09) are reference, not code to port. Their HLSL shaders carry over.
+- One physics backend in production, PhysX, behind one thin boundary. Jolt stays a reference in the spikes.
+- Make the replay (determinism) and image comparisons automatic checks that every change must pass. Image checks need a machine with a graphics card and an agreed tolerance.
 
 ## Still unknown
 
