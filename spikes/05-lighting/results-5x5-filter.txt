@@ -1,0 +1,75 @@
+device: NVIDIA GeForce RTX 2070 SUPER
+lights: 1000 (200 moving)  cars: 200  triangles: 62771
+mode,width,height,pass,p50_ms,p99_ms
+path traced (ReSTIR+GI),1280,720,tlas,0.101,0.113
+path traced (ReSTIR+GI),1280,720,primary,0.749,0.758
+path traced (ReSTIR+GI),1280,720,direct,0.844,1.272
+path traced (ReSTIR+GI),1280,720,indirect,0.323,0.338
+path traced (ReSTIR+GI),1280,720,denoise,3.234,3.841
+path traced (ReSTIR+GI),1280,720,composite,0.222,0.231
+path traced (ReSTIR+GI),1280,720,total,5.478,6.137
+path traced (ReSTIR+GI),1280,720,cpu_update,0.458,2.810
+direct only (ReSTIR),1280,720,tlas,0.102,0.112
+direct only (ReSTIR),1280,720,primary,0.750,0.758
+direct only (ReSTIR),1280,720,direct,0.845,1.264
+direct only (ReSTIR),1280,720,denoise,3.216,3.799
+direct only (ReSTIR),1280,720,composite,0.222,0.236
+direct only (ReSTIR),1280,720,total,5.144,5.755
+direct only (ReSTIR),1280,720,cpu_update,0.463,2.635
+hybrid fallback,1280,720,tlas,0.102,0.112
+hybrid fallback,1280,720,primary,0.750,0.756
+hybrid fallback,1280,720,direct,0.235,0.659
+hybrid fallback,1280,720,composite,0.221,0.231
+hybrid fallback,1280,720,total,1.311,1.731
+hybrid fallback,1280,720,cpu_update,0.441,2.633
+path traced (ReSTIR+GI),1920,1080,tlas,0.103,0.115
+path traced (ReSTIR+GI),1920,1080,primary,1.761,2.259
+path traced (ReSTIR+GI),1920,1080,direct,3.743,4.728
+path traced (ReSTIR+GI),1920,1080,indirect,0.843,1.247
+path traced (ReSTIR+GI),1920,1080,denoise,8.275,9.100
+path traced (ReSTIR+GI),1920,1080,composite,0.594,0.926
+path traced (ReSTIR+GI),1920,1080,total,15.462,16.855
+path traced (ReSTIR+GI),1920,1080,cpu_update,0.465,2.626
+direct only (ReSTIR),1920,1080,tlas,0.106,0.117
+direct only (ReSTIR),1920,1080,primary,1.832,2.280
+direct only (ReSTIR),1920,1080,direct,3.764,4.476
+direct only (ReSTIR),1920,1080,denoise,8.509,9.412
+direct only (ReSTIR),1920,1080,composite,0.594,0.605
+direct only (ReSTIR),1920,1080,total,14.946,16.366
+direct only (ReSTIR),1920,1080,cpu_update,0.469,2.643
+hybrid fallback,1920,1080,tlas,0.105,0.117
+hybrid fallback,1920,1080,primary,1.829,2.620
+hybrid fallback,1920,1080,direct,0.518,1.056
+hybrid fallback,1920,1080,composite,0.595,1.067
+hybrid fallback,1920,1080,total,3.057,3.892
+hybrid fallback,1920,1080,cpu_update,0.448,2.741
+path traced (ReSTIR+GI),2560,1440,tlas,0.111,0.124
+path traced (ReSTIR+GI),2560,1440,primary,3.413,4.051
+path traced (ReSTIR+GI),2560,1440,direct,6.939,8.530
+path traced (ReSTIR+GI),2560,1440,indirect,1.569,2.443
+path traced (ReSTIR+GI),2560,1440,denoise,15.366,16.622
+path traced (ReSTIR+GI),2560,1440,composite,1.057,1.564
+path traced (ReSTIR+GI),2560,1440,total,28.622,31.265
+path traced (ReSTIR+GI),2560,1440,cpu_update,0.462,2.780
+direct only (ReSTIR),2560,1440,tlas,0.115,0.131
+direct only (ReSTIR),2560,1440,primary,3.480,4.135
+direct only (ReSTIR),2560,1440,direct,6.937,8.227
+direct only (ReSTIR),2560,1440,denoise,15.342,16.625
+direct only (ReSTIR),2560,1440,composite,1.057,1.300
+direct only (ReSTIR),2560,1440,total,27.216,29.288
+direct only (ReSTIR),2560,1440,cpu_update,0.475,2.792
+hybrid fallback,2560,1440,tlas,0.110,0.127
+hybrid fallback,2560,1440,primary,3.366,4.024
+hybrid fallback,2560,1440,direct,0.917,1.038
+hybrid fallback,2560,1440,composite,1.055,1.342
+hybrid fallback,2560,1440,total,5.458,6.121
+hybrid fallback,2560,1440,cpu_update,0.461,2.209
+view,method,psnr_db_vs_exact_direct
+street,restir frame 1,39.30
+street,restir frame 8,40.24
+street,restir frame 64,40.02
+street,hybrid frame 1,25.65
+aerial,restir frame 1,36.77
+aerial,restir frame 8,36.82
+aerial,restir frame 64,34.44
+aerial,hybrid frame 1,23.56

@@ -1,0 +1,19 @@
+device: NVIDIA GeForce RTX 2070 SUPER
+slow frame 260: work=41.6 start_reads=0.0 submit_and_wait=41.5 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=40.2 built_triangles=0
+slow frame 562: work=41.6 start_reads=0.0 submit_and_wait=41.6 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=40.2 built_triangles=0
+slow frame 1213: work=42.7 start_reads=0.0 submit_and_wait=42.7 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=41.1 built_triangles=0
+unbuffered overlapped,frames=1500,seconds=25.0,work_p50_ms=3.98,work_p99_ms=12.62,work_max_ms=42.72,frames_over_33ms=3,interval_max_ms=42.74,gpu_p99_ms=10.13
+unbuffered overlapped,build_p99_ms=0.00,build_max_ms=0.00,tlas_max_ms=0.48,trace_p99_ms=9.75,trace_max_ms=41.09,slow_frames_that_built=0
+unbuffered overlapped,chunks_loaded=0,load_p50_ms=0,load_p99_ms=0,read_MB_per_s=0,frames_with_detail_missing=0,worst_chunks_missing=0,hole_pixels=0,proxy_pixel_share=0.0861
+memory_MB: geometry_peak=16/524 blas_peak=50/1258 textures=1074 pool_full=0 process_video=1730 os_budget=7572
+slow frame 280: work=41.3 start_reads=0.0 submit_and_wait=41.3 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=40.1 built_triangles=0
+slow frame 655: work=44.1 start_reads=0.0 submit_and_wait=44.1 gpu_build=0.0 gpu_tlas=0.4 gpu_trace=43.2 built_triangles=0
+slow frame 865: work=46.7 start_reads=0.0 submit_and_wait=46.7 gpu_build=0.0 gpu_tlas=0.4 gpu_trace=3.7 built_triangles=0
+slow frame 1030: work=41.9 start_reads=0.0 submit_and_wait=41.8 gpu_build=0.0 gpu_tlas=37.7 gpu_trace=2.8 built_triangles=0
+slow frame 1291: work=55.7 start_reads=0.0 submit_and_wait=55.7 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=3.2 built_triangles=0
+slow frame 1403: work=50.3 start_reads=0.0 submit_and_wait=50.3 gpu_build=0.0 gpu_tlas=0.4 gpu_trace=48.6 built_triangles=0
+slow frame 1412: work=43.1 start_reads=0.0 submit_and_wait=43.1 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=17.8 built_triangles=0
+DirectStorage,frames=1500,seconds=25.0,work_p50_ms=4.00,work_p99_ms=16.29,work_max_ms=55.68,frames_over_33ms=7,interval_max_ms=55.70,gpu_p99_ms=14.15
+DirectStorage,build_p99_ms=0.00,build_max_ms=0.00,tlas_max_ms=37.74,trace_p99_ms=13.65,trace_max_ms=48.57,slow_frames_that_built=0
+DirectStorage,chunks_loaded=0,load_p50_ms=0,load_p99_ms=0,read_MB_per_s=0,frames_with_detail_missing=0,worst_chunks_missing=0,hole_pixels=0,proxy_pixel_share=0.0861
+memory_MB: geometry_peak=16/524 blas_peak=50/1258 textures=1074 pool_full=0 process_video=1876 os_budget=7572

@@ -1,0 +1,18 @@
+device: NVIDIA GeForce RTX 2070 SUPER
+slow frame 322: work=49.1 start_reads=0.0 submit_and_wait=49.1 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=47.9 built_triangles=0
+slow frame 709: work=55.5 start_reads=0.0 submit_and_wait=55.5 gpu_build=0.0 gpu_tlas=0.2 gpu_trace=6.1 built_triangles=0
+slow frame 1012: work=45.3 start_reads=0.0 submit_and_wait=45.2 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=44.5 built_triangles=0
+slow frame 1344: work=49.8 start_reads=0.0 submit_and_wait=49.7 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=48.4 built_triangles=0
+unbuffered overlapped,frames=1500,seconds=25.0,work_p50_ms=4.42,work_p99_ms=16.10,work_max_ms=55.53,frames_over_33ms=4,interval_max_ms=55.55,gpu_p99_ms=10.43
+unbuffered overlapped,build_p99_ms=5.49,build_max_ms=28.01,tlas_max_ms=0.38,trace_p99_ms=7.22,trace_max_ms=48.43,slow_frames_that_built=0
+unbuffered overlapped,chunks_loaded=137,load_p50_ms=47,load_p99_ms=77,read_MB_per_s=109,frames_with_detail_missing=0,worst_chunks_missing=0,hole_pixels=0,proxy_pixel_share=0.0411
+memory_MB: geometry_peak=236/524 blas_peak=729/1258 textures=1074 pool_full=0 process_video=1983 os_budget=7572
+slow frame 102: work=50.6 start_reads=0.0 submit_and_wait=50.6 gpu_build=0.0 gpu_tlas=0.2 gpu_trace=49.0 built_triangles=0
+slow frame 405: work=49.7 start_reads=0.0 submit_and_wait=49.6 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=46.5 built_triangles=0
+slow frame 752: work=42.7 start_reads=0.0 submit_and_wait=42.7 gpu_build=0.0 gpu_tlas=0.2 gpu_trace=3.4 built_triangles=0
+slow frame 1061: work=45.8 start_reads=0.0 submit_and_wait=45.7 gpu_build=0.0 gpu_tlas=0.2 gpu_trace=44.7 built_triangles=0
+slow frame 1425: work=69.8 start_reads=0.0 submit_and_wait=69.8 gpu_build=0.0 gpu_tlas=0.3 gpu_trace=68.6 built_triangles=0
+DirectStorage,frames=1500,seconds=25.0,work_p50_ms=4.23,work_p99_ms=15.02,work_max_ms=69.79,frames_over_33ms=5,interval_max_ms=69.80,gpu_p99_ms=10.96
+DirectStorage,build_p99_ms=5.28,build_max_ms=26.76,tlas_max_ms=0.38,trace_p99_ms=6.47,trace_max_ms=68.60,slow_frames_that_built=0
+DirectStorage,chunks_loaded=137,load_p50_ms=37,load_p99_ms=69,read_MB_per_s=109,frames_with_detail_missing=0,worst_chunks_missing=0,hole_pixels=0,proxy_pixel_share=0.0410
+memory_MB: geometry_peak=236/524 blas_peak=729/1258 textures=1074 pool_full=0 process_video=2128 os_budget=7572

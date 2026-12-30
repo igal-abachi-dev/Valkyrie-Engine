@@ -1,0 +1,142 @@
+device: NVIDIA GeForce RTX 2070 SUPER
+lights: 1000 (200 moving)  cars: 200  triangles: 62771
+mode,width,height,pass,p50_ms,p99_ms
+path traced (ReSTIR+GI),1280,720,tlas,0.102,0.117
+path traced (ReSTIR+GI),1280,720,primary,0.308,0.758
+path traced (ReSTIR+GI),1280,720,direct,0.693,1.189
+path traced (ReSTIR+GI),1280,720,indirect,0.297,0.685
+path traced (ReSTIR+GI),1280,720,denoise,1.514,2.400
+path traced (ReSTIR+GI),1280,720,composite,0.157,0.475
+path traced (ReSTIR+GI),1280,720,total,3.072,4.115
+path traced (ReSTIR+GI),1280,720,cpu_update,0.352,0.457
+direct only (ReSTIR),1280,720,tlas,0.102,0.110
+direct only (ReSTIR),1280,720,primary,0.305,0.670
+direct only (ReSTIR),1280,720,direct,0.688,1.331
+direct only (ReSTIR),1280,720,denoise,1.512,2.489
+direct only (ReSTIR),1280,720,composite,0.157,0.165
+direct only (ReSTIR),1280,720,total,2.770,4.118
+direct only (ReSTIR),1280,720,cpu_update,0.357,0.435
+hybrid fallback,1280,720,tlas,0.102,0.112
+hybrid fallback,1280,720,primary,0.305,0.314
+hybrid fallback,1280,720,direct,0.195,0.608
+hybrid fallback,1280,720,composite,0.157,0.165
+hybrid fallback,1280,720,total,0.754,1.158
+hybrid fallback,1280,720,cpu_update,0.352,0.435
+hybrid with bounce light,1280,720,tlas,0.101,0.112
+hybrid with bounce light,1280,720,primary,0.305,0.314
+hybrid with bounce light,1280,720,direct,0.195,0.816
+hybrid with bounce light,1280,720,indirect,0.128,0.134
+hybrid with bounce light,1280,720,denoise,0.396,0.873
+hybrid with bounce light,1280,720,composite,0.176,0.605
+hybrid with bounce light,1280,720,total,1.294,2.156
+hybrid with bounce light,1280,720,cpu_update,0.358,0.481
+path traced (ReSTIR+GI),1920,1080,tlas,0.102,0.114
+path traced (ReSTIR+GI),1920,1080,primary,0.726,1.127
+path traced (ReSTIR+GI),1920,1080,direct,3.246,4.263
+path traced (ReSTIR+GI),1920,1080,indirect,0.812,1.248
+path traced (ReSTIR+GI),1920,1080,denoise,3.517,4.232
+path traced (ReSTIR+GI),1920,1080,composite,0.385,0.830
+path traced (ReSTIR+GI),1920,1080,total,8.978,9.924
+path traced (ReSTIR+GI),1920,1080,cpu_update,0.370,0.463
+direct only (ReSTIR),1920,1080,tlas,0.103,0.115
+direct only (ReSTIR),1920,1080,primary,0.732,1.303
+direct only (ReSTIR),1920,1080,direct,3.234,4.332
+direct only (ReSTIR),1920,1080,denoise,3.529,4.880
+direct only (ReSTIR),1920,1080,composite,0.385,0.801
+direct only (ReSTIR),1920,1080,total,8.122,9.560
+direct only (ReSTIR),1920,1080,cpu_update,0.362,0.458
+hybrid fallback,1920,1080,tlas,0.102,0.114
+hybrid fallback,1920,1080,primary,0.731,1.114
+hybrid fallback,1920,1080,direct,0.409,0.473
+hybrid fallback,1920,1080,composite,0.386,0.672
+hybrid fallback,1920,1080,total,1.622,2.123
+hybrid fallback,1920,1080,cpu_update,0.354,0.454
+hybrid with bounce light,1920,1080,tlas,0.104,0.117
+hybrid with bounce light,1920,1080,primary,0.746,1.186
+hybrid with bounce light,1920,1080,direct,0.412,0.672
+hybrid with bounce light,1920,1080,indirect,0.251,0.268
+hybrid with bounce light,1920,1080,denoise,0.860,1.195
+hybrid with bounce light,1920,1080,composite,0.463,0.778
+hybrid with bounce light,1920,1080,total,2.846,3.483
+hybrid with bounce light,1920,1080,cpu_update,0.362,0.409
+path traced (ReSTIR+GI),2560,1440,tlas,0.108,0.119
+path traced (ReSTIR+GI),2560,1440,primary,1.319,2.281
+path traced (ReSTIR+GI),2560,1440,direct,6.150,7.502
+path traced (ReSTIR+GI),2560,1440,indirect,1.479,2.099
+path traced (ReSTIR+GI),2560,1440,denoise,6.445,7.398
+path traced (ReSTIR+GI),2560,1440,composite,0.680,1.137
+path traced (ReSTIR+GI),2560,1440,total,16.412,18.141
+path traced (ReSTIR+GI),2560,1440,cpu_update,0.324,0.393
+direct only (ReSTIR),2560,1440,tlas,0.109,0.127
+direct only (ReSTIR),2560,1440,primary,1.361,1.852
+direct only (ReSTIR),2560,1440,direct,6.155,7.385
+direct only (ReSTIR),2560,1440,denoise,6.554,7.486
+direct only (ReSTIR),2560,1440,composite,0.680,0.690
+direct only (ReSTIR),2560,1440,total,14.999,16.675
+direct only (ReSTIR),2560,1440,cpu_update,0.323,0.380
+hybrid fallback,2560,1440,tlas,0.106,0.120
+hybrid fallback,2560,1440,primary,1.325,1.841
+hybrid fallback,2560,1440,direct,0.749,1.203
+hybrid fallback,2560,1440,composite,0.681,0.709
+hybrid fallback,2560,1440,total,2.878,3.459
+hybrid fallback,2560,1440,cpu_update,0.284,0.331
+hybrid with bounce light,2560,1440,tlas,0.111,0.124
+hybrid with bounce light,2560,1440,primary,1.343,1.811
+hybrid with bounce light,2560,1440,direct,0.753,1.118
+hybrid with bounce light,2560,1440,indirect,0.430,0.445
+hybrid with bounce light,2560,1440,denoise,1.559,2.029
+hybrid with bounce light,2560,1440,composite,0.815,1.260
+hybrid with bounce light,2560,1440,total,5.022,5.707
+hybrid with bounce light,2560,1440,cpu_update,0.289,0.340
+path traced (ReSTIR+GI),3840,2160,tlas,0.105,0.115
+path traced (ReSTIR+GI),3840,2160,primary,3.565,449.314
+path traced (ReSTIR+GI),3840,2160,direct,57.121,74.934
+path traced (ReSTIR+GI),3840,2160,indirect,4.072,41.230
+path traced (ReSTIR+GI),3840,2160,denoise,44.543,55.103
+path traced (ReSTIR+GI),3840,2160,composite,2.643,29.176
+path traced (ReSTIR+GI),3840,2160,total,104.390,635.867
+path traced (ReSTIR+GI),3840,2160,cpu_update,0.373,0.466
+direct only (ReSTIR),3840,2160,tlas,0.105,0.115
+direct only (ReSTIR),3840,2160,primary,3.619,454.498
+direct only (ReSTIR),3840,2160,direct,41.355,72.511
+direct only (ReSTIR),3840,2160,denoise,41.160,47.748
+direct only (ReSTIR),3840,2160,composite,2.244,28.051
+direct only (ReSTIR),3840,2160,total,85.750,601.292
+direct only (ReSTIR),3840,2160,cpu_update,0.336,0.555
+hybrid fallback,3840,2160,tlas,0.103,0.114
+hybrid fallback,3840,2160,primary,4.157,455.137
+hybrid fallback,3840,2160,direct,19.067,38.951
+hybrid fallback,3840,2160,composite,2.322,28.122
+hybrid fallback,3840,2160,total,23.618,516.837
+hybrid fallback,3840,2160,cpu_update,0.320,0.556
+hybrid with bounce light,3840,2160,tlas,0.104,0.115
+hybrid with bounce light,3840,2160,primary,3.602,451.387
+hybrid with bounce light,3840,2160,direct,2.513,53.871
+hybrid with bounce light,3840,2160,indirect,1.440,15.352
+hybrid with bounce light,3840,2160,denoise,15.135,18.454
+hybrid with bounce light,3840,2160,composite,2.673,32.723
+hybrid with bounce light,3840,2160,total,22.663,552.053
+hybrid with bounce light,3840,2160,cpu_update,0.331,0.457
+view,method,reference,psnr_db,brightness_vs_reference
+street,restir frame 1,direct,41.47,1.002
+street,restir frame 8,direct,41.99,0.998
+street,restir frame 64,direct,41.07,0.993
+street,hybrid frame 1,direct,25.66,1.383
+street,path traced frame 1,bounce,26.25,0.816
+street,path traced frame 8,bounce,29.38,0.879
+street,path traced frame 64,bounce,35.78,0.973
+street,hybrid frame 1,bounce,27.46,0.844
+street,hybrid with bounce frame 1,bounce,26.19,0.813
+street,hybrid with bounce frame 8,bounce,29.20,0.873
+street,hybrid with bounce frame 64,bounce,36.49,0.974
+aerial,restir frame 1,direct,39.12,1.013
+aerial,restir frame 8,direct,38.58,0.992
+aerial,restir frame 64,direct,35.23,0.947
+aerial,hybrid frame 1,direct,23.56,2.265
+aerial,path traced frame 1,bounce,21.20,0.653
+aerial,path traced frame 8,bounce,24.96,0.778
+aerial,path traced frame 64,bounce,32.27,0.951
+aerial,hybrid frame 1,bounce,21.97,0.691
+aerial,hybrid with bounce frame 1,bounce,21.12,0.651
+aerial,hybrid with bounce frame 8,bounce,24.81,0.780
+aerial,hybrid with bounce frame 64,bounce,33.39,0.964

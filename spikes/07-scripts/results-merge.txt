@@ -1,0 +1,23 @@
+=== b7cejd5pb
+== git merge-file, 100 random scenes per scenario, 8 scenarios
+ok = correct result or a correct conflict; false = conflict that should have merged;
+WRONG = merged cleanly into a wrong or unreadable scene
+json array           ok=595 false=205 WRONG=0  (ok/false/WRONG) same_entity=95/5/0 neighbours=100/0/0 far=100/0/0 both_add=0/100/0 add_components=0/100/0 delete_other=100/0/0 delete_same=100/0/0 same_field=100/0/0
+json map, sorted     ok=790 false=10 WRONG=0  (ok/false/WRONG) same_entity=95/5/0 neighbours=100/0/0 far=100/0/0 both_add=95/5/0 add_components=100/0/0 delete_other=100/0/0 delete_same=100/0/0 same_field=100/0/0
+ron nested           ok=582 false=218 WRONG=0  (ok/false/WRONG) same_entity=82/18/0 neighbours=100/0/0 far=100/0/0 both_add=0/100/0 add_components=0/100/0 delete_other=100/0/0 delete_same=100/0/0 same_field=100/0/0
+valk blocks, sorted  ok=759 false=41 WRONG=0  (ok/false/WRONG) same_entity=64/36/0 neighbours=100/0/0 far=100/0/0 both_add=95/5/0 add_components=100/0/0 delete_other=100/0/0 delete_same=100/0/0 same_field=100/0/0
+valk spaced, sorted  ok=795 false=5 WRONG=0  (ok/false/WRONG) same_entity=100/0/0 neighbours=100/0/0 far=100/0/0 both_add=95/5/0 add_components=100/0/0 delete_other=100/0/0 delete_same=100/0/0 same_field=100/0/0
+field-level merge driver: conflicts reported exactly when expected in 800/800
+== live patches
+revision per scene   agents=2 applied=600 rejected_then_retried=541 lost_updates=0
+revision per entity  agents=2 applied=600 rejected_then_retried=11 lost_updates=0
+revision per field   agents=2 applied=600 rejected_then_retried=0 lost_updates=0
+revision per scene   agents=8 applied=2400 rejected_then_retried=10744 lost_updates=0
+revision per entity  agents=8 applied=2400 rejected_then_retried=382 lost_updates=0
+revision per field   agents=8 applied=2400 rejected_then_retried=64 lost_updates=0
+
+[exited with code 0]
+=== blnx7y3hq
+=== bgf8x4hqm
+
+[exited with code 0]

@@ -1,0 +1,7 @@
+device: NVIDIA GeForce RTX 2070 SUPER
+unbuffered overlapped,frames=1500,seconds=25.0,work_p50_ms=3.06,work_p99_ms=90.97,work_max_ms=283.13,frames_over_33ms=115,interval_max_ms=283.13,gpu_p99_ms=90.17
+unbuffered overlapped,chunks_loaded=142,load_p50_ms=110,load_p99_ms=397,read_MB_per_s=113,frames_with_detail_missing=0,worst_chunks_missing=0,hole_pixels=41967111,proxy_pixel_share=0.0338
+memory_MB: geometry_slots=833 texture_slots=1208 blas_slots=2590 (72 slots; per chunk 11.6 + 17 + 36.0)
+DirectStorage,frames=1500,seconds=25.0,work_p50_ms=2.82,work_p99_ms=85.82,work_max_ms=262.56,frames_over_33ms=109,interval_max_ms=262.56,gpu_p99_ms=84.05
+DirectStorage,chunks_loaded=142,load_p50_ms=99,load_p99_ms=427,read_MB_per_s=113,frames_with_detail_missing=0,worst_chunks_missing=0,hole_pixels=41968797,proxy_pixel_share=0.0337
+memory_MB: geometry_slots=833 texture_slots=1208 blas_slots=2590 (72 slots; per chunk 11.6 + 17 + 36.0)

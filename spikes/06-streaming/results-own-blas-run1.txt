@@ -1,0 +1,18 @@
+device: NVIDIA GeForce RTX 2070 SUPER
+slow frame 258: work=51.5 build=5.3 tlas=0.2 trace=45.0 built_triangles=163770
+slow frame 561: work=44.2 build=0.0 tlas=0.2 trace=43.5 built_triangles=0
+slow frame 921: work=57.9 build=0.0 tlas=0.2 trace=2.5 built_triangles=0
+slow frame 1226: work=46.5 build=0.0 tlas=0.3 trace=44.7 built_triangles=0
+unbuffered overlapped,frames=1500,seconds=25.0,work_p50_ms=4.66,work_p99_ms=15.79,work_max_ms=57.94,frames_over_33ms=4,interval_max_ms=57.98,gpu_p99_ms=11.16
+unbuffered overlapped,build_p99_ms=6.50,build_max_ms=23.62,tlas_max_ms=1.52,trace_p99_ms=7.66,trace_max_ms=44.99,slow_frames_that_built=1
+unbuffered overlapped,chunks_loaded=137,load_p50_ms=47,load_p99_ms=80,read_MB_per_s=109,frames_with_detail_missing=0,worst_chunks_missing=0,hole_pixels=0,proxy_pixel_share=0.0411
+memory_MB: geometry_peak=236/524 blas_peak=729/1258 textures=1074 pool_full=0 process_video=1983 os_budget=7572
+slow frame 354: work=63.0 build=0.0 tlas=0.3 trace=3.3 built_triangles=0
+slow frame 365: work=46.0 build=22.6 tlas=0.3 trace=11.3 built_triangles=442646
+slow frame 583: work=46.6 build=0.0 tlas=0.3 trace=45.5 built_triangles=0
+slow frame 941: work=54.5 build=0.0 tlas=0.2 trace=51.6 built_triangles=0
+slow frame 1249: work=47.4 build=0.0 tlas=0.3 trace=5.6 built_triangles=0
+DirectStorage,frames=1500,seconds=25.0,work_p50_ms=4.58,work_p99_ms=13.66,work_max_ms=63.02,frames_over_33ms=5,interval_max_ms=63.03,gpu_p99_ms=9.79
+DirectStorage,build_p99_ms=5.08,build_max_ms=24.01,tlas_max_ms=0.39,trace_p99_ms=7.10,trace_max_ms=51.56,slow_frames_that_built=1
+DirectStorage,chunks_loaded=137,load_p50_ms=37,load_p99_ms=79,read_MB_per_s=109,frames_with_detail_missing=0,worst_chunks_missing=0,hole_pixels=0,proxy_pixel_share=0.0410
+memory_MB: geometry_peak=236/524 blas_peak=729/1258 textures=1074 pool_full=0 process_video=2128 os_budget=7572
