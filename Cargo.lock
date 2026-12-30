@@ -319,6 +319,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "valkyrie-ecs"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "valkyrie-core",
+ "valkyrie-ecs-derive",
+]
+
+[[package]]
+name = "valkyrie-ecs-derive"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "valkyrie-save"
 version = "0.1.0"
 dependencies = [

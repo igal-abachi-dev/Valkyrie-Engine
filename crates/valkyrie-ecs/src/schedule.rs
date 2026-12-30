@@ -1,0 +1,406 @@
+//! The order systems run in. Two systems that touch the same data without a stated order are
+//! an error before the first tick, never a matter of chance.
+
+use crate::commands::CommandBuffer;
+use crate::query::{QueryPlan, Request, distribute};
+use crate::system::{Access, Given, Grant, IntoSystem, Setup, System, Time};
+use crate::world::World;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use valkyrie_core::{Error, Result};
+
+struct Node {
+    name: String,
+    system: Box<dyn System>,
+    before: Vec<String>,
+    after: Vec<String>,
+    access: Vec<Access>,
+    commands: CommandBuffer,
+    last_run: u64,
+}
+
+/// States the order of the system just added.
+pub struct SystemConfig<'a>(&'a mut Node);
+
+impl SystemConfig<'_> {
+    /// This system runs before the one with this name.
+    pub fn before(self, name: &str) -> Self {
+        self.0.before.push(name.to_string());
+        self
+    }
+
+    /// This system runs after the one with this name.
+    pub fn after(self, name: &str) -> Self {
+        self.0.after.push(name.to_string());
+        self
+    }
+}
+
+/// The systems of one tick.
+///
+/// Systems that do not depend on each other run in parallel groups; with one thread the same
+/// groups run in name order. What systems queue with `Commands` is applied after the last
+/// group, in that same order.
+///
+/// ```
+/// use valkyrie_ecs::{Component, Query, Schedule, World};
+///
+/// /// A number that counts.
+/// #[derive(Component, Clone, Copy, Default)]
+/// struct Count {
+///     /// The count.
+///     #[field(units = "1")]
+///     value: u32,
+/// }
+///
+/// fn add(mut query: Query<&mut Count>) {
+///     query.for_each_page(|mut page| page.iter_mut().for_each(|c| c.value += 1));
+/// }
+///
+/// fn double(mut query: Query<&mut Count>) {
+///     query.for_each_page(|mut page| page.iter_mut().for_each(|c| c.value *= 2));
+/// }
+///
+/// let mut world = World::new(1);
+/// let it = world.spawn((Count { value: 1 },))?;
+///
+/// let mut unclear = Schedule::new();
+/// unclear.add("add", add);
+/// unclear.add("double", double);
+/// assert_eq!(unclear.build(&mut world).unwrap_err().code(), "ecs.unordered_systems");
+///
+/// let mut clear = Schedule::new();
+/// clear.add("add", add);
+/// clear.add("double", double).after("add");
+/// clear.run(&mut world)?;
+/// assert_eq!(world.get::<Count>(it).unwrap().value, 4);
+/// # Ok::<(), valkyrie_core::Error>(())
+/// ```
+#[derive(Default)]
+pub struct Schedule {
+    nodes: Vec<Node>,
+    /// Indices into `nodes`, group by group; empty until built.
+    groups: Vec<Vec<usize>>,
+    /// The World the groups and accesses belong to.
+    built_for: Option<u64>,
+}
+
+impl Schedule {
+    /// A schedule with no system.
+    pub fn new() -> Self {
+        Schedule::default()
+    }
+
+    /// Adds a system under a name that is unique in this schedule. The name also names its
+    /// random stream.
+    pub fn add<Marker>(&mut self, name: &str, system: impl IntoSystem<Marker>) -> SystemConfig<'_> {
+        self.built_for = None;
+        self.nodes.push(Node {
+            name: name.to_string(),
+            system: system.into_system(),
+            before: Vec::new(),
+            after: Vec::new(),
+            access: Vec::new(),
+            commands: CommandBuffer::default(),
+            last_run: 0,
+        });
+        SystemConfig(self.nodes.last_mut().expect("just added"))
+    }
+
+    /// Checks names, cycles and unclear order, and works out the groups. [`Schedule::run`]
+    /// calls it when needed; call it at startup to fail there.
+    pub fn build(&mut self, world: &mut World) -> Result<()> {
+        self.built_for = None;
+        let mut index = BTreeMap::new();
+        for (i, node) in self.nodes.iter().enumerate() {
+            if index.insert(node.name.clone(), i).is_some() {
+                return Err(Error::new(
+                    "ecs.duplicate_system",
+                    format!("two systems are called `{}`", node.name),
+                    "give every system its own name",
+                ));
+            }
+        }
+        for node in &mut self.nodes {
+            let mut setup = Setup::new(world, &node.name);
+            node.system.setup(&mut setup)?;
+            node.access = setup.access;
+            node.last_run = 0;
+        }
+
+        let n = self.nodes.len();
+        let mut next: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); n];
+        for (i, node) in self.nodes.iter().enumerate() {
+            for (other, first) in node.before.iter().map(|o| (o, true)).chain(node.after.iter().map(|o| (o, false))) {
+                let &j = index.get(other).ok_or_else(|| {
+                    let close = crate::component::nearest(other, index.keys().map(String::as_str));
+                    Error::new(
+                        "ecs.unknown_system",
+                        format!("`{}` is ordered against `{other}`, which does not exist", node.name),
+                        close.map_or_else(|| "add that system".into(), |c| format!("did you mean `{c}`?")),
+                    )
+                })?;
+                if first {
+                    next[i].insert(j);
+                } else {
+                    next[j].insert(i);
+                }
+            }
+        }
+
+        // Groups: a system is one group after the latest system it must follow.
+        let mut waiting = vec![0usize; n];
+        for targets in &next {
+            targets.iter().for_each(|&j| waiting[j] += 1);
+        }
+        let mut groups = Vec::new();
+        let mut ready: Vec<usize> = (0..n).filter(|&i| waiting[i] == 0).collect();
+        let mut placed = 0;
+        while !ready.is_empty() {
+            ready.sort_by(|&a, &b| self.nodes[a].name.cmp(&self.nodes[b].name));
+            placed += ready.len();
+            let mut later = Vec::new();
+            for &i in &ready {
+                for &j in &next[i] {
+                    waiting[j] -= 1;
+                    if waiting[j] == 0 {
+                        later.push(j);
+                    }
+                }
+            }
+            groups.push(std::mem::replace(&mut ready, later));
+        }
+        if placed < n {
+            let mut stuck: Vec<&str> =
+                (0..n).filter(|&i| waiting[i] > 0).map(|i| self.nodes[i].name.as_str()).collect();
+            stuck.sort_unstable();
+            return Err(Error::new(
+                "ecs.order_cycle",
+                format!("these systems must each run before another of them: {}", stuck.join(", ")),
+                "remove one of the before/after statements",
+            ));
+        }
+
+        // Every pair that shares data needs a path between them.
+        let mut after: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); n];
+        for group in groups.iter().rev() {
+            for &i in group {
+                let mut all = next[i].clone();
+                for &j in &next[i] {
+                    all.extend(after[j].iter().copied());
+                }
+                after[i] = all;
+            }
+        }
+        let order: Vec<usize> = groups.iter().flatten().copied().collect();
+        for (position, &a) in order.iter().enumerate() {
+            for &b in &order[position + 1..] {
+                if after[a].contains(&b) {
+                    continue;
+                }
+                if let Some(what) = shared(&self.nodes[a].access, &self.nodes[b].access, world) {
+                    let (a, b) = (&self.nodes[a].name, &self.nodes[b].name);
+                    return Err(Error::new(
+                        "ecs.unordered_systems",
+                        format!("`{a}` and `{b}` both use {what} and at least one writes it, but no order is stated"),
+                        format!("add .before(\"{b}\") to `{a}`, or .after(\"{b}\")"),
+                    ));
+                }
+            }
+        }
+        self.groups = groups;
+        self.built_for = Some(world.instance);
+        Ok(())
+    }
+
+    /// Runs one tick: every system, then the queued commands, then the clock moves on.
+    pub fn run(&mut self, world: &mut World) -> Result<()> {
+        if self.built_for != Some(world.instance) {
+            self.build(world)?;
+        }
+        // A restored snapshot may be older than a system's random stream.
+        for node in &self.nodes {
+            if node.access.iter().any(|a| matches!(a, Access::Stream(_))) {
+                world.stream(&node.name);
+            }
+        }
+        world.state.resources.iter_mut().for_each(|r| r.start_tick());
+        let time = Time { tick: world.state.clock.tick(), step_seconds: world.state.clock.step_seconds() };
+        for group in &self.groups {
+            run_group(&mut self.nodes, group, world, time);
+        }
+        let mut result = Ok(());
+        for &i in self.groups.iter().flatten() {
+            let applied = self.nodes[i].commands.apply(world);
+            result = result.and(applied);
+        }
+        world.state.clock.complete_tick();
+        result
+    }
+
+    /// The groups and what each system touches, as text. Build first.
+    pub fn describe(&self, world: &World) -> String {
+        let mut text = String::new();
+        for (number, group) in self.groups.iter().enumerate() {
+            let _ = writeln!(text, "group {}", number + 1);
+            for &i in group {
+                let node = &self.nodes[i];
+                let (reads, writes) = names(&node.access, world);
+                let _ = writeln!(text, "  {}: reads [{}], writes [{}]", node.name, reads.join(", "), writes.join(", "));
+                for (word, others) in [("before", &node.before), ("after", &node.after)] {
+                    if !others.is_empty() {
+                        let _ = writeln!(text, "    {word} {}", others.join(", "));
+                    }
+                }
+            }
+        }
+        text
+    }
+
+    /// The stated order as a Graphviz graph.
+    pub fn to_dot(&self) -> String {
+        let mut edges = BTreeSet::new();
+        for node in &self.nodes {
+            edges.extend(node.before.iter().map(|o| (node.name.clone(), o.clone())));
+            edges.extend(node.after.iter().map(|o| (o.clone(), node.name.clone())));
+        }
+        let mut names: Vec<&str> = self.nodes.iter().map(|n| n.name.as_str()).collect();
+        names.sort_unstable();
+        let mut text = String::from("digraph schedule {\n");
+        for name in names {
+            let _ = writeln!(text, "  {name:?};");
+        }
+        for (from, to) in edges {
+            let _ = writeln!(text, "  {from:?} -> {to:?};");
+        }
+        text + "}\n"
+    }
+}
+
+fn names(access: &[Access], world: &World) -> (Vec<String>, Vec<String>) {
+    let mut reads = BTreeSet::new();
+    let mut writes = BTreeSet::new();
+    for one in access {
+        match one {
+            Access::Query(plan) => {
+                for (component, write) in plan.touched() {
+                    let name = world.registry.info(component).name.to_string();
+                    if write { writes.insert(name) } else { reads.insert(name) };
+                }
+            }
+            Access::Resource { index, write } => {
+                let name = world.state.resources[*index].name().to_string();
+                if *write { writes.insert(name) } else { reads.insert(name) };
+            }
+            Access::Stream(name) => {
+                writes.insert(format!("random:{name}"));
+            }
+        }
+    }
+    (reads.into_iter().collect(), writes.into_iter().collect())
+}
+
+/// What both use and at least one writes.
+fn shared(a: &[Access], b: &[Access], world: &World) -> Option<String> {
+    let component = |x: &QueryPlan, y: &QueryPlan| {
+        if x.disjoint(y) {
+            return None;
+        }
+        x.touched().find(|(c, w)| y.touched().any(|(d, v)| d == *c && (*w || v))).map(|(c, _)| c)
+    };
+    for x in a {
+        for y in b {
+            match (x, y) {
+                (Access::Query(x), Access::Query(y)) => {
+                    if let Some(c) = component(x, y) {
+                        return Some(format!("the component `{}`", world.registry.info(c).name));
+                    }
+                }
+                (Access::Resource { index: i, write: w }, Access::Resource { index: j, write: v }) => {
+                    if i == j && (*w || *v) {
+                        return Some(format!("the resource `{}`", world.state.resources[*i].name()));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+/// Lends each system of a group its share of the World and runs them side by side.
+fn run_group(nodes: &mut [Node], group: &[usize], world: &mut World, time: Time) {
+    let first_stamp = world.stamp + 1;
+    world.stamp += group.len() as u64;
+
+    // The group's systems, in group order, borrowed all at once.
+    let mut borrowed: BTreeMap<usize, &mut Node> =
+        nodes.iter_mut().enumerate().filter(|(i, _)| group.contains(i)).collect();
+    let mut systems: Vec<&mut Node> = group.iter().map(|i| borrowed.remove(i).expect("each once")).collect();
+
+    let mut grants: Vec<Vec<Option<Grant<'_>>>> =
+        systems.iter().map(|n| n.access.iter().map(|_| None).collect()).collect();
+
+    // Component columns.
+    let mut requests = Vec::new();
+    let mut targets = Vec::new();
+    for (s, node) in systems.iter().enumerate() {
+        for (a, access) in node.access.iter().enumerate() {
+            if let Access::Query(plan) = access {
+                requests.push(Request { plan, since: node.last_run });
+                targets.push((s, a));
+            }
+        }
+    }
+    let state = &mut world.state;
+    for ((s, a), views) in targets.iter().zip(distribute(&mut state.tables, &requests)) {
+        grants[*s][*a] = Some(Grant::Query(views));
+    }
+
+    // Resources: one writer, or any number of readers.
+    for (index, resource) in state.resources.iter_mut().enumerate() {
+        let mut askers: Vec<(usize, usize, bool)> = Vec::new();
+        for (s, node) in systems.iter().enumerate() {
+            for (a, access) in node.access.iter().enumerate() {
+                match access {
+                    Access::Resource { index: i, write } if *i == index => askers.push((s, a, *write)),
+                    _ => {}
+                }
+            }
+        }
+        if let Some(&(s, a, _)) = askers.iter().find(|x| x.2) {
+            grants[s][a] = Some(Grant::Write(&mut **resource));
+        } else {
+            let shared = &**resource;
+            for (s, a, _) in askers {
+                grants[s][a] = Some(Grant::Read(shared));
+            }
+        }
+    }
+
+    // Random streams: each belongs to one system.
+    for (name, rng) in state.streams.iter_mut() {
+        let asker = systems.iter().enumerate().find_map(|(s, node)| {
+            node.access.iter().position(|x| matches!(x, Access::Stream(n) if n == name)).map(|a| (s, a))
+        });
+        if let Some((s, a)) = asker {
+            grants[s][a] = Some(Grant::Stream(rng));
+        }
+    }
+
+    let entities = &state.entities;
+    let pool = world.pool.get();
+    let jobs: Vec<_> = systems
+        .iter_mut()
+        .zip(grants)
+        .enumerate()
+        .map(|(s, (node, grants))| {
+            let stamp = first_stamp + s as u64;
+            let grants = grants.into_iter().map(|g| g.expect("every access was granted")).collect();
+            let given = Given::new(grants, &mut node.commands, entities, pool, time, stamp);
+            node.last_run = stamp;
+            (&mut node.system, given)
+        })
+        .collect();
+    pool.for_each(jobs, |(system, given)| system.run(given));
+}

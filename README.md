@@ -11,6 +11,10 @@ An agent changes the game, runs it without a window, and gets a clear answer: it
 
 a rust game-engine for windows/xbox with DirectX 12 graphics and PhysX 5 TGS solver physics on cpu, hlsl shaders  , the engine is for AI agents to build games rapidly
 
+DX12 + PhysX 5 gives Valkyrie the exact same low-level hardware ceiling 
+as Unreal, Unity, and CryEngine, for AAA games,
+while avoiding their massive runtime bloat and editor overhead.
+
 > **Status:** this page describes version 1.0. Until it is released, [`backlog.md`](backlog.md) shows which parts already work.
 
 [Why](#why-valkyrie) · [Features](#features) · [Quick start](#quick-start) · [How agents use it](#how-agents-use-it) · [Architecture](#architecture) · [Performance](#performance) · [Documentation](#documentation) · [Contributing](#contributing)
