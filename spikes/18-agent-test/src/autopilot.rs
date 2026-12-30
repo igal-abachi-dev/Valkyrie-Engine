@@ -82,7 +82,12 @@ impl Autopilot {
 
         let target = flat(self.points[self.next]);
         let distance = at.distance(target);
-        let aim = self.aim(at, target) - at;
+        // Cutting the corner is dropped where it would put the point out of reach of the steering.
+        let mut aim = self.aim(at, target) - at;
+        let stuck = self.since_closer > (env("STUCK", 5.0) * 60.0) as u32;
+        if stuck || self.unreachable(aim, right, forward) {
+            aim = target - at;
+        }
         let bearing = aim.dot(right).atan2(aim.dot(forward));
         let mut limit = self.speed_limit(at, bearing, distance);
 
@@ -91,7 +96,7 @@ impl Autopilot {
             (self.closest, self.since_closer) = (distance, 0);
         }
         self.since_closer += 1;
-        if self.since_closer > (env("STUCK", 5.0) * 60.0) as u32 {
+        if stuck {
             limit = limit.min(env("SLOW", 4.0));
         }
 
@@ -136,6 +141,12 @@ impl Autopilot {
             input.right = steer;
         }
         input
+    }
+
+    /// A point inside a turning circle cannot be reached by turning towards it.
+    fn unreachable(&self, to: Vec3, right: Vec3, forward: Vec3) -> bool {
+        let radius = env("TC", if self.kind == Kind::Car { 5.6 } else { 3.0 });
+        self.kind != Kind::Tank && (to.dot(right).abs() - radius).hypot(to.dot(forward)) < radius - env("IM", 2.0)
     }
 
     /// The point to steer for: the waypoint, moved towards the inside of the coming corner.
@@ -183,16 +194,13 @@ impl Autopilot {
         let bike = self.kind == Kind::Motorcycle;
         let (wheelbase, max_steer) = if bike { (1.7, 30f32.to_radians()) } else { (2.86, 0.5236) };
         let (side, ahead) = (aim.dot(right), aim.dot(forward));
-        let radius = self.t.turn_radius;
-        // A point inside the turning circle cannot be reached by turning towards it.
-        let inside = (side.abs() - radius).hypot(ahead) < radius - 2.0;
-
         // Pure pursuit: the curvature of the arc from here to the point.
         let mut curvature = 2.0 * side / (side * side + ahead * ahead).max(1.0);
         if ahead < 0.0 {
             curvature = if side < 0.0 { -1.0 } else { 1.0 };
         }
-        if inside {
+        // Drive straight on until there is room to turn.
+        if self.unreachable(aim, right, forward) {
             curvature = 0.0;
         }
         let damping = env("DAMP", if bike { 0.012 } else { 0.027 });
