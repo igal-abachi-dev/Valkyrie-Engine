@@ -6,11 +6,9 @@ use proc_macro2::{TokenStream, TokenTree};
 use std::path::Path;
 
 /// Crates that may use unsafe code. Add to this list and to `PLAN.md` section 5 together.
-pub const ALLOWED: [&str; 8] = [
+pub const ALLOWED: [&str; 7] = [
     "valkyrie-asset",
     "valkyrie-ecs",
-    // Writes the `unsafe impl` lines for component types, on behalf of `valkyrie-ecs`.
-    "valkyrie-ecs-derive",
     "valkyrie-engine",
     "valkyrie-gpu",
     "valkyrie-physics",

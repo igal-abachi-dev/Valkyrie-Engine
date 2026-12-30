@@ -324,10 +324,10 @@ fn shared(a: &[Access], b: &[Access], world: &World) -> Option<String> {
                         return Some(format!("the component `{}`", world.registry.info(c).name));
                     }
                 }
-                (Access::Resource { index: i, write: w }, Access::Resource { index: j, write: v }) => {
-                    if i == j && (*w || *v) {
-                        return Some(format!("the resource `{}`", world.state.resources[*i].name()));
-                    }
+                (Access::Resource { index: i, write: w }, Access::Resource { index: j, write: v })
+                    if i == j && (*w || *v) =>
+                {
+                    return Some(format!("the resource `{}`", world.state.resources[*i].name()));
                 }
                 _ => {}
             }

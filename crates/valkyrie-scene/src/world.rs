@@ -104,10 +104,10 @@ pub fn upgrade(world: &World, document: &Document, upgrades: &Upgrades) -> std::
             continue;
         }
         for (at, block) in &mut out.entities {
-            if block.lines.keys().any(|k| !k.starts_with('-') && component_of(k) == info.name) {
-                if let Err(e) = upgrades.upgrade(block, info.name, written, info.version) {
-                    errors.push(e.at(file, block.line).with_entity(at.0[0]));
-                }
+            if block.lines.keys().any(|k| !k.starts_with('-') && component_of(k) == info.name)
+                && let Err(e) = upgrades.upgrade(block, info.name, written, info.version)
+            {
+                errors.push(e.at(file, block.line).with_entity(at.0[0]));
             }
         }
         out.versions.insert(info.name.to_string(), info.version);

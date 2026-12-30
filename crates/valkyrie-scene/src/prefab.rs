@@ -117,15 +117,13 @@ pub(crate) fn expand(prefabs: &dyn Prefabs, name: &str, open: &mut BTreeSet<Stri
     // Entities of this file first; overrides of nested copies, which have longer paths, after.
     for (at, block) in document.entities.iter().filter(|(at, _)| at.0.len() == 1) {
         let id = at.0[0];
-        if block.value(PARENT).is_none() {
-            if root.replace(id).is_some() {
-                return Err(Error::new(
-                    "scene.prefab_roots",
-                    format!("prefab `{name}` has more than one entity without a parent"),
-                    "give all but one of them a Parent.entity inside the prefab",
-                )
-                .at(&file, block.line));
-            }
+        if block.value(PARENT).is_none() && root.replace(id).is_some() {
+            return Err(Error::new(
+                "scene.prefab_roots",
+                format!("prefab `{name}` has more than one entity without a parent"),
+                "give all but one of them a Parent.entity inside the prefab",
+            )
+            .at(&file, block.line));
         }
         match block.prefab() {
             None => parts.push(Part { address: vec![id], inner: id, block: block.clone(), file: file.clone() }),
@@ -192,7 +190,7 @@ pub struct Override {
     pub original: Option<Raw>,
 }
 
-fn copy_of<'a>(document: &'a Document, copy: StableId) -> Result<&'a str> {
+fn copy_of(document: &Document, copy: StableId) -> Result<&str> {
     document.entities.get(&Path::of(copy)).and_then(Block::prefab).ok_or_else(|| {
         Error::new("scene.not_a_copy", format!("{copy} is not a prefab copy"), "name an entity with a `prefab` line")
     })
