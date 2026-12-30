@@ -117,10 +117,10 @@ impl Backend for Remote {
                 }
                 continue;
             }
-            if let Some(errors) = answer["errors"].as_array() {
-                if answer.get("ok").is_none() {
-                    return Err(errors.clone());
-                }
+            if let Some(errors) = answer["errors"].as_array()
+                && answer.get("ok").is_none()
+            {
+                return Err(errors.clone());
             }
             return Ok(answer["ok"].take());
         }
@@ -179,7 +179,7 @@ pub fn serve(start: &Start, name: &str, ready: &mut dyn FnMut()) -> Result<(), F
         let reply = job.reply.clone();
         let mut progress = |done: u64, total: u64| {
             // About a hundred times over a run.
-            done % (total / 100).max(1) != 0 || reply.send(json!({"progress": [done, total]})).is_ok()
+            !done.is_multiple_of((total / 100).max(1)) || reply.send(json!({"progress": [done, total]})).is_ok()
         };
         let answer = match local.call(&job.tool, &job.args, &mut progress) {
             Ok(answer) => json!({"ok": answer}),

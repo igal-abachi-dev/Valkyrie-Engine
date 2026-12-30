@@ -7,7 +7,7 @@ use crate::backend::Backend;
 use serde_json::{Value as Json, json};
 use std::collections::VecDeque;
 use std::io::{BufRead, Read, Write};
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::Receiver;
 use valkyrie_control::{ENGINE_VERSION, Right, tools};
 
 /// Versions that start with `initialize`, newest first.
@@ -124,20 +124,15 @@ impl<W: Write> Server<'_, W> {
         let mut cancelled = false;
         let (input, waiting, output, backend) = (&self.input, &mut self.waiting, &mut self.output, &mut self.backend);
         let mut progress = |done: u64, total: u64| {
-            loop {
-                match input.try_recv() {
-                    Ok(line) => {
-                        let message: Json = serde_json::from_str(&line).unwrap_or_default();
-                        if message["method"] == "notifications/cancelled" && message["params"]["requestId"] == *id {
-                            cancelled = true;
-                        } else {
-                            waiting.push_back(line);
-                        }
-                    }
-                    Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
+            while let Ok(line) = input.try_recv() {
+                let message: Json = serde_json::from_str(&line).unwrap_or_default();
+                if message["method"] == "notifications/cancelled" && message["params"]["requestId"] == *id {
+                    cancelled = true;
+                } else {
+                    waiting.push_back(line);
                 }
             }
-            if !token.is_null() && done % (total / 20).max(1) == 0 {
+            if !token.is_null() && done.is_multiple_of((total / 20).max(1)) {
                 let note = json!({"jsonrpc": "2.0", "method": "notifications/progress",
                     "params": {"progressToken": token, "progress": done, "total": total}});
                 // A client that is gone ends the run.

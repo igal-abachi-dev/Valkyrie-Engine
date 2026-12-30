@@ -158,7 +158,7 @@ fn show(args: &Args, value: &Json) {
 
 /// Progress for people, on stderr.
 fn progress(done: u64, total: u64) -> bool {
-    if total >= 1000 && done % (total / 10) == 0 {
+    if total >= 1000 && done.is_multiple_of(total / 10) {
         eprintln!("tick {done} of {total}");
     }
     true
