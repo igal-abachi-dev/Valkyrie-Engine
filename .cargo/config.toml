@@ -1,0 +1,9 @@
+# Windows builds only: Wasm game code must not inherit these.
+[target.x86_64-pc-windows-msvc]
+# The lld that ships with Rust, so that no second tool has to be installed for linking.
+linker = "rust-lld"
+# AVX2 and friends. The minimum PC has them, and Rust never fuses multiply-add on its own.
+rustflags = ["-Ctarget-cpu=x86-64-v3"]
+
+[alias]
+xtask = "run --quiet --package xtask --"

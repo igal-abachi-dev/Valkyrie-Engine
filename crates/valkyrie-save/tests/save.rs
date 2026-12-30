@@ -1,3 +1,5 @@
+//! What a save must survive: new fields, damage, a wrong key, and a game that is killed.
+
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;

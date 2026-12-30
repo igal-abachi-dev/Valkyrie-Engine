@@ -49,7 +49,7 @@ fn main() {
     let path = dir.join("world.sav");
 
     if std::env::var_os("SAVE_FOREVER").is_some() {
-        for tick in 1.. {
+        for tick in 1..=u64::MAX {
             store.save(&path, "world", 1, &world(2_000, tick)).unwrap();
         }
     }
@@ -89,7 +89,8 @@ fn main() {
     let (mut kills, mut primary, mut backup, mut none, mut bad, mut newest) = (0, 0, 0, 0, 0, 0u64);
     let mut wait = 7u64;
     while kills < 200 {
-        let mut child = Command::new(std::env::current_exe().unwrap()).arg(&dir).env("SAVE_FOREVER", "1").spawn().unwrap();
+        let mut child =
+            Command::new(std::env::current_exe().unwrap()).arg(&dir).env("SAVE_FOREVER", "1").spawn().unwrap();
         wait = (wait * 31 + 17) % 53;
         std::thread::sleep(Duration::from_millis(5 + wait));
         let _ = child.kill();
@@ -109,5 +110,7 @@ fn main() {
             }
         }
     }
-    println!("kills={kills} loaded_file={primary} loaded_backup={backup} nothing_saved_yet={none} unusable={bad} highest_tick={newest}");
+    println!(
+        "kills={kills} loaded_file={primary} loaded_backup={backup} nothing_saved_yet={none} unusable={bad} highest_tick={newest}"
+    );
 }

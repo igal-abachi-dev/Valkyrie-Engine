@@ -9,7 +9,21 @@
 //!
 //! The tag catches damage and casual editing. It does not stop a determined cheater: the key
 //! is on the player's machine.
+//!
+//! ```
+//! use valkyrie_save::Store;
+//!
+//! let path = std::env::temp_dir().join(format!("valkyrie-save-doc-{}.sav", std::process::id()));
+//! let store = Store::shared([7; 32]);
+//! store.save(&path, "player", 1, &("Noa", 50_u32))?;
+//! let (name, gold): (String, u32) = store.load(&path, "player")?.decode()?;
+//! assert_eq!((name.as_str(), gold), ("Noa", 50));
+//! # std::fs::remove_file(&path)?;
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
+// The only unsafe code here: three Windows calls, each with its reason.
+#[allow(unsafe_code)]
 mod windows;
 
 use hmac::{Hmac, KeyInit, Mac};
@@ -30,6 +44,7 @@ const TAG: usize = 32;
 /// Larger saves should be split into several files.
 const LARGEST: usize = 512 << 20;
 
+/// Why a save could not be written or read. No variant means "start a new game" except `Missing`.
 #[derive(Debug)]
 pub enum SaveError {
     /// Neither the file nor its backup exists. Only now is it right to start a new game.
@@ -40,9 +55,13 @@ pub enum SaveError {
     WrongKind,
     /// Written by a newer version of this format.
     TooNew,
+    /// More than 512 MiB of data. Split the save into several files.
     TooLarge,
+    /// The value could not be turned into MessagePack.
     Encode(String),
+    /// The payload does not match the type asked for.
     Decode(String),
+    /// Windows refused to read or write.
     Io(io::Error),
 }
 
@@ -58,8 +77,10 @@ impl From<io::Error> for SaveError {
     }
 }
 
+/// Which file a load came from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Source {
+    /// The file itself.
     Primary,
     /// The file itself was missing or damaged. Tell the player.
     Backup,
@@ -69,8 +90,11 @@ pub enum Source {
 /// first and choose the matching type.
 #[derive(Debug)]
 pub struct Loaded {
+    /// The game's own version number for the payload's layout.
     pub schema: u32,
+    /// When it was saved, in milliseconds since 1970 (UTC), by the player's clock.
     pub saved_at_ms: u64,
+    /// The file or its backup.
     pub source: Source,
     payload: Vec<u8>,
 }
@@ -88,6 +112,7 @@ impl Loaded {
     }
 }
 
+/// Reads and writes saves signed with one key.
 #[derive(Clone)]
 pub struct Store {
     key: [u8; 32],
@@ -247,6 +272,7 @@ impl Store {
         result
     }
 
+    /// `encode` and `write` in one call, for tools and tests. A game should use [`Writer`].
     pub fn save<T: Serialize>(&self, path: &Path, kind: &str, schema: u32, value: &T) -> Result<(), SaveError> {
         self.write(path, &self.encode(kind, schema, value)?)
     }
@@ -267,7 +293,8 @@ fn remove_leftovers(path: &Path) {
         let other = entry.file_name();
         let Some(other) = other.to_str() else { continue };
         let ours = other.starts_with(&prefix) && (other.ends_with(".tmp") || other.ends_with(".tmp.old"));
-        let old = entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|a| a.as_secs() > 600));
+        let old =
+            entry.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|a| a.as_secs() > 600));
         if ours && old {
             let _ = fs::remove_file(entry.path());
         }
@@ -297,6 +324,7 @@ pub struct Writer {
 }
 
 impl Writer {
+    /// Starts the writing thread. It stops when the `Writer` is dropped.
     pub fn new(store: Store) -> Self {
         let (jobs, incoming) = mpsc::channel::<Job>();
         let (report, errors) = mpsc::channel();
@@ -317,6 +345,7 @@ impl Writer {
         Writer { jobs: Some(jobs), errors, thread: Some(thread) }
     }
 
+    /// Hands over bytes from [`Store::encode`]. Returns at once.
     pub fn queue(&self, path: impl Into<PathBuf>, bytes: Vec<u8>) {
         let _ = self.jobs.as_ref().expect("open until finish").send((path.into(), bytes));
     }

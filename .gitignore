@@ -32,3 +32,13 @@ rustc-ice-*.txt
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 spikes/10-unreal/__pycache__/
+
+# Build output of the C++ layer, if anything is built by hand inside the tree
+*.obj
+*.lib
+*.exe
+*.dll
+__pycache__/
+
+# Cooked assets live outside the repository
+*.vasset

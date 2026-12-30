@@ -37,7 +37,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Epic | Goal | Priority | Needs | Tasks | Subtasks | Status |
 |---|---|---|---|---|---|---|
-| **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | To do |
+| **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | In progress |
 | **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | To do |
 | **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | To do |
 | **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 13 | 61 | To do |
@@ -90,7 +90,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | S | repository | - | You | - |
+| Enabler | Critical | In progress | S | repository | - | You | Claude |
 
 **What:** Start version control without ever recording the reference sources or large downloads.
 

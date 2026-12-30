@@ -1,0 +1,35 @@
+# Text is stored with LF, so that file hashes and merges agree on every PC.
+# Files already committed with CRLF keep it until someone renormalises them.
+* text=auto eol=lf
+
+# Windows command scripts need CRLF to run reliably.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Never converted, never merged line by line.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tga binary
+*.exr binary
+*.hdr binary
+*.dds binary
+*.ktx2 binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.glb binary
+*.fbx binary
+*.bin binary
+*.vasset binary
+*.sav binary
+*.gz binary
+*.zip binary
+*.obj binary
+*.lib binary
+*.dll binary
+*.exe binary
+*.pdb binary

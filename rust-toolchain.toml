@@ -1,0 +1,6 @@
+# The same compiler for everyone. Upgrade on purpose, with the checks in PLAN.md section 9.
+[toolchain]
+channel = "1.101"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
