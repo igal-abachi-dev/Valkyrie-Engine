@@ -2,3 +2,9 @@ physx threads=16 ticks=36000 mean_ms=12.336 p99_ms=18.384 escaped=1 errors=0 fin
 jolt threads=16 ticks=36000 mean_ms=13.839 p99_ms=19.686 escaped=0 errors=0 final=17e7efaa2ba361eb
 physx threads=1 ticks=36000 mean_ms=28.767 p99_ms=51.722 escaped=1 errors=0 final=93f8477a7b540570
 jolt threads=1 ticks=36000 mean_ms=41.019 p99_ms=79.060 escaped=0 errors=0 final=17e7efaa2ba361eb
+jolt threads=16 ticks=36000 mean_ms=17.064 p99_ms=37.872 escaped=0 errors=0 final=17e7efaa2ba361eb
+physx threads=16 ticks=36000 mean_ms=18.368 p99_ms=103.192 escaped=1 errors=0 final=93f8477a7b540570
+physx-1 matches physx-16a on all 36,000 ticks
+physx-16b matches physx-16a on all 36,000 ticks
+jolt-1 matches jolt-16a on all 36,000 ticks
+jolt-16b matches jolt-16a on all 36,000 ticks

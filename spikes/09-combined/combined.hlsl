@@ -440,7 +440,8 @@ Look material(Triangle tri, uint word, uint tint, float2 uv, float3 pos, float f
     float r = hash21(float2(variant & 1023, variant >> 10));
     static const float3 walls[8] = { float3(0.72, 0.70, 0.64), float3(0.66, 0.58, 0.44), float3(0.80, 0.78, 0.74), float3(0.60, 0.42, 0.36),
                                      float3(0.56, 0.55, 0.52), float3(0.70, 0.55, 0.28), float3(0.74, 0.73, 0.70), float3(0.52, 0.47, 0.40) };
-    if (kind == 26) // a downloaded model: its own texture coordinates
+    if (kind == 27) USE(PLASTER, 2.0, walls[variant & 7] * 1.35); // painted walls of the lived-in building
+    else if (kind == 26) // a downloaded model: its own texture coordinates
     {
         float3 e1 = tri.b - tri.a, e2 = tri.c - tri.a;
         float2 d1 = tri.tb - tri.ta, d2 = tri.tc - tri.ta;

@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "shim.h" // the Jolt wrapper from spike 2
+#include "../13-building/building.h"
 
 extern "C" { // the PhysX wrapper from spike 2, same shape as Jolt's
 void* physx_create(const BodyDesc*, int, const Params*, int);
@@ -38,9 +39,12 @@ void physx_step(void*, float);
 void physx_state(void*, float*);
 void physx_set_velocity(void*, int, float, float, float);
 void physx_destroy(void*);
+void physx_weld(void*, int, int);
+int physx_break_welds(void*, float);
 }
+static int jolt_break(void* w, float force) { return jolt_break_welds(w, force, 1.0f / 60.0f); }
 
-// VALK_PHYSICS=physx swaps the engine; the default is Jolt.
+// PhysX is the default; VALK_PHYSICS=jolt swaps the engine for comparison.
 struct PhysicsApi {
     const char* name;
     void* (*create)(const BodyDesc*, int, const Params*, int);
@@ -48,12 +52,16 @@ struct PhysicsApi {
     void (*state)(void*, float*);
     void (*set_velocity)(void*, int, float, float, float);
     void (*destroy)(void*);
+    void (*weld)(void*, int, int);
+    int (*break_welds)(void*, float);
+    void (*link)(void*, int, int, float, float, float);
+    void (*release)(void*, int);
 };
 static const PhysicsApi& physics_api() {
-    static const PhysicsApi jolt{"jolt", jolt_create, jolt_step, jolt_state, jolt_set_velocity, jolt_destroy};
-    static const PhysicsApi physx{"physx", physx_create, physx_step, physx_state, physx_set_velocity, physx_destroy};
+    static const PhysicsApi jolt{"jolt", jolt_create, jolt_step, jolt_state, jolt_set_velocity, jolt_destroy, jolt_weld, jolt_break, jolt_link, jolt_release};
+    static const PhysicsApi physx{"physx", physx_create, physx_step, physx_state, physx_set_velocity, physx_destroy, physx_weld, physx_break_welds, physx_link, physx_release};
     const char* e = std::getenv("VALK_PHYSICS");
-    return e && std::strcmp(e, "physx") == 0 ? physx : jolt;
+    return e && std::strcmp(e, "jolt") == 0 ? jolt : physx;
 }
 
 // A stand-in for the rest of a game's processor work: VALK_GAMEWORK=<threads> each do a
@@ -391,6 +399,23 @@ static MeshData make_crate() {
     m.box({-0.35f, -0.35f, -0.35f}, {0.35f, 0.35f, 0.35f}, WOOD);
     return m;
 }
+// A box of the lived-in building, or the truck with a dark windscreen band at its front (-z).
+static MeshData make_piece(Part part, int shape, const float* h, uint32_t material) {
+    MeshData m;
+    if (shape == 1)
+        m.ball({0, 0, 0}, h[0], 8, 12, material);
+    else if (shape == 2)
+        m.box({-h[0], -h[1] - h[0], -h[0]}, {h[0], h[1] + h[0], h[0]}, material);
+    else
+        m.box({-h[0], -h[1], -h[2]}, {h[0], h[1], h[2]}, material);
+    if (part == Part::Car) {
+        m.box({-h[0] - 0.02f, h[1] * 0.2f, -h[2] - 0.02f}, {h[0] + 0.02f, h[1] * 0.75f, -h[2] + 0.7f}, DARK);
+        for (float x : {-1.0f, 1.0f})
+            for (float z : {-0.6f, 0.6f}) m.tube({x * (h[0] - 0.1f), -h[1] + 0.35f, z * h[2]}, {x * (h[0] + 0.15f), -h[1] + 0.35f, z * h[2]}, 0.45f, 0.45f, 12, 1, DARK);
+    }
+    return m;
+}
+
 static MeshData make_wrecker() {
     MeshData m;
     m.ball({0, 0, 0}, 0.8f, 10, 16, DARK);
@@ -1010,6 +1035,24 @@ struct World {
     float physics_clock = 0;
     int physics_tick = 0;
     static constexpr int BODIES = 1 + PILES * CRATES + PILES;
+    // The lived-in building you can drive a truck into (spike 13), on its own cleared lot.
+    const Building lived = make_building(true, true);
+    std::vector<Mesh> lived_meshes;
+    std::vector<int> lived_mesh;      // per building body: which of those meshes
+    std::vector<uint32_t> lived_tint; // per building body: clothes and paint colour
+    float lot[2] = {0, 0};
+    size_t lived_first = 0;
+    std::atomic<bool> crash_requested{false};
+    bool crashing = false, released = false;
+    void crash() { crash_requested = true; }
+    void reset_building() {
+        if (physics_thread.joinable()) physics_thread.join();
+        physics_api().destroy(physics);
+        crashing = released = false;
+        physics_tick = 0;
+        create_physics();
+    }
+    Camera lived_view() const { return {{lot[0] + 8.0f, 5.0f, lot[1] + 24.0f}, std::atan2(-19.0f, -9.0f), 0.02f}; }
     float sim_time = 0;
     int skinned_count = SKINNED;
 
@@ -1019,6 +1062,9 @@ struct World {
         load_assets(path.substr(0, path.find_last_of(L"\\/")) + L"/assets/assets.bin");
         create_sky();
         create_meshes();
+        create_lived_meshes();
+        std::ifstream lot_file(path + L".lot");
+        if (!(lot_file >> lot[0] >> lot[1])) std::printf("no lot file next to the city: rebuild city.bin\n");
         create_physics();
         create_scene();
         for (int i = 0; i < 900; ++i) { sim_time += 1.0f / 30.0f; drive(1.0f / 30.0f); }
@@ -1490,6 +1536,35 @@ struct World {
         bones = g.buffer(SKINNED * 7 * sizeof(Mat), Memory::Upload);
     }
 
+    void create_lived_meshes() {
+        std::map<std::array<float, 5>, int> seen;
+        std::vector<Packed> list;
+        uint32_t person = 0;
+        for (size_t i = 0; i < lived.bodies.size(); ++i) {
+            const BodyDesc& b = lived.bodies[i];
+            const Part part = lived.parts[i];
+            uint32_t material = 5; // concrete
+            switch (part) {
+                case Part::Wall: material = 27 | 2u << 8; break;
+                case Part::InnerWall: material = 27; break;
+                case Part::Desk: case Part::Table: material = WOOD; break;
+                case Part::Shelf: material = TRUNK; break;
+                case Part::Chair: case Part::Leg: material = DARK; break;
+                case Part::Bed: case Part::Car: material = PAINT; break;
+                case Part::Sofa: case Part::Torso: case Part::Arm: material = CLOTH; break;
+                case Part::Head: material = SKIN; break;
+                default: break;
+            }
+            if (part == Part::Torso) ++person;
+            lived_tint.push_back(is_person(part) ? person * 13 : part == Part::Car ? 2u : part == Part::Bed ? uint32_t(i % 6) : 0u);
+            const std::array<float, 5> key{float(b.shape * 100 + int(material & 255)), float(material >> 8), b.half[0], b.half[1], b.half[2]};
+            auto [at, fresh] = seen.try_emplace(key, int(list.size()));
+            if (fresh) list.push_back(pack(make_piece(part, b.shape, b.half, material)));
+            lived_mesh.push_back(at->second);
+        }
+        lived_meshes = upload_meshes(g, std::move(list), STATIC_FLAGS);
+    }
+
     void create_physics() {
         std::vector<BodyDesc> bodies;
         BodyDesc ground{};
@@ -1517,15 +1592,28 @@ struct World {
             b.pos[0] = first.pos[0] - 9; b.pos[1] = 1.0f; b.pos[2] = first.pos[2] - 9;
             bodies.push_back(b);
         }
+        lived_first = bodies.size();
+        for (size_t i = 0; i < lived.bodies.size(); ++i) {
+            BodyDesc b = lived.bodies[i];
+            b.pos[0] += lot[0];
+            b.pos[2] += lot[1];
+            if (i == 0) { b.half[0] = b.half[1] = b.half[2] = 0.5f; b.pos[1] = -50; } // the city has its own ground
+            bodies.push_back(b);
+        }
         Params params{};
         params.gravity[1] = -9.81f;
         params.friction = 0.6f;
         params.restitution = 0.1f;
         // Each engine at the settings spike 2 settled on.
         for (auto [k, v] : {std::pair{"JOLT_STEPS", "2"}, {"JOLT_VEL", "8"}, {"JOLT_POS", "1"}, {"JOLT_CAST", "fast"},
-                            {"PHYSX_SOLVER", "tgs"}, {"PHYSX_POS", "8"}, {"PHYSX_CCD", "fast"}})
+                            {"PHYSX_SOLVER", "tgs"}, {"PHYSX_POS", "8"}, {"PHYSX_CCD", "fast"},
+                            {"PHYSX_MAXDEPEN", "5"}, {"PHYSICS_SLEEP", "1"}})
             _putenv_s(k, v);
         physics = physics_api().create(bodies.data(), int(bodies.size()), &params, 8);
+        const int first = int(lived_first);
+        for (auto [a, b] : lived.welds) physics_api().weld(physics, first + a, first + b);
+        for (const Link& l : lived.links)
+            physics_api().link(physics, first + l.a, first + l.b, l.at[0] + lot[0], l.at[1], l.at[2] + lot[1]);
         if (const char* n = std::getenv("VALK_GAMEWORK")) game_work = std::make_unique<GameWork>(std::atoi(n));
         std::printf("physics=%s wait=%s gamework_threads=%zu\n", physics_api().name,
                     std::getenv("PHYSX_WAIT") ? std::getenv("PHYSX_WAIT") : "default", game_work ? game_work->threads.size() : size_t(0));
@@ -1550,7 +1638,23 @@ struct World {
                 physics_api().set_velocity(physics, ball, d.x * 22, d.y * 22, d.z * 22);
             }
             ++physics_tick;
+            if (crash_requested.exchange(false)) {
+                physics_api().set_velocity(physics, int(lived_first) + lived.car, 0, 0, -16.7f);
+                crashing = true;
+            }
             physics_api().step(physics, 1.0f / 60.0f);
+            physics_api().break_welds(physics, 200000.0f);
+            if (crashing && !released) {
+                // What the truck is about to reach stops being held in place.
+                physics_api().state(physics, body_state.data());
+                const float front = body_state[(lived_first + size_t(lived.car)) * 13 + 2] - lived.bodies[size_t(lived.car)].half[2];
+                if (front < lot[1] + 6.6f) {
+                    for (size_t i = 1; i < lived.bodies.size(); ++i)
+                        if (lived.bodies[i].motion == 1 && std::hypot(lived.bodies[i].pos[0] + 2.0f, lived.bodies[i].pos[2] - 6.0f) < 6.0f)
+                            physics_api().release(physics, int(lived_first + i));
+                    released = true;
+                }
+            }
         }
         if (steps) physics_api().state(physics, body_state.data());
         physics_ms = now_ms() - begin;
@@ -1626,7 +1730,7 @@ struct World {
         place_decor();
         first_decor = first_prop + uint32_t(city.props.size());
         first_dynamic = first_decor + uint32_t(decor.size());
-        instance_count = first_dynamic + uint32_t(city.cars.size() + city.bikes.size() + city.people.size()) + PILES * CRATES + PILES;
+        instance_count = first_dynamic + uint32_t(city.cars.size() + city.bikes.size() + city.people.size()) + PILES * CRATES + PILES + uint32_t(lived.bodies.size() - 1);
         shadow.assign(instance_count, Instance{});
         instances = g.buffer(size_t(instance_count) * sizeof(Instance), Memory::Upload);
         tlas_instances = g.buffer(size_t(instance_count) * sizeof(D3D12_RAYTRACING_INSTANCE_DESC), Memory::Upload);
@@ -1647,7 +1751,7 @@ struct World {
         tlas_scratch = g.buffer(info.ScratchDataSizeInBytes, Memory::Device);
         work = g.buffer(8u << 20, Memory::Upload);
         frame_cb = g.buffer(sizeof(Frame), Memory::Upload);
-        size_t most_lights = city.lamps.size() + city.cars.size();
+        size_t most_lights = city.lamps.size() + city.cars.size() + 48;
         lights = g.buffer(most_lights * sizeof(Light), Memory::Upload);
         cells = g.buffer(GRID_DIM * GRID_DIM * 8, Memory::Upload);
         cell_lights = g.buffer(most_lights * 36 * 4, Memory::Upload);
@@ -1854,6 +1958,17 @@ struct World {
             const bool is_ball = b > PILES * CRATES;
             set_instance(at, is_ball ? wrecker : crate, from_quat(s, s + 3), uint32_t(b), dt > 0);
         }
+        for (size_t i = 1; i < lived.bodies.size(); ++i, ++at) {
+            const float* s = &body_state[(lived_first + i) * 13];
+            set_instance(at, lived_meshes[size_t(lived_mesh[i])], from_quat(s, s + 3), lived_tint[i], dt > 0);
+        }
+        if (when < 2) // a ceiling lamp in every room and two in each corridor
+            for (int storey = 0; storey < 4; ++storey) {
+                const float y = 3.2f * float(storey) + 2.6f;
+                for (int i = 0; i < 4; ++i)
+                    for (float z : {-4.0f, 4.0f}) all_lights.push_back({{lot[0] - 6.0f + 4 * i, y, lot[1] + z}, 5.0f, {3.2f, 2.5f, 1.7f}, 0});
+                for (float x : {-4.0f, 4.0f}) all_lights.push_back({{lot[0] + x, y, lot[1]}, 5.0f, {2.4f, 2.4f, 2.6f}, 0});
+            }
         if (dt > 0) physics_thread = std::thread([this, dt] { step_physics(dt); });
         if (dt > 0 && game_work) game_work->kick();
 
@@ -2225,6 +2340,7 @@ struct World {
 
     // Fixed viewpoints for the sea side: beach, marina, the city from the water, and the sky.
     Camera viewpoint(int which, int when) const {
+        if (which == 5) return lived_view();
         if (which == 1) return {{-545, 11, -560}, 3.25f, -0.04f};
         if (which == 2) return {{-640, 55, -640}, -1.62f, -0.30f};
         if (which == 3) return {{-1150, 120, -250}, -0.12f, -0.14f};
@@ -2305,6 +2421,8 @@ static int shot(World& w, const std::string& out, int when, int view, int frames
     w.resize(1920, 1080);
     auto camera = view ? w.viewpoint(view, when) : w.tour(0);
     for (int i = 0; i < frames; ++i) {
+        if (const char* at = std::getenv("VALK_CRASH")) // send the truck into the building at this frame
+            if (i == std::atoi(at)) w.crash();
         // With a speed, the camera drives along the street and the last eight frames are kept.
         if (speed > 0) camera = w.tour(speed * float(i) / 60.0f);
         w.render(camera, 1.0f / 60.0f, when);
@@ -2417,9 +2535,9 @@ static int bench(World& w, const std::string& images) {
     const Run runs[] = {{"night", 0, 2560, 1440, 8, 0},        {"sunset", 1, 2560, 1440, 8, 0},       {"day", 2, 2560, 1440, 8, 0},
                         {"night-1080p", 0, 1920, 1080, 8, 0},  {"night-fast", 0, 2560, 1440, 100, 0}, {"beach-sunset", 1, 2560, 1440, 0, 1},
                         {"marina-day", 2, 2560, 1440, 0, 2},   {"sea-city-sunset", 1, 2560, 1440, 0, 3}, {"sky-night", 0, 2560, 1440, 0, 4}};
-    const bool brief = std::getenv("VALK_BRIEF") != nullptr; // only the three 1440p flights
+    const bool brief = std::getenv("VALK_BRIEF") != nullptr; // only the 1440p sunset flight
     for (const Run& run : runs) {
-        if (brief && &run - runs >= 3) break;
+        if (brief && std::strcmp(run.name, "sunset") != 0) continue;
         w.resize(run.width, run.height);
         auto camera = [&](float distance) { return run.view ? w.viewpoint(run.view, run.when) : w.tour(distance); };
         // Let streaming settle at the start point, then fly.
@@ -2503,6 +2621,7 @@ static int view(World& w, uint32_t width, uint32_t height, uint32_t out_width, u
     Camera camera = w.tour(0);
     int when = 1, frames = 0, shown = 0; // sunset unless 1 or 3 is pressed
     bool tour = true, paused = false, was_t = false, was_p = false, was_v = false, looking = false;
+    bool was_c = false, was_x = false;
     int place_index = 0;
     POINT last_mouse{};
     float travelled = 0;
@@ -2542,6 +2661,12 @@ static int view(World& w, uint32_t width, uint32_t height, uint32_t out_width, u
         if (forward != 0 || side != 0 || lift != 0 || drag) tour = false;
         was_t = t_key;
         was_p = p_key;
+        const bool b_key = down('B'), c_key = down('C'), x_key = down('X');
+        if (b_key) { camera = w.lived_view(); tour = false; }
+        if (c_key && !was_c) w.crash();
+        if (x_key && !was_x) w.reset_building();
+        was_c = c_key;
+        was_x = x_key;
         const bool v_key = down('V');
         if (v_key && !was_v) {
             place_index = (place_index + 1) % 5;

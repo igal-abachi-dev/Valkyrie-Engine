@@ -28,12 +28,13 @@ These are recommendations for the plan, not yet agreed unless marked.
 | Platform | Windows 11 and later first; Xbox possibly later | Agreed |
 | Scripts | Rust compiled to Wasm, no Luau | Agreed |
 | Graphics API | DirectX 12 Ultimate only. Shaders in HLSL, graphics calls behind one layer, so Vulkan stays possible | Agreed |
-| Engine language | Rust, with one small C++ library for vendor code and physics | Proposed |
+| Engine language | Rust, with one small C++ library for vendor code and physics | Agreed |
 | Primary visibility | Mesh shaders and a visibility buffer | Proposed |
 | Lighting | Hybrid as the default, path tracing as a higher setting | Proposed |
 | Output | Render at 1080p to 1440p, upscale to 4K, native as a setting | Agreed |
 | Frame rate | 30 fps minimum, 60 or more preferred | Agreed |
-| Physics | PhysX 5.9.1 or Jolt, both on the processor | **Open.** A deeper, more real-world comparison comes first |
+| Entity system (ECS) | Own core or a trimmed Bevy | **Open** |
+| Physics | PhysX 5.9.1 on the processor: TGS, 8 iterations, continuous collision on fast bodies, push-apart cap 5 m/s | Agreed |
 
 ## 1. Entity system
 
@@ -226,7 +227,17 @@ One run each. For scale, Jolt and PhysX take 7 to 10 ms on the same scene.
 - One car, untuned, with different tyre models. Hill creep in particular may be a setting.
 - From the source trees: Jolt has a motorcycle controller and tracked vehicles. PhysX has a tank drive; no motorcycle code was found.
 
-**Where Jolt and PhysX stand** (30 December 2026)
+**Physics decision** (30 December 2026, yours): **PhysX 5.9.1 on the processor.** Rewind is not required. The measurements above and below stay as the record of the comparison.
+
+| Setting | Value |
+|---|---|
+| Build | Clang with AVX2 (the measured build also used thin LTO and profile-guided optimisation) |
+| Solver | TGS, 8 position iterations, 1 velocity iteration |
+| Continuous collision | on for bodies faster than 10 m/s, checked every step |
+| Push-apart speed cap | 5 m/s |
+| Worker threads | sleep when idle; 8 workers (on 16, the slowest 1 % of steps took 57 ms) |
+
+**Where Jolt and PhysX stood** (30 December 2026)
 
 | | Jolt | PhysX |
 |---|---|---|
@@ -235,9 +246,52 @@ One run each. For scale, Jolt and PhysX take 7 to 10 ms on the same scene.
 | Same, 16 threads | 9.3 / 11 ms | 9.9 / 57 ms |
 | Rewind a running world | yes | no (nice to have, not required) |
 | Stock vehicles | better out of the box | usable, needs tuning |
+| 10-minute run (36,000 steps, 5,000 bodies), 1 and 16 threads | identical at every step, none escaped | identical at every step, 1 body left the test area |
 
 - Vehicle handling is normally written by the game, or by an engine module of its own, so it should weigh little here.
-- To do before deciding: buildings with floors, rooms, furniture and people, car crashes and destruction, and one shared vehicle module on both engines.
+- Done since: a lived-in building with crashes (below), also inside spike 9.
+- To do next: our own vehicle module on PhysX.
+
+**In spike 9** (sunset flight, 1440p, building at rest): graphics card 14.6 ms with PhysX and 14.9 ms with Jolt, typical frame. In the viewer, B looks at the building, C drives a truck into it, X puts it back. Pieces and people within 6 m of the impact are released whatever their floor, so some upper-floor people slump too.
+
+**PhysX needs one setting changed.** In the building test (`spikes/13-building`), a 2.4 t car hitting welded walls was thrown back faster than it arrived. PhysX does not limit how fast it pushes overlapping bodies apart.
+
+| Push-apart speed cap (TGS, 8 iterations) | Car | Heavy load sinking |
+|---|---|---|
+| none (PhysX default) | thrown back at about 15 m/s | 0.6 cm |
+| 10 m/s (Unity's default) | still bounces back | 0.6 cm |
+| **5 m/s (chosen)** | stops in the window | 0.6 cm |
+| 3 m/s | stops in the window | 7.2 cm |
+
+Applying gravity every iteration, stabilisation, a bounce threshold and zero velocity iterations made no difference.
+
+**Unity 6's defaults on our tests** (PGS solver, 6 iterations, cap 10 m/s, no continuous collision). Unity's 0.01 m contact offset and 50 Hz step were **not** copied, and speed was not compared.
+
+| Test | Unity preset | Ours (TGS 8, continuous collision on fast bodies, cap 5) |
+|---|---|---|
+| Stack of 20 boxes | **falls over** | sags 1.3 cm |
+| 100:1 heavy load sinking into a light box | 17 cm | 0.6 cm |
+| Balls at 30 to 300 m/s against a 10 cm wall | **pass through** | stopped |
+| Balls dropped 200 m onto a thin plate | 6 of 8 pass through | 0 of 8 |
+| Bounce height error | +3.9 % | -0.3 % |
+
+**A lived-in building** (`spikes/13-building`): four storeys with columns, floors, walls with windows and doors, furniture and 72 people; 1,050 bodies, 1,412 breakable welds, 360 ball joints. A 2.4 t car or a 16 t truck hits it at 60 km/h. "Held" keeps the building still until the vehicle arrives, as a game would; "welded" simulates all of it throughout. 8 threads unless stated.
+
+| | Jolt | PhysX |
+|---|---|---|
+| Car stops in the window, truck drives through | yes | yes, **only with the push-apart cap** |
+| Welds that break with nothing touching (welded) | 0 | 5 |
+| Step, welded, typical / slowest 1 % | 2.7 to 3.7 / 4.4 ms | 1.9 to 2.1 / 2.9 ms |
+| Step, held, after the hit | 1.2 to 1.3 / 1.7 to 2.1 ms | 1.2 / 1.5 to 2.1 ms |
+| Step, welded, 1 thread | 4.0 to 4.5 ms | 5.0 to 5.4 ms |
+| Step, held, at rest with sleeping on | 0.01 ms | 0.10 ms |
+| Worst stretch in a person's joints, truck | 2 to 4 cm | 5 to 12 cm |
+| Same result on 1 and 8 threads | yes | yes |
+| Bodies under the ground or flung away | 0 | 0 |
+
+- Both handle this building. PhysX is faster when everything is moving; Jolt keeps jointed people tighter and breaks nothing by itself.
+- A game would use "held": it costs a third to a tenth of simulating the whole building.
+- People are only boxes and balls with loose joints. Released, they slump: this does not test animation or balance.
 
 **Features Jolt has and Rapier lacks** (from both source trees):
 
@@ -372,7 +426,7 @@ This does **not** show that our renderer is faster:
 - **Make hybrid lighting a main path,** not only a fallback. Path tracing everywhere does not fit this card at high resolution.
 - **Plan ray tracing structures for changing geometry from the start.** Cluster structures are needed, with a classic path for older hardware.
 - **Keep gameplay physics on the processor** (agreed). It was deterministic there. The graphics card may only do visual effects that do not affect play, with a processor or no-effect fallback.
-- **Shader language is still open.** The DirectX tests used HLSL; only the Vulkan geometry test used Slang.
+- **Shader language: HLSL** (agreed).
 - **Keep scene data in a sorted text format.** It merged well in the test, which covered JSON, RON and our own layout, not OpenUSD.
 
 ## Outside feedback on the plan (30 December 2026)
@@ -400,6 +454,15 @@ A review of `idea.md` from another assistant, checked against these results.
 - **The `physx-rs` crate.** Embark [archived it](https://github.com/EmbarkStudios/physx-rs) and it wraps PhysX 5.1, while these tests used 5.9.1. Keep our own thin C wrapper.
 - **"PhysX TGS" as settled.** PhysX against Jolt is still open.
 - **"Rust prevents crashes".** Only in safe Rust: the physics and graphics calls are unsafe code.
+
+## ECS rules taken from how Unity does it (30 December 2026)
+
+Unity's entity system (DOTS) uses its own stateless physics engine or Havok, partly because its PhysX integration works on GameObjects rather than entities. For our design:
+
+1. The ECS owns the game state. Physics is a system that reads and writes components; an entity holds only a handle to its body.
+2. PhysX and Jolt keep their own copy of the world, so each step copies data across. Copy only bodies that are awake. **Not yet measured.**
+3. Scripts keep their state in components, not in the Wasm module's own memory, so that saves and rewind capture it.
+4. Stateless physics makes rewind easy but stacks worse. We stay with PhysX, which is stateful and, as far as found, cannot save and restore its world. If rewind is needed later: restore positions and velocities, simulate the last few frames again, and let the server correct small differences.
 
 ## Still unknown
 

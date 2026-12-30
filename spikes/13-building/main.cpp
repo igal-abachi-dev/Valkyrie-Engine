@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
     const int threads = std::atoi(argv[3]);
     const bool physx = engine == "physx", held = mode == "held", truck = argc > 4;
     // The settings chosen in spike 2.
-    for (const char* kv : {"JOLT_STEPS=2", "JOLT_VEL=8", "JOLT_POS=1", "JOLT_CAST=fast", "PHYSX_SOLVER=tgs", "PHYSX_POS=8", "PHYSX_CCD=fast"})
+    for (const char* kv : {"JOLT_STEPS=2", "JOLT_VEL=8", "JOLT_POS=1", "JOLT_CAST=fast", "PHYSX_SOLVER=tgs", "PHYSX_POS=8", "PHYSX_CCD=fast", "PHYSX_MAXDEPEN=5"})
         if (!std::getenv(std::string(kv, std::strchr(kv, '=')).c_str())) _putenv(kv);  // the environment wins
     const Api api = physx ? Api{physx_create, physx_step, physx_state, physx_set_velocity, physx_weld, physx_break_welds,
                                 physx_link, physx_release, physx_awake, physx_errors}

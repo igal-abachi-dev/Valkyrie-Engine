@@ -1,0 +1,18 @@
+physx   free fall 2 s, distance error      +0.833 %
+physx   slope 20 deg, creep (truth 0 m)    0.0001 m
+physx   slope 35 deg, slide distance error +0.83 %
+physx   bounce height e=0.8 error          +3.9 %
+physx   pendulum period error              +0.040 %
+physx   pendulum amplitude after 60 s      97.5 % of start
+physx   pendulum rod stretch, worst        0.00004 m
+physx   collision 1:8, momentum error      +0.000 %
+physx   collision 1:8, energy kept (100%)  100.0 %
+physx   stack of 20: top sag / drift       19.0000 m / 22.0956 m
+physx   100:1 load, sink into light box    0.1728 m (box is 0.4 m)
+physx   ball at 30 m/s vs 10 cm wall       PASSES THROUGH
+physx   ball at 100 m/s vs 10 cm wall      PASSES THROUGH
+physx   ball at 300 m/s vs 10 cm wall      PASSES THROUGH
+physx   balls dropped 200 m onto 2 cm plate 6 of 8 pass through
+physx   weld holding 1,000 kg, reported force above 0.8 x the weight
+physx   tumbling box (default), L drift    0.00 % (energy 0.00 %)
+physx   tumbling box (gyro on), L drift    0.00 % (energy 0.00 %)
