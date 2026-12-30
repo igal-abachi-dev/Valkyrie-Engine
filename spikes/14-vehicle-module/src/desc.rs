@@ -314,7 +314,7 @@ impl VehicleDesc {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct Input {
     /// -1..1; negative drives backwards with an automatic gearbox.
     pub forward: f32,
@@ -325,6 +325,13 @@ pub struct Input {
     /// Tracked vehicles steer by these, -1..1.
     pub left_ratio: f32,
     pub right_ratio: f32,
+}
+
+/// Nothing pressed, tracks straight.
+impl Default for Input {
+    fn default() -> Self {
+        Input { forward: 0.0, right: 0.0, brake: 0.0, handbrake: 0.0, left_ratio: 1.0, right_ratio: 1.0 }
+    }
 }
 
 #[repr(C)]

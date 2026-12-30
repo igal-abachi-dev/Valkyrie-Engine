@@ -849,6 +849,10 @@ impl Vehicle {
     }
 
     fn drive_tracks(&mut self, dt: f32) {
+        // Both ratios zero would divide zero by zero: read it as straight ahead.
+        if self.input.left_ratio == 0.0 && self.input.right_ratio == 0.0 {
+            (self.input.left_ratio, self.input.right_ratio) = (1.0, 1.0);
+        }
         let engine = self.desc.engine;
         let tracks = self.desc.tracks;
         for (i, (w, d)) in self.wheels.iter_mut().zip(&self.desc.wheels).enumerate() {

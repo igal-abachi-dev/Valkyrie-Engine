@@ -1,0 +1,21 @@
+phase=falling bodies=10500 moved_at_end=6850
+  physics_step        ms p50=8.324 p99=30.122
+  call_per_body       ms p50=0.241 p99=0.381
+  call_per_body_8thr  ms p50=0.199 p99=0.444
+  one_call_all        ms p50=0.183 p99=0.254
+  one_call_moved_only ms p50=0.156 p99=0.220
+  set_500_kinematic   ms p50=0.028 p99=0.042
+phase=settling bodies=10500 moved_at_end=500
+  physics_step        ms p50=0.849 p99=5.287
+  call_per_body       ms p50=0.171 p99=0.366
+  call_per_body_8thr  ms p50=0.173 p99=0.284
+  one_call_all        ms p50=0.175 p99=0.214
+  one_call_moved_only ms p50=0.017 p99=0.113
+  set_500_kinematic   ms p50=0.028 p99=0.031
+phase=at_rest bodies=10500 moved_at_end=500
+  physics_step        ms p50=0.289 p99=0.406
+  call_per_body       ms p50=0.168 p99=0.353
+  call_per_body_8thr  ms p50=0.170 p99=0.286
+  one_call_all        ms p50=0.173 p99=0.207
+  one_call_moved_only ms p50=0.008 p99=0.010
+  set_500_kinematic   ms p50=0.027 p99=0.045

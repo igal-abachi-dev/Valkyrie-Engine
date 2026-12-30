@@ -1,0 +1,47 @@
+-- PhysX defaults
+climbs 20 cm stairs                ok   height 1.60 m (8 steps = 1.60)
+stops at a 60 cm ledge             FAIL got up to 0.60 m
+walks up a 30 degree slope         ok   height 2.42 m
+cannot climb a 60 degree slope     ok   height 0.00 m
+jumps about 1.2 m                  ok   height 1.16 m
+walks off a 3 m roof and lands     ok   height -0.00 m
+70 m/s into a 10 cm wall           ok   stopped at x=9.57
+rides a moving platform            FAIL moved 0.00 of 6.00 m
+crate, without our push code            crate moved 0.00 m, character ends 5.62 m along
+pushes a 20 kg crate (our code)    ok   crate moved 4.85 m
+-- constrained climbing and a ride callback
+climbs 20 cm stairs                ok   height 1.60 m (8 steps = 1.60)
+stops at a 60 cm ledge             ok   got up to 0.00 m
+walks up a 30 degree slope         ok   height 2.42 m
+cannot climb a 60 degree slope     ok   height 0.00 m
+jumps about 1.2 m                  ok   height 1.16 m
+walks off a 3 m roof and lands     ok   height -0.00 m
+70 m/s into a 10 cm wall           ok   stopped at x=9.57
+rides a moving platform            ok   moved 5.97 of 6.00 m
+crate, without our push code            crate moved 0.00 m, character ends 5.62 m along
+pushes a 20 kg crate (our code)    ok   crate moved 4.85 m
+camera at a fixed distance         in_a_wall=10.6% of_frames view_blocked=55.0%
+camera swept sphere                in_a_wall= 0.0% of_frames view_blocked= 0.0%
+  cost_us=1.39 per frame
+swing: reaches the other side      ok   59.3 of 60.0 degrees
+swing: half period                 ok   3.40 s (pendulum: 3.40)
+swing: speed at the bottom         ok   9.85 m/s (theory 9.90)
+swing: rope does not stretch       ok   longest 0.000 m over
+swing: stopped by a thin wall      ok   got to x=2.57 (wall at 3)
+plain jump: in the air 0.98 s, 6.9 m
+wall run: stays up longer          ok   1.52 s in the air
+wall run: covers more ground       ok   10.6 m
+wall run: holds height             ok   0.69 m up when it ends
+wall run: drops where wall ends    ok   0.40 s on the wall
+wall run: can jump off             ok   landed 4.00 m from the run line
+ledge 2 m: not reached by jumping  ok   ends at -0.00 m
+ledge 2 m: grab and climb          ok   ends at 2.05 m
+ledge 3 m: grab and climb          ok   ends at 3.05 m
+ledge 4 m: out of reach            ok   ends at -0.00 m
+ledge with no headroom: refused    ok   ends at -0.00 m
+10 cm wall top: nothing to stand on ok   ends at -0.00 m
+stairs 100 km from the origin      end differs by 0.000 m (near 6.000,1.600 far 6.000,1.600)
+characters=100   block_each_other=yes 1 thread ms p50=0.28 p99=0.58
+characters=100   block_each_other=no  1 thread ms p50=0.20 p99=0.39
+characters=1000  block_each_other=yes 1 thread ms p50=11.98 p99=17.17
+characters=1000  block_each_other=no  1 thread ms p50=5.64 p99=7.59

@@ -1,0 +1,15 @@
+[package]
+name = "agent-test"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+vehicle-module = { path = "../14-vehicle-module" }
+glam = "0.34"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
+[workspace]

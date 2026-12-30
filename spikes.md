@@ -35,6 +35,7 @@ These are recommendations for the plan, not yet agreed unless marked.
 | Frame rate | 30 fps minimum, 60 or more preferred | Agreed |
 | Entity system (ECS) | Our own small core | Agreed |
 | Vehicles | Our own module on PhysX (`spikes/14-vehicle-module`) | Built |
+| Precision | World positions 64-bit in the ECS and saves; physics, rendering and everything else 32-bit around a local origin; physics built as one or more areas | Agreed |
 | Physics | PhysX 5.9.1 on the processor: TGS, 8 iterations, continuous collision on fast bodies, push-apart cap 5 m/s | Agreed |
 
 ## 1. Entity system
@@ -449,6 +450,89 @@ This does **not** show that our renderer is faster:
 - Spike 9 moves traffic, people, physics and streaming; the Unreal scene is still.
 - Unreal ran at a new project's settings. No attempt was made to tune it.
 
+## 11. Gap tests (30 December 2026)
+
+Quick, one-question tests. Each is a single run on this PC, with no window.
+
+### Saving (`crates/valkyrie-save`, the first engine crate)
+
+A Rust port of Helix-Save: MessagePack, LZ4, HMAC-SHA256, one backup. Its files are not compatible with the .NET library's. 8 tests pass.
+
+| World of | File | Serialise (game thread) | Write (background) | Load |
+|---|---|---|---|---|
+| 10,000 objects | 228 KB | 2.0 ms | 2.6 ms | 2.2 ms |
+| 100,000 objects | 2.2 MB | 21 ms | 5.6 ms | 19 ms |
+
+- Above about 70,000 objects, serialising takes longer than a frame at 60 fps, so large worlds need saves split by region or only what changed.
+- 200 processes were killed while saving; every time the current file loaded. A power cut was not tested.
+
+Changed from Helix (from reading its code, which was not run):
+
+- A damaged save with no good backup is now an error. Helix's `LoadOrNew` returns an empty one, which the game can then save over the player's file.
+- Only a file that still verifies becomes the backup. Helix can move a damaged file over the good backup.
+- The repair tool can no longer turn a damaged save into an empty one marked as success.
+- The kind of file is a name the game chooses, not the C# type's full name, so renaming a class does not orphan saves.
+- The machine key is protected with Windows DPAPI instead of stored bare.
+
+
+### Copying bodies between PhysX and the ECS (`spikes/15-ecs-physics`)
+
+10,000 dynamic and 500 kinematic bodies, 8 physics threads.
+
+| Per step, typical | Bodies falling | Bodies at rest |
+|---|---|---|
+| PhysX step itself | 8.3 ms | 0.3 ms |
+| Copy every body, one call | 0.18 ms | 0.17 ms |
+| Copy every body, one call each | 0.24 ms | 0.17 ms |
+| Copy only moved bodies | 0.16 ms | 0.008 ms |
+| Set 500 kinematic targets | 0.03 ms | 0.03 ms |
+
+**Result: the boundary is not a cost.** Use PhysX's list of moved bodies. Reading on several threads gained little. Rows were fixed in this test; an engine must update the body-to-row map when entities move.
+
+### Networking: restore and replay (`spikes/16-netcode`)
+
+A server world and a client world in one process: two players, 300 loose boxes, 20 snapshots a second. When the client is more than 2 cm off, it restores positions and velocities and simulates the last frames again.
+
+| Delay | Own player, 99th percentile | Other player, 99th percentile | Re-simulating, 99th percentile |
+|---|---|---|---|
+| 50 ms | under 0.1 cm | 33 cm | 1.4 ms |
+| 100 ms | under 0.1 cm | 78 cm | 3.0 ms |
+| 200 ms | 0.1 cm | 177 cm | 4.8 ms |
+
+- **It works, although PhysX cannot save its contact caches.** Restoring with perfect input knowledge leaves the worst body 5 cm off (99th percentile). Without any correction it drifts 17 m.
+- The other player's error comes from guessing their input, which no physics engine removes. The game must smooth it.
+- Losing 10% of snapshots made little difference.
+- 1,500 boxes: 5 ms to re-simulate and 109 KB/s uncompressed (33 KB/s with 300).
+- Simplified: no real network, the client's input always reaches the server in time, no joints, and both sides run the same build on one machine.
+
+### Character, camera and traversal (`spikes/17-character`)
+
+PhysX's character controller, with gravity, jumping and the other moves written as engine code.
+
+| Check | PhysX defaults | With two settings |
+|---|---|---|
+| Stops at a 60 cm ledge (step height 30 cm) | **climbs it** | stops |
+| Rides a moving platform | **stays behind** | 5.97 of 6 m |
+| Stairs, 30° and 60° slopes, jump, fall, thin wall at 70 m/s | pass | pass |
+
+The settings: `PxCapsuleClimbingMode::eCONSTRAINED`, and a behaviour callback that returns `eCCT_CAN_RIDE_ON_OBJECT`.
+
+- **Pushing** is ours to write. A push at the point of contact tips boxes over; push through the centre.
+- **Loose bodies are outside the climbing limit:** a character still climbs a 60 cm crate that does not move away.
+- **Camera:** a swept sphere never put the camera in a wall (10.6% of frames at a fixed distance) and costs about 1 µs.
+- **Rope swing:** 3.40 s half period, as pendulum theory says; 9.85 m/s at the bottom (theory 9.90); stops at a thin wall.
+- **Wall run:** 1.52 s and 10.6 m against 0.98 s and 6.9 m for a plain jump; jumps off and ends with the wall.
+- **Ledge grab:** climbs 2 m and 3 m, refuses when there is no headroom, a 10 cm wall top, or 4 m.
+- **Crowds, one thread:** 100 characters 0.3 ms; 1,000 characters 9 to 12 ms, or 5 to 6 ms if they pass through each other. Large crowds need a cheaper method.
+- Far from the origin only stairs were checked: the same result 100 km out.
+
+These are boxes and straight walls, without animation. Rope wrapping round corners, curved or moving walls and moving ledges were not tried.
+
+### Not tested
+
+- **Agent tooling (MCP).** The measure that matters is how many tasks a fresh agent completes. Not built.
+- **Animation, navigation, particles, audio, game UI.** Established libraries exist, so the risk to the design is low. Still unmeasured.
+
 ## What this changes in `idea.md`
 
 - **Drop Vulkan, Linux, SteamOS and io_uring.** Windows 11 only.
@@ -497,7 +581,7 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 
 ## Gaps the plan must cover (30 December 2026)
 
-**Systems no spike has touched:** character animation (blending, inverse kinematics), navigation and crowds, audio, networking, terrain and vegetation, particle effects, game UI and text, input, save games, localisation.
+**Systems no spike has touched:** character animation (blending, inverse kinematics), navigation and crowds, audio, terrain and vegetation, particle effects, game UI and text, input, localisation. (Saving and the basics of networking are now tested: section 11.)
 
 **Tooling for agents.** A graphical editor matters less for agents than for designers, but agents still need:
 
@@ -535,7 +619,7 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 
 **Gaps it shows in our plan**
 
-- **Character on foot.** Walking, jumping, slopes, ledges and wall running. No spike and no document mentions it. PhysX has a character controller module; not tested.
+- **Character on foot.** Walking, jumping, slopes, ledges and wall running. No spike and no document mentions it. PhysX's character controller was tested afterwards: section 11.
 - **Camera as a system.** First and third person, collision with walls, field of view, shake, and comfort settings against motion sickness.
 - **Large worlds.** It moves everything back near the origin every 2 km, and each system that keeps a position must listen for the move. Better for us: the ECS keeps 64-bit world positions, drawing and physics work relative to a local origin (PhysX has `PxScene::shiftOrigin`). Not tested.
 - **Fast movement.** It runs physics at 100 Hz for speeds of 70 m/s. The engine must let a game choose its physics rate and set gravity per body.
@@ -551,7 +635,74 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 - Streaming in rings (collision near, detail further, silhouettes far), changing a chunk's level in place instead of rebuilding it. Their rebuild is a listed weak point.
 - Generate the agent documentation from the code. Their hand-written `AGENTS.md` already disagrees with the code about the camera's folder and how input is set up.
 
-**A second test game.** Spike 9 tests driving. This game would test the character, the camera, fast streaming, large coordinates and audio.
+**A second test game.** Spike 9 tests driving. This game would test the character, the camera, fast streaming, large coordinates and audio. Decided: no second game for now; its swinging, wall running and ledge grabbing were added to the character test (section 11).
+
+## Ideas from Simulator-test-main 
+
+**Take into the plan**
+
+- **Agents propose commands; the engine decides.** A command carries no actor. The engine knows who sent it, checks permission, queues it, applies it at the start of a tick and returns a result by request number. Accepted does not mean done. The same command stream can serve agents, players over the network and replays.
+- **Bind identity to the connection.** The adapter's HTTP bridge takes the actor from the address (`/v1/actors/{id}`), so any client can act as any actor, which undoes the engine's own rule.
+- **Require a token by default**, or use a pipe instead of a port. The bridge's token is empty unless set.
+- **Whole-number ticks are the clock.** Systems run at their own periods, catching up is capped, and dropped time is counted.
+- **Own the random generator** (xoshiro256** seeded by SplitMix64, one named stream per system) and write its name into saves and replays.
+- **Readers see published copies** of state, updated only on change, not the live world.
+- **Errors as data.** The engine prints a failing system's error and carries on; agents need to query it.
+- **A record for every test run:** configuration, seed, commit, hardware, values with units, warnings. Compare several runs, not one: our timings varied by up to 30% between runs.
+- **Few crates,** with the core depending on nothing outside it (its modular monolith), split further when compile time or size calls for it.
+
+**Positions.** Tron2 uses a 64-bit sector plus a 64-bit offset. Decided: plain 64-bit positions by default, sectors as an option for space games (next section).
+
+**Physics and maths.** Nothing replaces PhysX: `SimplePhysics` moves points in straight lines and circles, and the simulator's models are research toys (cosmology, chemistry, life). The one reusable algorithm is Barnes-Hut gravity between many bodies, only for a space game.
+
+## Is PhysX enough for the games we want? 
+
+**Accuracy.** Enough for games, not for engineering. In our tests: free fall and sliding within 0.8%, bounce 0.3%, pendulum period 0.05%. The weak spots are joints under big impacts and very unequal masses.
+
+| Game | Covered by PhysX and our code | Still ours to write or test |
+|---|---|---|
+| Open world (GTA-like) | Vehicles, walking and climbing, breakable buildings, ragdolls, shifting the origin | Water, boats and aircraft, cloth; steadier ragdolls; streaming bodies in and out |
+| Physics puzzles (Half-Life 2) | Stacks, ropes, hinges, gears, triggers, conveyors (contact changes) | Water and floating, pulleys, the gravity gun |
+| Racing | Our vehicle module, fast-body collision | High speed over track-mesh seams and kerbs (untested) |
+| Large battles (Battlefield) | Ray casts, breakable welds, terrain height fields, restore-and-replay | Ballistics, explosions, many buildings breaking at once |
+
+**What Jolt had that PhysX on the processor does not**
+
+- **Cloth and soft bodies:** GPU only in PhysX. Jolt's cloth failed our test anyway (section 2), so this is ours to write either way.
+- **Buoyancy** helper: ours to write.
+- **Pulley and path joints:** custom constraints if a game needs them.
+- **Ragdoll skeleton mapping:** comes with our animation system.
+- **64-bit positions:** we keep them in the ECS and shift PhysX's origin.
+- **Vehicles:** done, `spikes/14-vehicle-module`.
+
+**To improve**
+
+- **Ragdolls stretched 5 to 12 cm** in the truck crash, against 2 to 4 cm with Jolt. Try PhysX articulations, or more iterations for ragdolls only. Untested.
+- **Raise iterations per body** for the few that need it instead of for all.
+
+**Gravity.** Worth having as engine code: gravity fields (planets, loops, low-gravity rooms), by switching off scene gravity per body and applying our own force. The vehicle module already takes gravity per vehicle, and PhysX's character controller can change its up direction (not tested). Attraction between many bodies (Barnes-Hut) is only for a space game.
+
+**Large worlds (decided).** Plain 64-bit positions by default: about 1 mm precision out to Neptune's distance. Sectors, as in Tron2, are an option for games that travel between stars.
+
+**Precision (decided).**
+
+| What | Precision | Why |
+|---|---|---|
+| World positions in the ECS and saves | 64-bit | Precise across large maps and solar systems |
+| Physics | 32-bit, relative to a nearby origin | PhysX only works in 32-bit |
+| Rendering | 32-bit, relative to the camera | Consumer graphics cards are many times slower at 64-bit |
+| Velocities, rotations, meshes, animation | 32-bit | Small or local values |
+
+- At 4 km from the origin, 32-bit is precise to about 0.5 mm, so shifting the origin every few kilometres is enough.
+- **Physics is one or more areas, each a PhysX scene with its own origin,** designed in from the start. One origin cannot suit a server whose players are 50 km apart. Unreal does not need this because its physics is 64-bit throughout.
+- Shifting the origin (`PxScene::shiftOrigin`), moving bodies between areas and having two areas touch are **not tested**.
+
+**From later feedback, checked**
+
+- PhysX 5.9.1 has no joint projection flag, so it cannot be used to tighten ragdolls.
+- Raising iterations for some bodies raises them for every body in contact with them.
+- Floating: sample the wave height at 4 to 8 points on a hull and push up at each. Not built.
+- Unreal's physics computes in 64-bit (`Chaos/Real.h`); keeping PhysX in 32-bit around a shifted origin is our own choice, not Unreal's pattern.
 
 ## Still unknown
 
@@ -559,5 +710,5 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 2. AMD, Intel and Snapdragon hardware.
 3. Upscaling quality in motion, and DLSS, FSR or XeSS.
 4. Level of detail for rasterised geometry, transparency and animation.
-5. Audio, networking, navigation, tools and the content pipeline.
+5. Audio, networking over a real connection, navigation, animation, tools and the content pipeline.
 6. The source of the last streaming stalls.

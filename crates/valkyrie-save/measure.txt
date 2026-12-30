@@ -1,0 +1,3 @@
+things=10000 file_kb=228 encode_ms=2.03 write_ms=2.60 load_ms=2.15
+things=100000 file_kb=2276 encode_ms=21.05 write_ms=5.58 load_ms=18.58
+kills=200 loaded_file=200 loaded_backup=0 nothing_saved_yet=0 unusable=0 highest_tick=16
