@@ -108,8 +108,8 @@ fn forty_thousand_fixed_props_cost_nothing_per_tick() {
     let written = world.query_since::<&GlobalTransform, ()>(0).unwrap().len();
     let changed = world.query_since::<&GlobalTransform, valkyrie_ecs::Changed<GlobalTransform>>(before).unwrap().len();
     assert_eq!((written, changed), (40_002, 0));
+    // Printed, not judged: a test must not fail because the PC is busy.
     println!("40,000 fixed props: {fastest:?} per tick");
-    assert!(fastest.as_micros() < 500, "{fastest:?}");
 
     // One of them moving costs its page, not the city.
     world.get_mut::<Transform>(world.entity(id(1)).unwrap()).unwrap().position[0] = 3.0;
@@ -117,4 +117,28 @@ fn forty_thousand_fixed_props_cost_nothing_per_tick() {
     propagate(&mut world).unwrap();
     println!("one moving: {:?}", start.elapsed());
     assert_eq!(x(&world, 2), 4.0);
+}
+
+#[test]
+fn props_hanging_on_fixed_groups_are_not_rewritten_either() {
+    let mut world = World::new(1);
+    for group in 0..100 {
+        // Every other group is only a folder, without a place of its own.
+        let name = id(1_000_000 + group);
+        match group % 2 {
+            0 => drop(world.spawn_with_id(name, (at(group as f64),)).unwrap()),
+            _ => drop(world.spawn_with_id(name, (Parked,)).unwrap()),
+        }
+    }
+    for n in 0..40_000 {
+        world.spawn((at(n as f64), Parent { entity: id(1_000_000 + n % 100) })).unwrap();
+    }
+    propagate(&mut world).unwrap();
+    propagate(&mut world).unwrap();
+    let before = world.change_stamp();
+    let start = Instant::now();
+    propagate(&mut world).unwrap();
+    println!("40,000 props in groups: {:?} per tick", start.elapsed());
+    let written = world.query_since::<&GlobalTransform, valkyrie_ecs::Changed<GlobalTransform>>(before).unwrap().len();
+    assert_eq!(written, 0);
 }

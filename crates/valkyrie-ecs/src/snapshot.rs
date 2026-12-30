@@ -108,6 +108,24 @@ impl World {
         sum
     }
 
+    /// The resources that are part of the state, sorted: those that add something to a hash.
+    /// Events and caches add nothing, so whether they exist yet does not matter.
+    pub(crate) fn resource_hashes(&self) -> Vec<(&'static str, u64)> {
+        let nothing = Hasher64::new().finish();
+        let mut found: Vec<(&'static str, u64)> = self
+            .state
+            .resources
+            .iter()
+            .filter_map(|resource| {
+                let mut hasher = Hasher64::new();
+                resource.hash_into(&mut hasher);
+                Some((resource.name(), hasher.finish())).filter(|(_, hash)| *hash != nothing)
+            })
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
     /// One number for the whole state, the same for equal worlds however their rows are
     /// ordered. Only pages written since the last call are read again.
     pub fn state_hash(&self) -> u64 {
@@ -124,12 +142,9 @@ impl World {
         let (seed, count) = self.state.ids.state();
         hasher.write_u64(seed);
         hasher.write_u64(count);
-        let mut resources: Vec<_> = self.state.resources.iter().collect();
-        resources.sort_by_key(|r| r.name());
-        for resource in resources {
-            let mut one = Hasher64::new();
-            resource.hash_into(&mut one);
-            hasher.write_u64(one.finish());
+        for (name, hash) in self.resource_hashes() {
+            hasher.write_bytes(name.as_bytes());
+            hasher.write_u64(hash);
         }
         // A stream that has not been drawn from is the same as one not yet made.
         for (name, rng) in &self.state.streams {
@@ -150,6 +165,13 @@ impl World {
         };
         if tick != other.state.clock.tick() {
             return differ(None, "tick".into(), tick.0.to_string(), other.state.clock.tick().0.to_string());
+        }
+        if self.state.clock.rate() != other.state.clock.rate() {
+            let rate = |w: &World| format!("{} ticks a second", w.state.clock.rate());
+            return differ(None, "tick rate".into(), rate(self), rate(other));
+        }
+        if self.state.seed != other.state.seed {
+            return differ(None, "seed".into(), self.state.seed.to_string(), other.state.seed.to_string());
         }
         let ids: BTreeSet<StableId> = self.ids().chain(other.ids()).collect();
         for id in ids {
@@ -176,19 +198,20 @@ impl World {
                 }
             }
         }
-        for (a, b) in self.state.resources.iter().zip(&other.state.resources) {
-            let hash = |r: &dyn crate::resource::AnyResource| {
-                let mut hasher = Hasher64::new();
-                r.hash_into(&mut hasher);
-                hasher.finish()
+        let (mine, theirs) = (self.resource_hashes(), other.resource_hashes());
+        if mine != theirs {
+            let name = mine
+                .iter()
+                .find(|r| !theirs.contains(r))
+                .or_else(|| theirs.iter().find(|r| !mine.contains(r)))
+                .map_or("", |r| r.0);
+            let count = |all: &[(&str, u64)]| match all.iter().filter(|r| r.0 == name).count() {
+                0 => "missing".to_string(),
+                _ => "one value".to_string(),
             };
-            if a.name() != b.name() || hash(&**a) != hash(&**b) {
-                return differ(None, format!("resource {}", a.name()), "one value".into(), "another".into());
-            }
-        }
-        if self.state.resources.len() != other.state.resources.len() {
-            let count = |w: &World| format!("{} resources", w.state.resources.len());
-            return differ(None, "resources".into(), count(self), count(other));
+            let (left, right) = (count(&mine), count(&theirs));
+            let right = if left == right { "another".to_string() } else { right };
+            return differ(None, format!("resource {name}"), left, right);
         }
         if self.state.ids != other.state.ids {
             let count = |w: &World| format!("{} ids made", w.state.ids.state().1);

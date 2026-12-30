@@ -1,0 +1,79 @@
+{
+  "benchmark": "workload",
+  "commit": "e811fac3b4de43f7656cbebb8675d7d29c9b4d7f",
+  "changed_files": true,
+  "unix_time": 1798673363,
+  "settings": [
+    "--bench"
+  ],
+  "seed": 1,
+  "versions": {
+    "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)"
+  },
+  "hardware": {
+    "driver": "32.0.16.1088",
+    "graphics": "NVIDIA GeForce RTX 2070 SUPER",
+    "memory_gb": "32",
+    "processor": "AMD Ryzen 9 5900X 12-Core Processor",
+    "windows": "Microsoft Windows 11 Pro for Workstations 10.0.26300"
+  },
+  "values": {
+    "restore": {
+      "unit": "ms",
+      "median": 4.057,
+      "min": 3.6604,
+      "max": 4.4059,
+      "spread": 0.7454999999999998,
+      "runs": [
+        3.8077,
+        4.057,
+        3.6604,
+        4.4026,
+        4.4059
+      ]
+    },
+    "state_hash": {
+      "unit": "ms",
+      "median": 0.45,
+      "min": 0.4451,
+      "max": 0.4561,
+      "spread": 0.01100000000000001,
+      "runs": [
+        0.45,
+        0.4536,
+        0.4561,
+        0.4451,
+        0.4497
+      ]
+    },
+    "tick_mean": {
+      "unit": "ms",
+      "median": 6.2634,
+      "min": 6.2252,
+      "max": 6.3247,
+      "spread": 0.09949999999999992,
+      "runs": [
+        6.2617,
+        6.2634,
+        6.2692,
+        6.2252,
+        6.3247
+      ]
+    },
+    "tick_p99": {
+      "unit": "ms",
+      "median": 7.5666,
+      "min": 7.2246,
+      "max": 7.8561,
+      "spread": 0.6315,
+      "runs": [
+        7.3899,
+        7.2246,
+        7.6005,
+        7.8561,
+        7.5666
+      ]
+    }
+  },
+  "warnings": []
+}

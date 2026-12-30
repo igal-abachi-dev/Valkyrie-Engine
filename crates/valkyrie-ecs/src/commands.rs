@@ -20,7 +20,8 @@ pub(crate) struct CommandBuffer {
 }
 
 /// Queues changes. They are applied at the end of the tick in the order of the schedule, then
-/// in the order asked, so the result does not depend on threads.
+/// in the order asked, so the result does not depend on threads. A change that fails, such as
+/// an ID in use, makes the tick return its error; the other changes are still applied.
 ///
 /// A change to an entity that is gone by then does nothing: two systems may both despawn it.
 /// A new entity gets its ID when it is made, so it cannot be named before the next tick
@@ -70,7 +71,7 @@ impl<'w> Commands<'w> {
         self.queue_spawn(None, bundle);
     }
 
-    /// Creates an entity with a chosen ID. An ID in use stops the tick with an error.
+    /// Creates an entity with a chosen ID. An ID in use is an error of the tick.
     pub fn spawn_with_id(&mut self, id: StableId, bundle: impl Bundle) {
         self.queue_spawn(Some(id), bundle);
     }
@@ -98,27 +99,35 @@ impl<'w> Commands<'w> {
 }
 
 impl CommandBuffer {
+    /// Applies every queued change. One that fails does not stop the rest; the first error is
+    /// returned.
     pub fn apply(&mut self, world: &mut World) -> Result<()> {
+        let mut first = Ok(());
         for operation in self.operations.drain(..) {
-            match operation {
-                Operation::Spawn(id, parts) => {
-                    let data = parts.data(&mut world.registry)?;
-                    let id = id.unwrap_or_else(|| world.fresh_id());
-                    world.spawn_data(id, &data)?;
-                }
-                Operation::Despawn(entity) => {
-                    world.despawn(entity);
-                }
-                Operation::Insert(entity, register, column) => {
-                    let component = register(&mut world.registry)?;
-                    world.insert_part(entity, component, &*column, 0);
-                }
-                Operation::Remove(entity, register) => {
-                    let component = register(&mut world.registry)?;
-                    world.remove_part(entity, component);
-                }
-            }
+            first = first.and(apply_one(operation, world));
         }
-        Ok(())
+        first
     }
+}
+
+fn apply_one(operation: Operation, world: &mut World) -> Result<()> {
+    match operation {
+        Operation::Spawn(id, parts) => {
+            let data = parts.data(&mut world.registry)?;
+            let id = id.unwrap_or_else(|| world.fresh_id());
+            world.spawn_data(id, &data)?;
+        }
+        Operation::Despawn(entity) => {
+            world.despawn(entity);
+        }
+        Operation::Insert(entity, register, column) => {
+            let component = register(&mut world.registry)?;
+            world.insert_part(entity, component, &*column, 0);
+        }
+        Operation::Remove(entity, register) => {
+            let component = register(&mut world.registry)?;
+            world.remove_part(entity, component);
+        }
+    }
+    Ok(())
 }

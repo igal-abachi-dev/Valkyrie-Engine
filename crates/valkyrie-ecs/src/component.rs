@@ -103,8 +103,13 @@ impl FieldInfo {
             return items.iter().try_for_each(|v| self.check_range(v));
         }
         let Some(number) = value.as_f64() else { return Ok(()) };
-        let low = self.min.unwrap_or(f64::NEG_INFINITY);
-        let high = self.max.unwrap_or(f64::INFINITY);
+        // A limit such as 0.1 means the nearest value of the field's own type.
+        let narrow = |limit: f64| match value {
+            Value::F32(_) => f64::from(limit as f32),
+            _ => limit,
+        };
+        let low = self.min.map_or(f64::NEG_INFINITY, narrow);
+        let high = self.max.map_or(f64::INFINITY, narrow);
         if number >= low && number <= high {
             Ok(())
         } else {
@@ -212,6 +217,8 @@ pub struct ComponentInfo {
     pub docs: &'static str,
     /// Its fields.
     pub fields: &'static [FieldInfo],
+    /// Bytes of one value.
+    pub size: usize,
     pub(crate) name_hash: u64,
     pub(crate) new_column: fn() -> Box<dyn Column>,
     default_column: fn() -> Box<dyn Column>,
@@ -267,7 +274,7 @@ fn distance(a: &str, b: &str) -> usize {
 }
 
 /// Every component type a World knows, by type and by stable name.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Registry {
     infos: Vec<ComponentInfo>,
     by_type: BTreeMap<TypeId, ComponentId>,
@@ -294,6 +301,7 @@ impl Registry {
             version: C::VERSION,
             docs: C::DOCS,
             fields: C::FIELDS,
+            size: std::mem::size_of::<C>(),
             name_hash: hash_str(C::NAME),
             new_column: || Box::new(Vec::<C>::new()),
             default_column: || Box::new(vec![C::default()]),

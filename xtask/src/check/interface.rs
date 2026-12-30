@@ -47,6 +47,16 @@ fn has(attributes: &[Attribute], name: &str) -> bool {
     attributes.iter().any(|a| a.path().is_ident(name))
 }
 
+/// The traits a type derives, which are part of what a caller can do with it.
+fn derives(attributes: &[Attribute]) -> String {
+    let lists: Vec<String> = attributes
+        .iter()
+        .filter(|a| a.path().is_ident("derive"))
+        .filter_map(|a| a.meta.require_list().ok().map(|list| text(&list.tokens)))
+        .collect();
+    if lists.is_empty() { String::new() } else { format!(" derives({})", lists.join(", ")) }
+}
+
 fn fields(fields: &Fields, only_public: bool) -> String {
     let each = |f: &syn::Field| {
         let ty = text(&f.ty);
@@ -88,13 +98,15 @@ fn items(list: &[Item], module: &str, folder: &Path, lines: &mut Vec<String>) ->
             }
             Item::Struct(s) if public(&s.vis) => {
                 let (name, generics) = (&s.ident, text(&s.generics));
-                lines.push(format!("struct {module}{name}{generics}{}", fields(&s.fields, true)));
+                let shape = fields(&s.fields, true);
+                lines.push(format!("struct {module}{name}{generics}{shape}{}", derives(&s.attrs)));
             }
             Item::Enum(e) if public(&e.vis) => {
                 let variants: Vec<String> =
                     e.variants.iter().map(|v| format!("{}{}", v.ident, fields(&v.fields, false))).collect();
                 let (name, generics) = (&e.ident, text(&e.generics));
-                lines.push(format!("enum {module}{name}{generics} {{ {} }}", variants.join(", ")));
+                let shape = variants.join(", ");
+                lines.push(format!("enum {module}{name}{generics} {{ {shape} }}{}", derives(&e.attrs)));
             }
             Item::Trait(t) if public(&t.vis) => {
                 let kind = if t.unsafety.is_some() { "unsafe trait" } else { "trait" };
@@ -105,7 +117,10 @@ fn items(list: &[Item], module: &str, folder: &Path, lines: &mut Vec<String>) ->
                 for item in &t.items {
                     match item {
                         TraitItem::Fn(f) => lines.push(format!("trait {name}::{}", text(&f.sig))),
-                        TraitItem::Const(c) => lines.push(format!("trait {name}::const {}: {}", c.ident, text(&c.ty))),
+                        TraitItem::Const(c) => {
+                            let value = c.default.as_ref().map(|(_, v)| format!(" = {}", text(v))).unwrap_or_default();
+                            lines.push(format!("trait {name}::const {}: {}{value}", c.ident, text(&c.ty)));
+                        }
                         TraitItem::Type(a) => lines.push(format!("trait {name}::type {}", a.ident)),
                         _ => {}
                     }
@@ -114,11 +129,17 @@ fn items(list: &[Item], module: &str, folder: &Path, lines: &mut Vec<String>) ->
             Item::Type(a) if public(&a.vis) => {
                 lines.push(format!("type {module}{}{} = {}", a.ident, text(&a.generics), text(&a.ty)));
             }
-            Item::Const(c) if public(&c.vis) => lines.push(format!("const {module}{}: {}", c.ident, text(&c.ty))),
+            Item::Const(c) if public(&c.vis) => {
+                lines.push(format!("const {module}{}: {} = {}", c.ident, text(&c.ty), text(&c.expr)));
+            }
             Item::Static(s) if public(&s.vis) => lines.push(format!("static {module}{}: {}", s.ident, text(&s.ty))),
             Item::Use(u) if public(&u.vis) => lines.push(format!("use {module}: {}", text(&u.tree))),
             Item::Macro(m) if has(&m.attrs, "macro_export") => {
                 lines.push(format!("macro_rules {}", m.ident.as_ref().map(ToString::to_string).unwrap_or_default()));
+            }
+            // A macro call at item level can make `impl`s and items, so what it is given counts.
+            Item::Macro(m) if m.ident.is_none() && !test_only(&m.attrs) => {
+                lines.push(format!("call {module}{}!({})", text(&m.mac.path), text(&m.mac.tokens)));
             }
             Item::Impl(block) if !test_only(&block.attrs) => {
                 let target = text(&block.self_ty);
@@ -132,7 +153,8 @@ fn items(list: &[Item], module: &str, folder: &Path, lines: &mut Vec<String>) ->
                                 lines.push(format!("impl{generics} {target}: {}", text(&f.sig)));
                             }
                             ImplItem::Const(c) if public(&c.vis) => {
-                                lines.push(format!("impl{generics} {target}: const {}: {}", c.ident, text(&c.ty)));
+                                let (ty, value) = (text(&c.ty), text(&c.expr));
+                                lines.push(format!("impl{generics} {target}: const {}: {ty} = {value}", c.ident));
                             }
                             _ => {}
                         }
@@ -245,6 +267,14 @@ mod tests {
         assert!(listed.contains("fn get(&self) -> u32"), "{listed}");
         assert!(listed.contains("part::fn inner()"), "{listed}");
         assert!(!listed.contains("private"), "{listed}");
+
+        // What is derived, what a constant holds and what a macro is given count too.
+        let more = "#[derive(Clone)]\npub struct T;\npub const N: u32 = 7;\nimpl_for!(u8, u16);";
+        util::write(&root.join("crates/a/src/part.rs"), &format!("pub fn inner() {{}}\n{more}")).unwrap();
+        let listed = list(&root.join("crates/a")).unwrap();
+        for line in ["struct part::T derives(Clone)", "const part::N: u32 = 7", "call part::impl_for!(u8, u16)"] {
+            assert!(listed.contains(line), "{line}: {listed}");
+        }
 
         util::write(&root.join("crates/a/src/part.rs"), "pub fn inner(n: u8) {}").unwrap();
         let message = check(&root).unwrap_err().what;

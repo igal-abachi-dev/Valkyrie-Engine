@@ -102,6 +102,18 @@ mod tests {
     }
 
     #[test]
+    fn code_that_does_not_build_for_wasm_fails() {
+        let root = util::tests::folder("wasm");
+        let workspace = "[workspace]\nresolver = \"3\"\nmembers = [\"crates/valkyrie-core\"]\n";
+        util::write(&root.join("Cargo.toml"), workspace).unwrap();
+        let package = "[package]\nname = \"valkyrie-core\"\nversion = \"0.0.0\"\nedition = \"2024\"\n";
+        util::write(&root.join("crates/valkyrie-core/Cargo.toml"), package).unwrap();
+        let source = "#[cfg(target_arch = \"wasm32\")]\ncompile_error!(\"not on wasm\");\n";
+        util::write(&root.join("crates/valkyrie-core/src/lib.rs"), source).unwrap();
+        assert!(wasm(&root).unwrap_err().what.contains("not on wasm"));
+    }
+
+    #[test]
     fn a_lint_warning_fails() {
         let failure = lints(&project("lints", "pub fn f(v: &Vec<u8>) -> bool {\n    v.len() == 0\n}\n")).unwrap_err();
         assert!(failure.what.contains("len"), "{failure}");

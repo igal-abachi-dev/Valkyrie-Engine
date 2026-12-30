@@ -31,6 +31,7 @@ pub struct Mesh {
     /// Asset path.
     pub asset: Text,
     /// Material slots.
+    #[field(units = "1")]
     pub materials: List<u32>,
     /// Whether it is drawn.
     pub visible: bool,
@@ -57,6 +58,17 @@ pub struct Light {
 #[derive(Component, Clone, Copy, Default, Debug)]
 pub struct Parked;
 
+/// Floats without a range, for round trips of any value.
+#[derive(Component, Clone, Copy, Default, Debug)]
+pub struct Sample {
+    /// Any 32 bits.
+    #[field(units = "1")]
+    pub single: f32,
+    /// Any 64 bits.
+    #[field(units = "1")]
+    pub double: f64,
+}
+
 pub fn id(n: u64) -> StableId {
     StableId::new(n)
 }
@@ -67,6 +79,7 @@ pub fn world() -> World {
     world.register::<Mesh>().unwrap();
     world.register::<Light>().unwrap();
     world.register::<Parked>().unwrap();
+    world.register::<Sample>().unwrap();
     valkyrie_scene::register(&mut world).unwrap();
     world
 }

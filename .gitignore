@@ -42,3 +42,7 @@ __pycache__/
 
 # Cooked assets live outside the repository
 *.vasset
+
+# Reference archives put here to read, not to commit.
+_mcp/
+/*.zip

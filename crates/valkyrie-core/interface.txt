@@ -2,8 +2,8 @@
 hash::fn canonical_f32(value: f32) -> u32
 hash::fn canonical_f64(value: f64) -> u64
 hash::fn hash_str(text: &str) -> u64
-impl Clock: const DEFAULT_RATE: u32
-impl Clock: const MAX_CATCH_UP: u32
+impl Clock: const DEFAULT_RATE: u32 = 60
+impl Clock: const MAX_CATCH_UP: u32 = 8
 impl Clock: fn advance(&mut self, elapsed: Duration) -> CatchUp
 impl Clock: fn complete_tick(&mut self)
 impl Clock: fn new(rate: u32) -> Result<Self, Error>
@@ -34,7 +34,7 @@ impl IdSource: fn next_id(&mut self) -> StableId
 impl IdSource: fn state(&self) ->(u64, u64)
 impl Origin: fn near(position: WorldPos) -> Self
 impl Origin: fn position(self) -> WorldPos
-impl Rng: const ALGORITHM: &'static str
+impl Rng: const ALGORITHM: &'static str = "xoshiro256**"
 impl Rng: fn from_seed(seed: u64) -> Self
 impl Rng: fn from_state(state: [u64; 4]) -> Self
 impl Rng: fn next_u32(&mut self) -> u32
@@ -46,7 +46,7 @@ impl Rng: fn stream(world_seed: u64, name: &str) -> Self
 impl Rng: fn unit_f32(&mut self) -> f32
 impl Rng: fn unit_f64(&mut self) -> f64
 impl SplitMix64: fn next_u64(&mut self) -> u64
-impl StableId: const NONE: StableId
+impl StableId: const NONE: StableId = StableId(0)
 impl StableId: const fn get(self) -> u64
 impl StableId: const fn is_none(self) -> bool
 impl StableId: const fn new(value: u64) -> Self
@@ -65,18 +65,18 @@ impl fmt::Display for Error
 impl fmt::Display for StableId
 impl std::error::Error for Error
 rng::const fn mix64(mut x: u64) -> u64
-struct clock::CatchUp { steps: u32, dropped: Duration }
-struct clock::Clock { .. }
-struct clock::Tick(u64)
-struct error::Error { .. }
-struct hash::Hasher64 { .. }
-struct id::IdSource { .. }
-struct id::StableId(..)
+struct clock::CatchUp { steps: u32, dropped: Duration } derives(Clone, Copy, PartialEq, Eq, Debug)
+struct clock::Clock { .. } derives(Clone, Copy, PartialEq, Eq, Debug)
+struct clock::Tick(u64) derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)
+struct error::Error { .. } derives(Debug, Clone, PartialEq, Eq)
+struct hash::Hasher64 { .. } derives(Clone, Copy, Debug)
+struct id::IdSource { .. } derives(Clone, Copy, PartialEq, Eq, Debug)
+struct id::StableId(..) derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)
 struct pool::ThreadPool { .. }
-struct position::Origin(..)
-struct position::WorldPos { x: f64, y: f64, z: f64 }
-struct rng::Rng { .. }
-struct rng::SplitMix64(u64)
+struct position::Origin(..) derives(Clone, Copy, PartialEq, Debug, Default)
+struct position::WorldPos { x: f64, y: f64, z: f64 } derives(Clone, Copy, PartialEq, Debug, Default)
+struct rng::Rng { .. } derives(Clone, Copy, PartialEq, Eq, Debug)
+struct rng::SplitMix64(u64) derives(Clone, Copy, Debug)
 type error::Result<T =()> = std::result::Result<T, Error>
 use : clock::{ CatchUp, Clock, Tick }
 use : error::{ Error, Result }

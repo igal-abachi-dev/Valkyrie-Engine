@@ -16,6 +16,8 @@ pub const RUNS: usize = 5;
 /// Above these loads, in percent, the PC is not idle enough for numbers worth keeping.
 const BUSY_PROCESSOR: f64 = 10.0;
 const BUSY_GRAPHICS: f64 = 15.0;
+/// The smallest spread assumed, as a part of the median: five runs can agree by chance.
+const NOISE: f64 = 0.05;
 
 /// One named benchmark.
 struct Benchmark {
@@ -82,7 +84,8 @@ pub fn summarize(unit: &str, runs: &[f64]) -> Value {
 }
 
 /// The values that are slower than the accepted median by more than the known spread (the
-/// larger of the accepted and the present one), and accepted values that were not measured.
+/// accepted spread, at least [`NOISE`] of the median), and accepted values that were not
+/// measured. The new runs' own spread does not count: one slow run would hide the others.
 pub fn regressions(accepted: &BTreeMap<String, Value>, now: &BTreeMap<String, Value>) -> Vec<String> {
     let mut found = Vec::new();
     for (name, old) in accepted {
@@ -90,7 +93,7 @@ pub fn regressions(accepted: &BTreeMap<String, Value>, now: &BTreeMap<String, Va
             found.push(format!("{name} was not measured"));
             continue;
         };
-        let spread = old.spread.max(new.spread);
+        let spread = old.spread.max(old.median * NOISE);
         if new.median > old.median + spread {
             found.push(format!(
                 "{name}: {:.3} {} against an accepted {:.3} with a spread of {:.3}",
@@ -144,7 +147,9 @@ fn measure(benchmark: &Benchmark, force: bool) -> Result<Record> {
     let mut build = Command::new("cargo");
     build.current_dir(&root).args(["build", "--release", "--quiet", "-p", benchmark.package]);
     util::run(build.args(["--example", benchmark.example]), "fix the build")?;
-    let program = root.join("target/release/examples").join(format!("{}.exe", benchmark.example));
+    // Where that build put it: a stale program elsewhere must not be measured.
+    let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| "target".into(), std::path::PathBuf::from);
+    let program = root.join(target).join("release/examples").join(format!("{}.exe", benchmark.example));
 
     let mut warnings = Vec::new();
     // Give the build's last processes a moment to leave.
@@ -282,5 +287,9 @@ mod tests {
         assert!(regressions(&accepted, &values(&[8.0; 5])).is_empty(), "faster is fine");
         assert_eq!(regressions(&accepted, &values(&[30.4; 5])).len(), 1, "20 ms slower");
         assert_eq!(regressions(&accepted, &BTreeMap::new()), ["load was not measured"]);
+        let noisy = values(&[30.0, 30.0, 30.0, 30.0, 60.0]);
+        assert_eq!(regressions(&accepted, &noisy).len(), 1, "one wild run must not excuse the rest");
+        let steady = values(&[10.0; 5]);
+        assert!(regressions(&steady, &values(&[10.4; 5])).is_empty(), "within the assumed noise");
     }
 }

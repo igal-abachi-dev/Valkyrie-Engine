@@ -304,6 +304,9 @@ pub struct Without<C>(PhantomData<C>);
 /// Only pages where `C` was written since this system last ran. It works on whole pages, so it
 /// may include rows that did not change: use it only to skip work whose result would be the
 /// same again.
+///
+/// It does not report what is gone: a deleted entity or a removed component leaves nothing to
+/// visit. Compare [`Query::len`] or keep your own list when that matters.
 pub struct Changed<C>(PhantomData<C>);
 
 impl<C: Component> QueryFilter for With<C> {
@@ -414,6 +417,13 @@ impl<C: Component> DerefMut for PageMut<'_, C> {
 /// });
 /// # Ok::<(), valkyrie_core::Error>(())
 /// ```
+///
+/// # Row order
+///
+/// Rows come in an order that depends on what was created, deleted and changed before, so two
+/// equal worlds may visit them differently. A result must not depend on it: take random numbers
+/// for an entity from its ID and the tick (`mix64`), not from a stream in row order; add up
+/// floating point numbers in an order of their own; and break ties by `StableId`.
 ///
 /// A column cannot be kept beyond the call that lends it:
 ///

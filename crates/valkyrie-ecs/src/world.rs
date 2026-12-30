@@ -226,6 +226,17 @@ impl World {
         world
     }
 
+    pub(crate) fn copy_of(&self) -> World {
+        World {
+            registry: self.registry.clone(),
+            state: self.state.clone(),
+            stamp: self.stamp,
+            pool: self.pool.clone(),
+            instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),
+            resource_ids: self.resource_ids.clone(),
+        }
+    }
+
     /// Uses a pool of its own, for tests that compare thread counts.
     pub fn use_pool(&mut self, pool: Arc<ThreadPool>) {
         self.pool = Pool::Own(pool);

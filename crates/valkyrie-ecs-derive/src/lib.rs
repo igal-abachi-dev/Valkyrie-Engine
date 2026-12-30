@@ -5,7 +5,11 @@
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::quote;
-use syn::{Attribute, Data, DeriveInput, Expr, Fields, Lit, LitStr, Meta, Type, parse_macro_input};
+use syn::ext::IdentExt;
+use syn::{
+    Attribute, Data, DeriveInput, Expr, Fields, GenericArgument, Lit, LitStr, Meta, PathArguments, Type,
+    parse_macro_input,
+};
 
 /// Implements `valkyrie_ecs::Component` for a struct with named fields, or a unit struct used
 /// as a tag.
@@ -35,13 +39,18 @@ fn docs(attributes: &[Attribute]) -> String {
     lines.join(" ").trim().to_string()
 }
 
-/// True for numbers and arrays of numbers: the fields that have a unit.
+/// True for numbers, and arrays and lists of numbers: the fields that have a unit.
 fn is_number(ty: &Type) -> bool {
     match ty {
         Type::Array(array) => is_number(&array.elem),
-        Type::Path(path) => path.path.get_ident().is_some_and(|i| {
-            ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64"].iter().any(|n| i == n)
-        }),
+        Type::Path(path) => {
+            let Some(last) = path.path.segments.last() else { return false };
+            if let PathArguments::AngleBracketed(arguments) = &last.arguments {
+                let inside = arguments.args.iter().any(|a| matches!(a, GenericArgument::Type(t) if is_number(t)));
+                return last.ident == "List" && inside;
+            }
+            ["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64", "f32", "f64"].iter().any(|n| last.ident == n)
+        }
         _ => false,
     }
 }
@@ -122,7 +131,11 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
             ));
         }
         let units = units.unwrap_or_default();
-        let label = ident.to_string();
+        // `r#type` is written `type` in files.
+        let label = ident.unraw().to_string();
+        if !label.is_ascii() {
+            return Err(syn::Error::new_spanned(ident, "a field name is ASCII letters, digits and `_`"));
+        }
         infos.push(quote! {
             ::valkyrie_ecs::FieldInfo {
                 name: #label,

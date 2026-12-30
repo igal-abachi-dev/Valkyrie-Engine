@@ -1,6 +1,6 @@
 # Valkyrie Engine: backlog
 
-Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 120 tasks (59 stories, 61 enablers) and 500 subtasks. **Nothing has been started.** Only `valkyrie-save` exists already.
+Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 120 tasks (59 stories, 61 enablers) and 500 subtasks. Where each task stands is in its own table; `valkyrie-save` existed before it.
 
 `PLAN.md` says what we build and why; this file says what to do next. If a task shows that the plan is wrong, change the plan first and then the task. Detail here that is not in `PLAN.md`, including some of the limits, is a proposal: interface reviews and first measurements may change it.
 
@@ -38,7 +38,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | Epic | Goal | Priority | Needs | Tasks | Subtasks | Status |
 |---|---|---|---|---|---|---|
 | **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | In review |
-| **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | To do |
+| **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | In review |
 | **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | To do |
 | **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 13 | 61 | To do |
 | **M4** Game code | Agents write a small game that runs without graphics. | Critical | M3 | 8 | 36 | To do |
@@ -230,7 +230,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `core`, `ecs`, `scene` | M0-06 | You | - |
+| Enabler | Critical | In review | M | `core`, `ecs`, `scene` | M0-06 | You | Claude |
 
 **What:** Public types, function signatures and tests first, so everything after them has something fixed to build on.
 
@@ -238,10 +238,10 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-01.1 | Write the public types with `todo!()` bodies: entity, IDs, component, registry, query, system, schedule, commands, snapshot, hash, scene, patch. | Critical | - | To do |
-| M1-01.2 | Write three short example programs against them: a moving crowd, a prefab with overrides, a snapshot and restore. | High | M1-01.1 | To do |
-| M1-01.3 | Read `bevy_ecs` and `bevy_bsn` for traps we have not covered. Note the ideas in our own words. | High | M1-01.1 | To do |
-| M1-01.4 | Review with you, change, and accept the interface list. | Critical | M1-01.2, M1-01.3 | To do |
+| M1-01.1 | Write the public types with `todo!()` bodies: entity, IDs, component, registry, query, system, schedule, commands, snapshot, hash, scene, patch. | Critical | - | Done |
+| M1-01.2 | Write three short example programs against them: a moving crowd, a prefab with overrides, a snapshot and restore. | High | M1-01.1 | Done |
+| M1-01.3 | Read `bevy_ecs` and `bevy_bsn` for traps we have not covered. Note the ideas in our own words. | High | M1-01.1 | Done |
+| M1-01.4 | Review with you, change, and accept the interface list. | Critical | M1-01.2, M1-01.3 | In review |
 
 **Done when:**
 
@@ -252,19 +252,19 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-core` | M1-01 | Automatic | - |
+| Enabler | Critical | Done | M | `valkyrie-core` | M1-01 | Automatic | Claude |
 
 **What:** Small types every other crate uses. They also compile for Wasm.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-02.1 | `Error`: code, message, entity, file and line, suggested fix. Printable and convertible to JSON. | Critical | - | To do |
-| M1-02.2 | `StableId`: 64-bit, written as 16 hex digits. IDs for things spawned in play come from a seeded counter kept in the World. | Critical | - | To do |
-| M1-02.3 | `WorldPos`: three 64-bit numbers, with exact conversion to 32-bit relative to an origin and back. | High | - | To do |
-| M1-02.4 | `Tick` and `Clock`: whole ticks, 60 per second by default, any rate per game. Catching up is capped and dropped time is reported. | Critical | - | To do |
-| M1-02.5 | Random numbers: xoshiro256** seeded with SplitMix64, one stream per name. State can be saved. Test against published reference values. | High | - | To do |
-| M1-02.6 | Hashing of plain data by its bits, with one fixed rule for -0 and NaN. | High | - | To do |
-| M1-02.7 | One thread pool for the whole engine, sized once at start. Left out of the Wasm build. | High | - | To do |
+| M1-02.1 | `Error`: code, message, entity, file and line, suggested fix. Printable and convertible to JSON. | Critical | - | Done |
+| M1-02.2 | `StableId`: 64-bit, written as 16 hex digits. IDs for things spawned in play come from a seeded counter kept in the World. | Critical | - | Done |
+| M1-02.3 | `WorldPos`: three 64-bit numbers, with exact conversion to 32-bit relative to an origin and back. | High | - | Done |
+| M1-02.4 | `Tick` and `Clock`: whole ticks, 60 per second by default, any rate per game. Catching up is capped and dropped time is reported. | Critical | - | Done |
+| M1-02.5 | Random numbers: xoshiro256** seeded with SplitMix64, one stream per name. State can be saved. Test against published reference values. | High | - | Done |
+| M1-02.6 | Hashing of plain data by its bits, with one fixed rule for -0 and NaN. | High | - | Done |
+| M1-02.7 | One thread pool for the whole engine, sized once at start. Left out of the Wasm build. | High | - | Done |
 
 **Done when:**
 
@@ -275,7 +275,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | L | `valkyrie-ecs` | M1-02 | Automatic | - |
+| Enabler | Critical | Done | L | `valkyrie-ecs` | M1-02 | Automatic | Claude |
 
 **What:** Store components in pages of 1,024 rows, described well enough for agents and tools to read them by name.
 
@@ -285,12 +285,12 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-03.1 | `#[derive(Component)]` (needs a small helper crate): fixed-size plain data only, with name, units, range, default and docs. | Critical | - | To do |
-| M1-03.2 | Registry by stable name, no limit on the number of types, exported as JSON Schema. | Critical | M1-03.1 | To do |
-| M1-03.3 | Archetype tables of pages, entities as generational handles, spawn, despawn, add and remove components. | Critical | M1-03.1 | To do |
-| M1-03.4 | Change tick per page and column, set only when something is written. | High | M1-03.3 | To do |
-| M1-03.5 | Side stores for text, lists and handles. Components hold an index. Unused entries are found and freed in a fixed order. | High | M1-03.3 | To do |
-| M1-03.6 | Test the unsafe code with Miri and with random sequences checked against a simple map. | High | M1-03.3 | To do |
+| M1-03.1 | `#[derive(Component)]` (needs a small helper crate): fixed-size plain data only, with name, units, range, default and docs. | Critical | - | Done |
+| M1-03.2 | Registry by stable name, no limit on the number of types, exported as JSON Schema. | Critical | M1-03.1 | Done |
+| M1-03.3 | Archetype tables of pages, entities as generational handles, spawn, despawn, add and remove components. | Critical | M1-03.1 | Done |
+| M1-03.4 | Change tick per page and column, set only when something is written. | High | M1-03.3 | Done |
+| M1-03.5 | Side stores for text, lists and handles. Components hold an index. Unused entries are found and freed in a fixed order. | High | M1-03.3 | Done |
+| M1-03.6 | Test the unsafe code with Miri and with random sequences checked against a simple map. The store needs no unsafe code, so only the random sequences apply. | High | M1-03.3 | Done |
 
 **Done when:**
 
@@ -301,16 +301,16 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-ecs` | M1-03 | Automatic | - |
+| Enabler | Critical | Done | M | `valkyrie-ecs` | M1-03 | Automatic | Claude |
 
 **What:** Typed queries for engine code, and queries by component name for agents and scripts.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-04.1 | Queries over read, write, optional, with, without and changed-since, walking pages in order. | Critical | - | To do |
-| M1-04.2 | Refuse a system whose queries could write the same data twice. Safe code must have no way round it. | Critical | M1-04.1 | To do |
-| M1-04.3 | Parallel walk by page on the shared thread pool. Results are gathered in page order. | High | M1-04.1 | To do |
-| M1-04.4 | Queries by name, returning typed values, used by the command layer and scripts. | High | M1-04.1 | To do |
+| M1-04.1 | Queries over read, write, optional, with, without and changed-since, walking pages in order. | Critical | - | Done |
+| M1-04.2 | Refuse a system whose queries could write the same data twice. Safe code must have no way round it. | Critical | M1-04.1 | Done |
+| M1-04.3 | Parallel walk by page on the shared thread pool. Results are gathered in page order. | High | M1-04.1 | Done |
+| M1-04.4 | Queries by name, returning typed values, used by the command layer and scripts. | High | M1-04.1 | Done |
 
 **Done when:**
 
@@ -321,7 +321,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-ecs` | M1-04 | Automatic | - |
+| Enabler | Critical | Done | M | `valkyrie-ecs` | M1-04 | Automatic | Claude |
 
 **What:** Run systems in parallel where that is safe, and stop at startup where the order is not stated.
 
@@ -329,12 +329,12 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-05.1 | Each system declares what it reads and writes, worked out from its queries. Order is stated with before and after. | Critical | - | To do |
-| M1-05.2 | Two systems that touch the same data without a stated order: error at startup, naming both systems and the component. | Critical | M1-05.1 | To do |
-| M1-05.3 | Run in parallel groups. Single-threaded mode runs the same order. | High | M1-05.1 | To do |
-| M1-05.4 | Deferred creation and deletion, applied at fixed points, in system order and then request order. | Critical | M1-05.1 | To do |
-| M1-05.5 | Single-value resources and events with a fixed reading order. | High | M1-05.4 | To do |
-| M1-05.6 | Print the schedule as text and as a graph, so an agent can see why something ran when it did. | Medium | M1-05.1 | To do |
+| M1-05.1 | Each system declares what it reads and writes, worked out from its queries. Order is stated with before and after. | Critical | - | Done |
+| M1-05.2 | Two systems that touch the same data without a stated order: error at startup, naming both systems and the component. | Critical | M1-05.1 | Done |
+| M1-05.3 | Run in parallel groups. Single-threaded mode runs the same order. | High | M1-05.1 | Done |
+| M1-05.4 | Deferred creation and deletion, applied at fixed points, in system order and then request order. | Critical | M1-05.1 | Done |
+| M1-05.5 | Single-value resources and events with a fixed reading order. | High | M1-05.4 | Done |
+| M1-05.6 | Print the schedule as text and as a graph, so an agent can see why something ran when it did. | Medium | M1-05.1 | Done |
 
 **Done when:**
 
@@ -344,7 +344,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-ecs` | M1-05 | Automatic | - |
+| Enabler | Critical | Done | M | `valkyrie-ecs` | M1-05 | Automatic | Claude |
 
 **What:** Copy the World cheaply, bring it back, and compare two worlds with one number.
 
@@ -352,10 +352,10 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-06.1 | Snapshots share pages and copy a page only when it is written. Side stores, resources, clock and random streams are included. | Critical | - | To do |
-| M1-06.2 | Restore, including entity handles and the ID counter. | Critical | M1-06.1 | To do |
-| M1-06.3 | Hash each entity by `StableId` and combine so that row order does not matter. Hash only pages that changed. | Critical | - | To do |
-| M1-06.4 | Find the first difference between two worlds: tick, entity, component, field and both values. | High | M1-06.3 | To do |
+| M1-06.1 | Snapshots share pages and copy a page only when it is written. Side stores, resources, clock and random streams are included. | Critical | - | Done |
+| M1-06.2 | Restore, including entity handles and the ID counter. | Critical | M1-06.1 | Done |
+| M1-06.3 | Hash each entity by `StableId` and combine so that row order does not matter. Hash only pages that changed. | Critical | - | Done |
+| M1-06.4 | Find the first difference between two worlds: tick, entity, component, field and both values. | High | M1-06.3 | Done |
 
 **Done when:**
 
@@ -366,7 +366,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valkyrie-scene` | M1-03 | Automatic | - |
+| Story | Critical | Done | M | `valkyrie-scene` | M1-03 | Automatic | Claude |
 
 **What:** As an agent, I can read, edit and merge a scene as text.
 
@@ -374,12 +374,12 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-07.1 | Write the format down: sorted by `StableId`, one field per line, a blank line after each field, exact text for numbers. Include a version line. | Critical | - | To do |
-| M1-07.2 | Parser that names file, line and field for every mistake, and reports all mistakes at once. | Critical | M1-07.1 | To do |
-| M1-07.3 | Writer whose output never depends on memory order. Numbers must read back to the same bits. | Critical | M1-07.1 | To do |
-| M1-07.4 | Load creates entities sorted by `StableId`. An unknown component is an error with the nearest known name. | High | M1-07.2 | To do |
-| M1-07.5 | Versioned components, with a function that upgrades old data on load. | Medium | M1-07.2 | To do |
-| M1-07.6 | Feed the parser random and broken text: it must return errors and never crash. | Medium | M1-07.2 | To do |
+| M1-07.1 | Write the format down: sorted by `StableId`, one field per line, a blank line after each field, exact text for numbers. Include a version line. | Critical | - | Done |
+| M1-07.2 | Parser that names file, line and field for every mistake, and reports all mistakes at once. | Critical | M1-07.1 | Done |
+| M1-07.3 | Writer whose output never depends on memory order. Numbers must read back to the same bits. | Critical | M1-07.1 | Done |
+| M1-07.4 | Load creates entities sorted by `StableId`. An unknown component is an error with the nearest known name. | High | M1-07.2 | Done |
+| M1-07.5 | Versioned components, with a function that upgrades old data on load. | Medium | M1-07.2 | Done |
+| M1-07.6 | Feed the parser random and broken text: it must return errors and never crash. | Medium | M1-07.2 | Done |
 
 **Done when:**
 
@@ -390,7 +390,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-scene` | M1-07 | Automatic | - |
+| Story | High | Done | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
 
 **What:** As an agent, I can define a street lamp once, place it a thousand times, and change one copy.
 
@@ -398,11 +398,11 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-08.1 | Parent component, with an error for loops and missing parents. | High | - | To do |
-| M1-08.2 | Things that never move get their final position once, at load. Moving trees are updated each tick, and only if something moved. | High | M1-08.1 | To do |
-| M1-08.3 | A prefab is a scene file. A copy names it and stores only what differs. Prefabs can contain prefabs; loops are refused. | High | - | To do |
-| M1-08.4 | List, apply and revert overrides one at a time. | High | M1-08.3 | To do |
-| M1-08.5 | IDs inside a copy come from the copy's ID and the ID in the prefab, so they stay the same on every load. | Medium | M1-08.3 | To do |
+| M1-08.1 | Parent component, with an error for loops and missing parents. | High | - | Done |
+| M1-08.2 | Things that never move get their final position once, at load. Moving trees are updated each tick, and only if something moved. | High | M1-08.1 | Done |
+| M1-08.3 | A prefab is a scene file. A copy names it and stores only what differs. Prefabs can contain prefabs; loops are refused. | High | - | Done |
+| M1-08.4 | List, apply and revert overrides one at a time. | High | M1-08.3 | Done |
+| M1-08.5 | IDs inside a copy come from the copy's ID and the ID in the prefab, so they stay the same on every load. | Medium | M1-08.3 | Done |
 
 **Done when:**
 
@@ -413,7 +413,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-scene` | M1-07 | Automatic | - |
+| Story | High | Done | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
 
 **What:** As one of several agents, I can change a scene without losing anyone else's work.
 
@@ -421,11 +421,11 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-09.1 | Difference between two scenes as a list of changes by entity, component and field. | High | - | To do |
-| M1-09.2 | Apply a patch with an expected revision. A stale patch is refused with the current value. | High | M1-09.1 | To do |
-| M1-09.3 | Check a patch without applying it. | High | M1-09.1 | To do |
-| M1-09.4 | Three-way merge by field. A real conflict is marked with both values. | High | M1-09.1 | To do |
-| M1-09.5 | Port the 800 merge cases from the spike as tests. | High | M1-09.4 | To do |
+| M1-09.1 | Difference between two scenes as a list of changes by entity, component and field. | High | - | Done |
+| M1-09.2 | Apply a patch with an expected revision. A stale patch is refused with the current value. | High | M1-09.1 | Done |
+| M1-09.3 | Check a patch without applying it. | High | M1-09.1 | Done |
+| M1-09.4 | Three-way merge by field. A real conflict is marked with both values. | High | M1-09.1 | Done |
+| M1-09.5 | Port the 800 merge cases from the spike as tests. | High | M1-09.4 | Done |
 
 **Done when:**
 

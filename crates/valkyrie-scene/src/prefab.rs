@@ -57,6 +57,10 @@ pub(crate) struct Part {
     pub block: Block,
     /// The file that defines it.
     pub file: String,
+    /// Keys whose line was written in another file, such as an override in a prefab of prefabs.
+    pub sources: BTreeMap<String, String>,
+    /// Components removed on the way: the name and where it says so.
+    pub removals: Vec<(String, String, u32)>,
 }
 
 /// Component name of a line key.
@@ -65,16 +69,17 @@ pub(crate) fn component_of(key: &str) -> &str {
     key.split_once('.').map_or(key, |(component, _)| component)
 }
 
-/// Lays the override lines of a copy over the lines of the prefab.
-pub(crate) fn override_block(block: &mut Block, over: &Block) {
-    for (key, line) in &over.lines {
-        if key == PREFAB {
-            continue;
-        }
-        if let Some(component) = key.strip_prefix('-') {
-            block.lines.retain(|k, _| component_of(k) != component);
-        } else {
-            block.lines.insert(key.clone(), line.clone());
+impl Part {
+    /// Lays the override lines of a copy, written in `file`, over the part.
+    pub(crate) fn lay(&mut self, over: &Block, file: &str) {
+        for (key, line) in over.lines.iter().filter(|(key, _)| *key != PREFAB) {
+            if let Some(component) = key.strip_prefix('-') {
+                self.block.lines.retain(|k, _| component_of(k) != component);
+                self.removals.push((component.to_string(), file.to_string(), line.line));
+            } else {
+                self.block.lines.insert(key.clone(), line.clone());
+                self.sources.insert(key.clone(), file.to_string());
+            }
         }
     }
 }
@@ -126,7 +131,24 @@ pub(crate) fn expand(prefabs: &dyn Prefabs, name: &str, open: &mut BTreeSet<Stri
             .at(&file, block.line));
         }
         match block.prefab() {
-            None => parts.push(Part { address: vec![id], inner: id, block: block.clone(), file: file.clone() }),
+            None => {
+                if let Some((key, line)) = block.lines.iter().find(|(k, _)| k.starts_with('-')) {
+                    return Err(Error::new(
+                        "scene.not_a_copy",
+                        format!("`{key}` removes from nothing"),
+                        "only a prefab copy removes components",
+                    )
+                    .at(&file, line.line));
+                }
+                parts.push(Part {
+                    address: vec![id],
+                    inner: id,
+                    block: block.clone(),
+                    file: file.clone(),
+                    sources: BTreeMap::new(),
+                    removals: Vec::new(),
+                });
+            }
             Some(nested) => {
                 let inside = expand(prefabs, nested, open)?;
                 let map: BTreeMap<StableId, StableId> = inside
@@ -136,7 +158,7 @@ pub(crate) fn expand(prefabs: &dyn Prefabs, name: &str, open: &mut BTreeSet<Stri
                 for mut part in inside {
                     remap(&mut part.block, &map);
                     if part.address.is_empty() {
-                        override_block(&mut part.block, block);
+                        part.lay(block, &file);
                         part.address = vec![id];
                         part.inner = id;
                     } else {
@@ -159,7 +181,7 @@ pub(crate) fn expand(prefabs: &dyn Prefabs, name: &str, open: &mut BTreeSet<Stri
     for (at, block) in document.entities.iter().filter(|(at, _)| at.0.len() > 1) {
         let part =
             parts.iter_mut().find(|p| p.address == at.0).ok_or_else(|| missing_part(at, name).at(&file, block.line))?;
-        override_block(&mut part.block, block);
+        part.lay(block, &file);
     }
     // The root comes first and has no address.
     let index = parts.iter().position(|p| p.inner == root).expect("the root is among the parts");
@@ -228,6 +250,15 @@ fn take(document: &mut Document, at: &Path, key: &str) -> Result<Option<Raw>> {
     Ok(line.value)
 }
 
+/// The first reference in `value` that is not among the copy's entities.
+fn points_outside(value: &Raw, inside: &BTreeMap<StableId, StableId>) -> Option<StableId> {
+    match value {
+        Raw::Id(id) => (!id.is_none() && !inside.contains_key(id)).then_some(*id),
+        Raw::List(items) => items.iter().find_map(|item| points_outside(item, inside)),
+        _ => None,
+    }
+}
+
 /// Gives the copy the prefab's value again.
 pub fn revert(document: &mut Document, at: &Path, key: &str) -> Result<()> {
     if key == PREFAB {
@@ -237,6 +268,9 @@ pub fn revert(document: &mut Document, at: &Path, key: &str) -> Result<()> {
 }
 
 /// Moves one override into the prefab, so that every copy gets it. Returns the changed prefab.
+///
+/// A reference must point inside the copy, because it is written as one inside the prefab, and
+/// the prefab's data of that component must be of the scene's version.
 pub fn apply(document: &mut Document, prefabs: &dyn Prefabs, at: &Path, key: &str) -> Result<Document> {
     let copy = at.0[0];
     let name = copy_of(document, copy)?.to_string();
@@ -245,14 +279,46 @@ pub fn apply(document: &mut Document, prefabs: &dyn Prefabs, at: &Path, key: &st
     let mut prefab = prefabs.prefab(&name)?;
     // In the prefab's own file the root is addressed by its ID.
     let target = if at.0.len() == 1 { Path::of(part.inner) } else { Path(at.0[1..].to_vec()) };
-    let value = take(document, at, key)?;
-    let block = prefab.entities.entry(target.clone()).or_default();
-    match key.strip_prefix('-') {
-        // A nested override keeps the removal; the prefab's own block just loses the lines.
-        Some(component) if target.0.len() == 1 && block.prefab().is_none() => {
-            block.lines.retain(|k, _| component_of(k) != component);
-        }
-        _ => block.set(key, value),
+
+    let component = component_of(key);
+    let version = |d: &Document| d.versions.get(component).copied().unwrap_or(1);
+    let has_data =
+        prefab.entities.values().any(|b| b.lines.keys().any(|k| !k.starts_with('-') && component_of(k) == component));
+    if has_data && version(&prefab) != version(document) {
+        return Err(Error::new(
+            "scene.upgrade_first",
+            format!("`{name}` holds `{component}` of version {}, the scene of {}", version(&prefab), version(document)),
+            "bring both up to date with `upgrade` and write them before applying",
+        ));
     }
+
+    // The copy's IDs, back to the ones the prefab's file uses.
+    let new_id = |p: &Part| if p.address.is_empty() { copy } else { copy.derive(p.inner) };
+    let back: BTreeMap<StableId, StableId> = parts.iter().map(|p| (new_id(p), p.inner)).collect();
+    let mut written = document.entities.get(at).and_then(|b| b.lines.get(key)).and_then(|l| l.value.clone());
+    if let Some(outside) = written.as_ref().and_then(|v| points_outside(v, &back)) {
+        return Err(Error::new(
+            "scene.points_outside",
+            format!("`{key}` names {outside}, which is not part of this copy"),
+            "point it at an entity of the copy, or keep it as an override",
+        ));
+    }
+    if let Some(value) = &mut written {
+        map_ids(value, &back);
+    }
+
+    take(document, at, key)?;
+    if version(document) > 1 {
+        prefab.versions.insert(component.to_string(), version(document));
+    }
+    let block = prefab.entities.entry(target.clone()).or_default();
+    if let Some(removed) = key.strip_prefix('-') {
+        block.lines.retain(|k, _| component_of(k) != removed);
+        // The prefab's own entity only loses the lines; a copy inside it has to keep saying so.
+        if target.0.len() == 1 && block.prefab().is_none() {
+            return Ok(prefab);
+        }
+    }
+    block.set(key, written);
     Ok(prefab)
 }

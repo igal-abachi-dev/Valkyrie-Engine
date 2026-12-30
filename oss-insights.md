@@ -52,6 +52,15 @@ This document describes both at concept level only, and the API names below are 
 - No authentication found. It binds to localhost by default.
 - No physics, navigation, networking or scripting crate.
 
+**Traps in `bevy_ecs` and `bevy_bsn` that shaped milestone 1** (M1-01.3, in our words)
+- Change detection is a stamp per system run, not per simulation tick, and each system keeps when it last ran. Otherwise a change made after a system ran in the same tick is missed.
+- A row moved by a delete or a new component marks where it lands as changed.
+- "Changed" may report too much, so use it only for work that gives the same result again. Stamp a column only when a system takes a writable view of it.
+- A spawned entity gets its ID when the command is applied, not when it is asked for.
+- Ordering against a system that does not exist is an error, not something ignored.
+- Two queries that exclude each other by a filter may write the same component.
+- A scene parser must require the end of the file, count lines from 1, refuse duplicates, merge markers and numbers too large for their type, and limit how deep lists nest.
+
 ### 3.2 Godot (4.9-dev)
 
 **Take**
@@ -301,3 +310,16 @@ Read on 2026-12-30 from presets and setting descriptions in `OSS/`, to our own d
 | Trace clouds at quarter resolution and rebuild | Volumetric render target | Sky dome, an eighth of the rows per frame (0.3 ms) | None: already cheap |
 
 The Unity folder holds C# bindings and editor code only. Its renderer and shaders are not there, so it adds nothing to this table.
+
+## 10. Scheduling ideas from Orion-OS
+
+Orion-OS (BSD-3, ours) has a kernel scheduler for one processor core: priority bands, a cap on consecutive high-priority turns, priority lent to whoever is waited for, and nested processor-time budgets. It has no work stealing and no job graph, so it is not a model for the thread pool. For later:
+
+- Simulation work goes before background work such as streaming, with a burst limit so that background work still moves (M7).
+- A thread that waits for tasks runs tasks instead of sleeping (M3-02; sleeping PhysX workers gave 57 ms steps).
+- Time budgets per part of a tick, with overruns counted, are for reports (M2-10). Time never decides what is simulated.
+- Which cores share a cache may matter on hybrid processors. Measure before doing anything about it.
+
+From the .NET thread pool: our `rayon` pool already has per-worker queues and stealing. .NET grows and shrinks its pool to hide blocked threads, which is too slow for a tick; we block no pool thread and give file and network waits their own. It uses no fibers, and neither do we (PhysX needs full stacks). State that flows along with work, like `ExecutionContext`, would be a hidden input to the simulation: tick and system name are passed explicitly.
+
+From the `dotnet/runtime` sources (MIT; read in summary, the queue file only in part): an idle worker spins about 35 µs (1,024 spins of about 35 ns) before sleeping, because waking costs about 10 µs; parked threads are woken newest first; only one wake request is outstanding at a time; the owner of a queue pushes and pops without a lock and thieves only try the lock; hot fields sit on their own cache lines. To try in M3-02: keep workers spinning between the phases of a PhysX step.

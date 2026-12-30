@@ -1,4 +1,4 @@
-//! The recorded run in `tests/replays/` must still come out, on 1 and on 8 threads. A change
+//! The recorded run in `tests/replays/` must still come out, on 1, 8 and 16 threads. A change
 //! that alters results on purpose records it again:
 //!
 //! `cargo run --release --example workload -- --ticks 10000 --record tests/replays/workload.replay`
@@ -19,7 +19,7 @@ fn the_recorded_run_comes_out_the_same() {
     let recorded = Recording::parse(&std::fs::read_to_string(path).expect("the recording")).unwrap();
     assert_eq!(recorded.header["entities"], sim::ENTITIES.to_string());
     assert_eq!(recorded.hashes.len(), 10_000);
-    for threads in [1, 8] {
+    for threads in [1, 8, 16] {
         let mut world = sim::world(sim::ENTITIES);
         world.use_pool(Arc::new(ThreadPool::new(threads).unwrap()));
         let mut schedule = sim::schedule();

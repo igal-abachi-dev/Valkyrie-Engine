@@ -2,12 +2,14 @@
 //! an error before the first tick, never a matter of chance.
 
 use crate::commands::CommandBuffer;
+use crate::log::{LogBuffer, LogLine, Logs};
 use crate::query::{QueryPlan, Request, distribute};
 use crate::system::{Access, Given, Grant, IntoSystem, Setup, System, Time};
 use crate::world::World;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
-use valkyrie_core::{Error, Result};
+use std::time::{Duration, Instant};
+use valkyrie_core::{Error, Result, Tick};
 
 struct Node {
     name: String,
@@ -16,8 +18,22 @@ struct Node {
     after: Vec<String>,
     access: Vec<Access>,
     commands: CommandBuffer,
+    log: LogBuffer,
+    took: Duration,
     last_run: u64,
 }
+
+/// The stamps one system's writes carry, for [`Schedule::wrote`].
+struct Written {
+    first: u64,
+    last: u64,
+    node: usize,
+    commands: bool,
+    tick: Tick,
+}
+
+/// How many such ranges are kept.
+const HISTORY: usize = 8192;
 
 /// States the order of the system just added.
 pub struct SystemConfig<'a>(&'a mut Node);
@@ -83,6 +99,7 @@ pub struct Schedule {
     groups: Vec<Vec<usize>>,
     /// The World the groups and accesses belong to.
     built_for: Option<u64>,
+    history: VecDeque<Written>,
 }
 
 impl Schedule {
@@ -102,6 +119,8 @@ impl Schedule {
             after: Vec::new(),
             access: Vec::new(),
             commands: CommandBuffer::default(),
+            log: Vec::new(),
+            took: Duration::ZERO,
             last_run: 0,
         });
         SystemConfig(self.nodes.last_mut().expect("just added"))
@@ -227,15 +246,56 @@ impl Schedule {
         world.state.resources.iter_mut().for_each(|r| r.start_tick());
         let time = Time { tick: world.state.clock.tick(), step_seconds: world.state.clock.step_seconds() };
         for group in &self.groups {
+            let first = world.stamp + 1;
             run_group(&mut self.nodes, group, world, time);
+            for (s, &node) in group.iter().enumerate() {
+                let stamp = first + s as u64;
+                self.history.push_back(Written { first: stamp, last: stamp, node, commands: false, tick: time.tick });
+            }
         }
         let mut result = Ok(());
         for &i in self.groups.iter().flatten() {
+            let first = world.stamp + 1;
             let applied = self.nodes[i].commands.apply(world);
             result = result.and(applied);
+            if world.stamp >= first {
+                let last = world.stamp;
+                self.history.push_back(Written { first, last, node: i, commands: true, tick: time.tick });
+            }
+            for (level, entity, code, message) in std::mem::take(&mut self.nodes[i].log) {
+                if world.resource::<Logs>().is_none() {
+                    world.insert_resource(Logs::default());
+                }
+                let line = LogLine {
+                    number: 0,
+                    tick: time.tick,
+                    level,
+                    system: self.nodes[i].name.clone(),
+                    entity,
+                    code,
+                    message,
+                };
+                world.resource_mut::<Logs>().expect("inserted above").push(line);
+            }
         }
+        let extra = self.history.len().saturating_sub(HISTORY);
+        self.history.drain(..extra);
         world.state.clock.complete_tick();
         result
+    }
+
+    /// How long each system took in the last tick, in name order. For reports only.
+    pub fn timings(&self) -> Vec<(&str, Duration)> {
+        let mut all: Vec<(&str, Duration)> = self.nodes.iter().map(|n| (n.name.as_str(), n.took)).collect();
+        all.sort_unstable_by_key(|(name, _)| *name);
+        all
+    }
+
+    /// The system whose write carries this stamp, when it was recent: its name, whether it
+    /// wrote through its commands, and the tick.
+    pub fn wrote(&self, stamp: u64) -> Option<(&str, bool, Tick)> {
+        let found = self.history.iter().rev().find(|w| w.first <= stamp && stamp <= w.last)?;
+        Some((self.nodes.get(found.node)?.name.as_str(), found.commands, found.tick))
     }
 
     /// The groups and what each system touches, as text. Build first.
@@ -405,10 +465,15 @@ fn run_group(nodes: &mut [Node], group: &[usize], world: &mut World, time: Time)
         .map(|(s, (node, grants))| {
             let stamp = first_stamp + s as u64;
             let grants = grants.into_iter().map(|g| g.expect("every access was granted")).collect();
-            let given = Given::new(grants, &mut node.commands, entities, pool, time, stamp);
+            let given = Given::new(grants, &mut node.commands, &mut node.log, entities, pool, time, stamp);
             node.last_run = stamp;
-            (&mut node.system, given)
+            (&mut node.system, given, &mut node.took)
         })
         .collect();
-    pool.for_each(jobs, |(system, given)| system.run(given));
+    pool.for_each(jobs, |(system, given, took)| {
+        // Measured for reports; nothing is decided by it.
+        let start = Instant::now();
+        system.run(given);
+        *took = start.elapsed();
+    });
 }

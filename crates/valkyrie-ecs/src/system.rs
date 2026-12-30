@@ -1,6 +1,7 @@
 //! A system is a function whose parameters say what it reads and writes.
 
 use crate::commands::{CommandBuffer, Commands};
+use crate::log::LogBuffer;
 use crate::query::{PageView, Query, QueryData, QueryFilter, QueryPlan};
 use crate::resource::{AnyResource, Events, Resource};
 use crate::world::{Entities, World};
@@ -29,11 +30,20 @@ pub struct Setup<'a> {
     pub(crate) name: &'a str,
     pub(crate) access: Vec<Access>,
     commands: bool,
+    log: bool,
 }
 
 impl<'a> Setup<'a> {
     pub(crate) fn new(world: &'a mut World, name: &'a str) -> Self {
-        Setup { world, name, access: Vec::new(), commands: false }
+        Setup { world, name, access: Vec::new(), commands: false, log: false }
+    }
+
+    pub(crate) fn take_log(&mut self) -> Result<()> {
+        if self.log {
+            return Err(Error::new("ecs.two_logs", "a system has one log", "take Log once"));
+        }
+        self.log = true;
+        Ok(())
     }
 }
 
@@ -41,6 +51,7 @@ impl<'a> Setup<'a> {
 pub struct Given<'w> {
     grants: std::vec::IntoIter<Grant<'w>>,
     commands: Option<&'w mut CommandBuffer>,
+    log: Option<&'w mut LogBuffer>,
     entities: &'w Entities,
     pool: &'w ThreadPool,
     time: Time,
@@ -51,12 +62,17 @@ impl<'w> Given<'w> {
     pub(crate) fn new(
         grants: Vec<Grant<'w>>,
         commands: &'w mut CommandBuffer,
+        log: &'w mut LogBuffer,
         entities: &'w Entities,
         pool: &'w ThreadPool,
         time: Time,
         stamp: u64,
     ) -> Self {
-        Given { grants: grants.into_iter(), commands: Some(commands), entities, pool, time, stamp }
+        Given { grants: grants.into_iter(), commands: Some(commands), log: Some(log), entities, pool, time, stamp }
+    }
+
+    pub(crate) fn log(&mut self) -> &'w mut LogBuffer {
+        self.log.take().expect("taken once, as setup checked")
     }
 
     fn grant(&mut self) -> Grant<'w> {

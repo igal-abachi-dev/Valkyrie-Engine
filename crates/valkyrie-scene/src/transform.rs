@@ -91,6 +91,8 @@ struct Tree {
     since: u64,
     children: BTreeMap<StableId, Vec<StableId>>,
     parented: usize,
+    /// Parents without a Transform: nothing marks them when they gain or lose it.
+    bare: BTreeSet<StableId>,
 }
 
 impl Resource for Tree {
@@ -189,29 +191,40 @@ pub fn propagate(world: &mut World) -> Result<()> {
         tree.children = children;
         tree.parented = parented;
     }
-    // A parent that was deleted leaves its children's pages untouched.
+    // A parent that was deleted, or that gained or lost its Transform, leaves its children's
+    // pages untouched.
     let tree = world.resource::<Tree>().expect("inserted above");
+    let mut bare = BTreeSet::new();
     for (parent, children) in &tree.children {
-        if world.entity(*parent).is_none() {
-            moved.extend(children);
+        match world.entity(*parent) {
+            None => moved.extend(children),
+            Some(entity) if world.get::<Transform>(entity).is_none() => {
+                bare.insert(*parent);
+            }
+            Some(_) => {}
         }
     }
+    for parent in bare.symmetric_difference(&tree.bare) {
+        moved.extend(tree.children.get(parent).into_iter().flatten());
+    }
+    world.resource_mut::<Tree>().expect("inserted above").bare = bare;
 
     let mut known = BTreeMap::new();
     let mut work: Vec<StableId> = moved.iter().copied().collect();
     while let Some(id) = work.pop() {
         let Some(entity) = world.entity(id) else { continue };
-        if world.get::<Transform>(entity).is_none() {
-            continue;
-        }
+        // Also finds loops, so that a loop of bare parents cannot go round for ever.
         let global = global_of(world, id, &mut known)?;
-        if world.get::<GlobalTransform>(entity) == Some(&global) {
-            continue;
-        }
-        match world.get_mut::<GlobalTransform>(entity) {
-            Some(current) => *current = global,
-            None => {
-                world.insert(entity, global)?;
+        // A node without a Transform has no place of its own but passes its parent's on.
+        if world.get::<Transform>(entity).is_some() {
+            if world.get::<GlobalTransform>(entity) == Some(&global) {
+                continue;
+            }
+            match world.get_mut::<GlobalTransform>(entity) {
+                Some(current) => *current = global,
+                None => {
+                    world.insert(entity, global)?;
+                }
             }
         }
         let children = world.resource::<Tree>().expect("inserted above").children.get(&id);

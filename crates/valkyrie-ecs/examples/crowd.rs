@@ -2,7 +2,8 @@
 //!
 //! `cargo run --release --example crowd -p valkyrie-ecs`
 
-use valkyrie_ecs::{Commands, Component, Entity, Query, Random, Schedule, Time, World};
+use valkyrie_core::{SplitMix64, mix64};
+use valkyrie_ecs::{Commands, Component, Entity, Query, Schedule, StableId, Time, World};
 
 /// Where a walker stands.
 #[derive(Component, Clone, Copy, Default)]
@@ -20,11 +21,14 @@ struct Heading {
     by: [f32; 2],
 }
 
-fn wander(mut walkers: Query<&mut Heading>, mut random: Random) {
-    walkers.for_each_page(|mut headings| {
-        for heading in headings.iter_mut() {
+fn wander(mut walkers: Query<(StableId, &mut Heading)>, time: Time) {
+    walkers.par_for_each_page(|(ids, mut headings)| {
+        for (id, heading) in ids.iter().zip(headings.iter_mut()) {
+            // Numbers from the walker and the tick, so the order of rows does not matter.
+            let mut random = SplitMix64(mix64(id.get()) ^ time.tick.0);
             for axis in &mut heading.by {
-                *axis = (*axis + random.range_f32(-0.2, 0.2)).clamp(-3.0, 3.0);
+                let turn = (random.next_u64() % 401) as f32 / 1000.0 - 0.2;
+                *axis = (*axis + turn).clamp(-3.0, 3.0);
             }
         }
     });

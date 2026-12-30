@@ -7,7 +7,7 @@ use common::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
 use valkyrie_core::{Rng, StableId};
-use valkyrie_ecs::{Entity, PAGE_ROWS, Value, World};
+use valkyrie_ecs::{Commands, Component, Entity, Events, Log, PAGE_ROWS, Query, Schedule, Value, World};
 
 #[derive(Clone, Default, PartialEq, Debug)]
 struct Plain {
@@ -326,4 +326,168 @@ fn the_kept_page_hashes_never_go_stale() {
         world.state_hash()
     };
     assert_eq!(run(true), run(false));
+}
+
+#[derive(Clone)]
+struct Cache;
+
+impl valkyrie_ecs::Resource for Cache {
+    const NAME: &'static str = "Cache";
+    fn hash(&self, _: &mut valkyrie_ecs::Hasher64) {}
+}
+
+#[derive(Clone)]
+struct Score(u64);
+
+impl valkyrie_ecs::Resource for Score {
+    const NAME: &'static str = "Score";
+    fn hash(&self, hasher: &mut valkyrie_ecs::Hasher64) {
+        hasher.write_u64(self.0);
+    }
+}
+
+#[derive(Clone)]
+struct Wind(u64);
+
+impl valkyrie_ecs::Resource for Wind {
+    const NAME: &'static str = "Wind";
+    fn hash(&self, hasher: &mut valkyrie_ecs::Hasher64) {
+        hasher.write_u64(self.0);
+    }
+}
+
+/// A cache made after a snapshot must not make the restored World differ, and neither must the
+/// order in which resources were inserted.
+#[test]
+fn only_resources_with_state_count() {
+    let mut world = World::new(1);
+    let before = world.snapshot();
+    let hash = world.state_hash();
+    world.insert_resource(Cache);
+    world.insert_resource(Events::<u32>::default());
+    assert_eq!(world.state_hash(), hash);
+    world.restore(&before);
+    assert_eq!(world.state_hash(), hash);
+
+    let mut a = World::new(1);
+    a.insert_resource(Score(1));
+    a.insert_resource(Wind(2));
+    let mut b = World::new(1);
+    b.insert_resource(Wind(2));
+    b.insert_resource(Cache);
+    b.insert_resource(Score(1));
+    assert_eq!(a.state_hash(), b.state_hash());
+    assert_eq!(a.first_difference(&b), None);
+    b.insert_resource(Score(2));
+    assert_eq!(a.first_difference(&b).unwrap().what, "resource Score");
+    b.insert_resource(Score(1));
+    *b.clock_mut() = valkyrie_core::Clock::new(30).unwrap();
+    assert_eq!(a.first_difference(&b).unwrap().what, "tick rate");
+    assert_ne!(a.state_hash(), b.state_hash());
+}
+
+#[test]
+fn one_failing_command_does_not_drop_the_rest() {
+    fn work(mut commands: Commands) {
+        commands.spawn_with_id(StableId::new(1), (Position::default(),));
+        commands.spawn_with_id(StableId::new(2), (Position::default(),));
+    }
+    fn more(mut commands: Commands) {
+        commands.spawn_with_id(StableId::new(3), (Position::default(),));
+    }
+    let mut world = World::new(1);
+    world.spawn_with_id(StableId::new(1), (Position::default(),)).unwrap();
+    let mut schedule = Schedule::new();
+    schedule.add("work", work);
+    schedule.add("more", more).after("work");
+    let error = schedule.run(&mut world).unwrap_err();
+    assert_eq!(error.code(), "ecs.duplicate_id");
+    assert_eq!(world.len(), 3);
+}
+
+/// `max = 0.1` allows the f32 nearest to 0.1.
+#[test]
+fn a_float_field_takes_its_own_limit() {
+    let mut world = World::new(1);
+    let entity = world.spawn((Share::default(),)).unwrap();
+    world.set_field(entity, "Share", "part", &Value::F32(0.1)).unwrap();
+    let over = world.set_field(entity, "Share", "part", &Value::F32(0.100_001)).unwrap_err();
+    assert_eq!(over.code(), "ecs.out_of_range");
+    let fields: Vec<&str> =
+        world.registry().info(world.registry().named("Share").unwrap()).fields.iter().map(|f| f.name).collect();
+    assert_eq!(fields, ["part", "list", "type"]);
+}
+
+/// A share of something.
+#[derive(Component, Clone, Copy, Default)]
+struct Share {
+    /// Of one.
+    #[field(units = "1", min = 0.0, max = 0.1)]
+    part: f32,
+    /// More of them.
+    #[field(units = "1")]
+    list: valkyrie_ecs::List<f32>,
+    /// A raw name is written without `r#`.
+    #[field(units = "1")]
+    r#type: u32,
+}
+
+#[test]
+fn a_fork_goes_its_own_way_and_the_parts_say_where() {
+    let mut world = World::new(4);
+    for _ in 0..3000 {
+        world.spawn((Position::default(), Health::default())).unwrap();
+    }
+    let mut branch = world.fork();
+    assert_eq!(branch.state_parts(), world.state_parts());
+    let id = branch.ids().nth(5).unwrap();
+    let entity = branch.entity(id).unwrap();
+    let before = branch.change_stamp();
+    branch.get_mut::<Health>(entity).unwrap().points = 9;
+    assert!(branch.last_write(entity, "Health").unwrap() > before);
+    assert!(branch.last_write(entity, "Position").unwrap() <= before);
+    let original = world.entity(id).unwrap();
+    assert_eq!(world.get::<Health>(original).unwrap().points, Health::default().points);
+    let differing: Vec<String> = world
+        .state_parts()
+        .into_iter()
+        .filter(|part| !branch.state_parts().contains(part))
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(differing, ["Health"]);
+    let memory = world.memory();
+    assert!(memory.contains(&("Health", 3000 * std::mem::size_of::<Health>())), "{memory:?}");
+}
+
+#[test]
+fn logs_and_writers_come_in_schedule_order() {
+    fn first(mut log: Log, mut all: Query<&mut Health>) {
+        all.for_each_page(|mut page| page[0].points += 1);
+        log.info(None, "first");
+    }
+    fn second(mut log: Log) {
+        log.error(&valkyrie_core::Error::new("test.oops", "broke", "mend it"));
+    }
+    let mut world = World::new(1);
+    let entity = world.spawn((Health::default(),)).unwrap();
+    let mut schedule = Schedule::new();
+    schedule.add("b_second", second);
+    schedule.add("a_first", first);
+    schedule.run(&mut world).unwrap();
+    schedule.run(&mut world).unwrap();
+    let said: Vec<(u64, u64, &str, Option<&str>)> =
+        world.logs().lines().map(|l| (l.number, l.tick.0, l.system.as_str(), l.code)).collect();
+    assert_eq!(
+        said,
+        [
+            (1, 0, "a_first", None),
+            (2, 0, "b_second", Some("test.oops")),
+            (3, 1, "a_first", None),
+            (4, 1, "b_second", Some("test.oops"))
+        ]
+    );
+    let stamp = world.last_write(entity, "Health").unwrap();
+    let (system, by_command, tick) = schedule.wrote(stamp).unwrap();
+    assert_eq!((system, by_command, tick.0), ("a_first", false, 1));
+    assert_eq!(schedule.timings().len(), 2);
 }

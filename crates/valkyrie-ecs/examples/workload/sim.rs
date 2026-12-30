@@ -12,6 +12,8 @@ const DT: f32 = 1.0 / 60.0;
 const SIZE: f32 = 200.0;
 const CELL: f32 = 2.0;
 const GRID: usize = (SIZE / CELL) as usize * 2;
+/// Parts of a metre per second in the neighbour sums.
+const FIXED: f32 = 1_048_576.0;
 
 /// Where it is.
 #[derive(Component, Clone, Copy, Default)]
@@ -109,7 +111,8 @@ fn steer(mut query: Query<(StableId, &Position, &mut Velocity)>, time: Time) {
     });
 }
 
-/// Sorted by cell, in the order of the rows.
+/// Sorted by cell. Within a cell the order is that of the rows, which depends on history, so
+/// whatever reads it must not care about the order.
 fn build_grid(mut query: Query<&Position>, mut grid: ResMut<Grid>) {
     let grid = &mut *grid;
     let mut points = Vec::with_capacity(query.len());
@@ -143,8 +146,9 @@ fn separate(mut query: Query<(&Position, &mut Velocity)>, grid: Res<Grid>) {
     query.par_for_each_page(|(positions, mut velocities)| {
         for (p, v) in positions.iter().zip(velocities.iter_mut()) {
             let (cx, cz) = cell_of(p.at);
-            let mut found = 0;
-            'near: for z in cz.saturating_sub(1)..=(cz + 1).min(GRID - 1) {
+            // Summed as whole numbers: floats would add up differently in another order.
+            let mut push = [0i64; 2];
+            for z in cz.saturating_sub(1)..=(cz + 1).min(GRID - 1) {
                 for x in cx.saturating_sub(1)..=(cx + 1).min(GRID - 1) {
                     let cell = z * GRID + x;
                     for q in &grid.items[grid.start[cell] as usize..grid.start[cell + 1] as usize] {
@@ -152,16 +156,14 @@ fn separate(mut query: Query<(&Position, &mut Velocity)>, grid: Res<Grid>) {
                         let d2 = dx * dx + dz * dz;
                         if d2 > 0.0 && d2 < 1.0 {
                             let w = (1.0 - d2) * 0.5;
-                            v.by[0] += dx * w;
-                            v.by[2] += dz * w;
-                            found += 1;
-                            if found == 8 {
-                                break 'near;
-                            }
+                            push[0] += (dx * w * FIXED) as i64;
+                            push[1] += (dz * w * FIXED) as i64;
                         }
                     }
                 }
             }
+            v.by[0] += push[0] as f32 / FIXED;
+            v.by[2] += push[1] as f32 / FIXED;
         }
     });
 }

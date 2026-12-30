@@ -43,6 +43,7 @@ pub struct Label {
     /// Its name.
     pub name: Text,
     /// Numbers that belong to it.
+    #[field(units = "1")]
     pub notes: List<u32>,
     /// Another entity, or none.
     pub friend: StableId,

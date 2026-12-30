@@ -8,6 +8,14 @@ use std::sync::OnceLock;
 /// A fixed set of worker threads. The engine makes one, sized once at start; tests make their
 /// own to compare thread counts.
 ///
+/// Rules for the work given to it:
+///
+/// - **Never hold a lock across a call into the pool.** A worker that waits for its own jobs
+///   runs other jobs meanwhile; one that takes the same lock then never returns.
+/// - **Never block a worker** on a file, a socket or a channel. Those get threads of their own.
+/// - **Keep jobs coarse,** such as a page of rows: handing over a tiny one costs more than
+///   the work.
+///
 /// ```
 /// use valkyrie_core::ThreadPool;
 ///

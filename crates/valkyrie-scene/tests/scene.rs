@@ -53,22 +53,21 @@ fn every_float_reads_back_to_the_same_bits() {
     let special32 = [f32::NAN, -f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.0, f32::MIN_POSITIVE, 1e-45, f32::MAX];
     let mut wanted = Vec::new();
     for i in 0..3000u64 {
-        let lumens = special32.get(i as usize).copied().unwrap_or_else(|| f32::from_bits(rng.next_u32()));
-        let precise = if i == 0 { f64::from_bits(0x7ff8_0000_0000_0123) } else { f64::from_bits(rng.next_u64()) };
-        let light = Light { lumens, precise, ..Light::default() };
-        world.spawn_with_id(id(i + 1), (light,)).unwrap();
-        wanted.push(light);
+        let single = special32.get(i as usize).copied().unwrap_or_else(|| f32::from_bits(rng.next_u32()));
+        let double = if i == 0 { f64::from_bits(0x7ff8_0000_0000_0123) } else { f64::from_bits(rng.next_u64()) };
+        let sample = Sample { single, double };
+        world.spawn_with_id(id(i + 1), (sample,)).unwrap();
+        wanted.push(sample);
     }
     let none = BTreeMap::new();
     let text = save(&world, &none, &Upgrades::default()).unwrap().to_text();
     let mut back = World::new(1);
-    back.register::<Light>().unwrap();
-    // Ranges do not allow negative lumens, so read the values without checking them.
+    back.register::<Sample>().unwrap();
     let document = parse(&text);
-    for (i, light) in wanted.iter().enumerate() {
+    for (i, sample) in wanted.iter().enumerate() {
         let block = &document.entities[&valkyrie_scene::Path::of(id(i as u64 + 1))];
-        let Some(Raw::Word(lumens)) = block.value("Light.lumens") else { panic!() };
-        let Some(Raw::Word(precise)) = block.value("Light.precise") else { panic!() };
+        let Some(Raw::Word(lumens)) = block.value("Sample.single") else { panic!() };
+        let Some(Raw::Word(precise)) = block.value("Sample.double") else { panic!() };
         let lumens = match lumens.strip_prefix("nan:0x") {
             Some(bits) => u32::from_str_radix(bits, 16).unwrap(),
             None => lumens.parse::<f32>().unwrap().to_bits(),
@@ -77,8 +76,8 @@ fn every_float_reads_back_to_the_same_bits() {
             Some(bits) => u64::from_str_radix(bits, 16).unwrap(),
             None => precise.parse::<f64>().unwrap().to_bits(),
         };
-        assert_eq!(lumens, light.lumens.to_bits(), "{text}");
-        assert_eq!(precise, light.precise.to_bits());
+        assert_eq!(lumens, sample.single.to_bits(), "{text}");
+        assert_eq!(precise, sample.double.to_bits());
     }
 }
 
