@@ -32,9 +32,11 @@ call world::bundle!(A, B, C, D, E, F)
 call world::bundle!(A, B, C, D, E, F, G)
 call world::bundle!(A, B, C, D, E, F, G, H)
 component::fn nearest<'a>(wanted: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str>
+const log::LOG_LINES: usize = 10_000
 const table::PAGE_ROWS: usize = 1024
 enum field::FieldKind { Bool, U8, U16, U32, U64, I8, I16, I32, I64, F32, F64, Id, Text, Array(&'static FieldKind, usize), List(&'static FieldKind) } derives(Clone, Copy, PartialEq, Eq, Debug)
 enum field::Value { Bool(bool), Int(i64), UInt(u64), F32(f32), F64(f64), Id(StableId), Text(String), List(Vec<Value>) } derives(Clone, PartialEq, Debug)
+enum log::Level { Info, Warn, Error } derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)
 impl Clone for Box<dyn AnyResource>
 impl CommandBuffer: fn apply(&mut self, world: &mut World) -> Result<()>
 impl ComponentInfo: fn default_value(&self, index: usize, stores: &mut Stores) -> Option<Value>
@@ -54,6 +56,8 @@ impl Item for StableId
 impl Item for bool
 impl Item for f32
 impl Item for f64
+impl Logs: fn lines(&self) -> impl DoubleEndedIterator<Item = &LogLine> + ExactSizeIterator
+impl Logs: fn newest(&self) -> u64
 impl Marks: fn list<T>(&mut self, list: List<T>)
 impl Marks: fn text(&mut self, handle: Text)
 impl Pool: fn get(&self) -> &ThreadPool
@@ -69,13 +73,16 @@ impl Registry: fn info(&self, id: ComponentId) -> &ComponentInfo
 impl Registry: fn named(&self, name: &str) -> Result<ComponentId>
 impl Registry: fn register<C: Component>(&mut self) -> Result<ComponentId>
 impl Registry: fn schema(&self) -> String
+impl Resource for Logs
 impl Resource for Stores
 impl Schedule: fn add<Marker>(&mut self, name: &str, system: impl IntoSystem<Marker>) -> SystemConfig<'_>
 impl Schedule: fn build(&mut self, world: &mut World) -> Result<()>
 impl Schedule: fn describe(&self, world: &World) -> String
 impl Schedule: fn new() -> Self
 impl Schedule: fn run(&mut self, world: &mut World) -> Result<()>
+impl Schedule: fn timings(&self) -> Vec<(&str, Duration)>
 impl Schedule: fn to_dot(&self) -> String
+impl Schedule: fn wrote(&self, stamp: u64) -> Option<(&str, bool, Tick)>
 impl Slot: fn touch(&mut self, stamp: u64)
 impl Stores: fn add_list<T: Item>(&mut self, items: &[T]) -> List<T>
 impl Stores: fn add_text(&mut self, text: &str) -> Text
@@ -86,6 +93,7 @@ impl Stores: fn text(&self, handle: Text) -> Option<&str>
 impl SystemConfig<'_>: fn after(self, name: &str) -> Self
 impl SystemConfig<'_>: fn before(self, name: &str) -> Self
 impl SystemParam for Commands<'_>
+impl SystemParam for Log<'_>
 impl SystemParam for Random<'_>
 impl SystemParam for Time
 impl Table: fn column_of(&self, component: ComponentId) -> Option<usize>
@@ -102,6 +110,7 @@ impl World: fn despawn(&mut self, entity: Entity) -> bool
 impl World: fn entity(&self, id: StableId) -> Option<Entity>
 impl World: fn field(&self, entity: Entity, component: &str, field: &str) -> Result<Value>
 impl World: fn first_difference(&self, other: &World) -> Option<Difference>
+impl World: fn fork(&self) -> World
 impl World: fn get<C: Component>(&self, entity: Entity) -> Option<&C>
 impl World: fn get_mut<C: Component>(&mut self, entity: Entity) -> Option<&mut C>
 impl World: fn id(&self, entity: Entity) -> Option<StableId>
@@ -111,7 +120,10 @@ impl World: fn insert<C: Component>(&mut self, entity: Entity, value: C) -> Resu
 impl World: fn insert_resource<R: Resource>(&mut self, value: R)
 impl World: fn is_alive(&self, entity: Entity) -> bool
 impl World: fn is_empty(&self) -> bool
+impl World: fn last_write(&self, entity: Entity, component: &str) -> Option<u64>
 impl World: fn len(&self) -> usize
+impl World: fn logs(&self) -> &Logs
+impl World: fn memory(&self) -> Vec<(&'static str, usize)>
 impl World: fn new(seed: u64) -> Self
 impl World: fn query<D: QueryData>(&mut self) -> Result<Query<'_, D>>
 impl World: fn query_filtered<D: QueryData, F: QueryFilter>(&mut self) -> Result<Query<'_, D, F>>
@@ -130,10 +142,12 @@ impl World: fn spawn(&mut self, bundle: impl Bundle) -> Result<Entity>
 impl World: fn spawn_data(&mut self, id: StableId, data: &EntityData) -> Result<Entity>
 impl World: fn spawn_with_id(&mut self, id: StableId, bundle: impl Bundle) -> Result<Entity>
 impl World: fn state_hash(&self) -> u64
+impl World: fn state_parts(&self) -> Vec<(String, u64)>
 impl World: fn stores(&self) -> &Stores
 impl World: fn stores_mut(&mut self) -> &mut Stores
 impl World: fn stream(&mut self, name: &str) -> &mut Rng
 impl World: fn use_pool(&mut self, pool: Arc<ThreadPool>)
+impl World: fn write_log(&mut self, level: Level, system: &str, entity: Option<StableId>, message: impl Into<String>)
 impl fmt::Display for Difference
 impl fmt::Display for Value
 impl<'w, D: QueryData, F: QueryFilter> Query<'w, D, F>: fn for_each_page(&mut self, mut work: impl FnMut(D::Page<'_>))
@@ -147,6 +161,9 @@ impl<'w> Commands<'w>: fn insert<C: Component>(&mut self, entity: Entity, value:
 impl<'w> Commands<'w>: fn remove<C: Component>(&mut self, entity: Entity)
 impl<'w> Commands<'w>: fn spawn(&mut self, bundle: impl Bundle)
 impl<'w> Commands<'w>: fn spawn_with_id(&mut self, id: StableId, bundle: impl Bundle)
+impl<'w> Log<'w>: fn error(&mut self, error: &Error)
+impl<'w> Log<'w>: fn info(&mut self, entity: Option<StableId>, message: impl Into<String>)
+impl<'w> Log<'w>: fn warn(&mut self, entity: Option<StableId>, message: impl Into<String>)
 impl<C: Component> Column for Vec<C>
 impl<C: Component> Deref for PageMut<'_, C>
 impl<C: Component> DerefMut for PageMut<'_, C>
@@ -183,9 +200,12 @@ impl<T> PartialEq for List<T>
 impl<T> fmt::Debug for List<T>
 struct commands::Commands<'w> { .. }
 struct component::ComponentId(..) derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)
-struct component::ComponentInfo { name: &'static str, version: u32, docs: &'static str, fields: &'static [FieldInfo], .. } derives(Clone)
+struct component::ComponentInfo { name: &'static str, version: u32, docs: &'static str, fields: &'static [FieldInfo], size: usize, .. } derives(Clone)
 struct component::FieldInfo { name: &'static str, docs: &'static str, kind: FieldKind, units: &'static str, min: Option<f64>, max: Option<f64> } derives(Clone, Copy, Debug)
-struct component::Registry { .. } derives(Default)
+struct component::Registry { .. } derives(Default, Clone)
+struct log::Log<'w> { .. }
+struct log::LogLine { number: u64, tick: Tick, level: Level, system: String, entity: Option<StableId>, code: Option<&'static str>, message: String } derives(Clone, PartialEq, Eq, Debug)
+struct log::Logs { .. } derives(Clone, Default)
 struct query::Changed<C>(..)
 struct query::Columns<'a, 'w> { .. }
 struct query::PageMut<'a, C: Component> { .. }
@@ -255,6 +275,7 @@ trait world::Bundle::fn parts(self, out: &mut BundleParts)
 use : commands::Commands
 use : component::{ Component, ComponentId, ComponentInfo, FieldInfo, Registry, nearest }
 use : field::{ Field, FieldKind, Item, Value }
+use : log::{ LOG_LINES, Level, Log, LogLine, Logs }
 use : query::{ Changed, Columns, PageMut, Query, QueryData, QueryFilter, QueryPlan, With, Without }
 use : replay::Recording
 use : resource::{ Events, Resource }

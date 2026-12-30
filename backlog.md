@@ -435,7 +435,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | tests | M1-06, M1-08, M1-09 | Automatic | - |
+| Enabler | Critical | Done | M | tests | M1-06, M1-08, M1-09 | Automatic | Claude |
 
 **What:** The tests that every later milestone keeps running.
 
@@ -443,10 +443,10 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M1-10.1 | Port the spike 1 workload: 100,000 entities with heavy creation and deletion. | Critical | - | To do |
-| M1-10.2 | Record the hash of every tick for 10,000 ticks and compare 1, 8 and 16 threads. | Critical | M1-10.1 | To do |
-| M1-10.3 | Replay file format, and `tests/replays/` with the first recorded run. | High | M1-10.2 | To do |
-| M1-10.4 | Add it to `cargo xtask bench` with its measured spread. | High | M1-10.1 | To do |
+| M1-10.1 | Port the spike 1 workload: 100,000 entities with heavy creation and deletion. | Critical | - | Done |
+| M1-10.2 | Record the hash of every tick for 10,000 ticks and compare 1, 8 and 16 threads. | Critical | M1-10.1 | Done |
+| M1-10.3 | Replay file format, and `tests/replays/` with the first recorded run. | High | M1-10.2 | Done |
+| M1-10.4 | Add it to `cargo xtask bench` with its measured spread. | High | M1-10.1 | Done |
 
 **Done when:**
 
