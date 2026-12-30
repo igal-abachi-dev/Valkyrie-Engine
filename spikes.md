@@ -359,7 +359,7 @@ Changing level of detail with ray tracing, in DirectX 12 and Vulkan, C++ and Rus
 - The pass mark was under 3 ms. Classic structures only meet it up to about 0.5 million triangles.
 - Rays run 20 to 45 % slower through cluster structures.
 - DirectX 12 and Vulkan performed about the same, and so did C++ and Rust.
-- The cluster path used NVIDIA's own library. DirectX has a cross-vendor version in preview; the engine should move to it when final and keep the classic path for older cards.
+- The cluster path used NVIDIA's own library. Microsoft has a shared version in [preview](https://devblogs.microsoft.com/directx/clas-ptlas-preview/) for all RTX cards, Radeon RX 9000 and Intel Arc B. It needs Developer Mode and has no release date. The engine should use it once it is final, and keep the classic path for older cards.
 - In Rust the NVIDIA declarations were written by hand (143 lines). Larger vendor libraries will cost more.
 
 ## 5. Lighting
@@ -386,6 +386,7 @@ View it: `spikes\05-lighting\view.cmd` (1 path traced, 2 old hybrid, 3 improved 
 - No holes and no missing detail. About 2 GB of graphics memory.
 - **The fix:** give each chunk's ray tracing structure its own buffer. Building into parts of one large buffer was 20 to 60 times slower. The cause is unknown.
 - The remaining stalls also happen with the camera still, so streaming is probably not what causes them. The cause is not found.
+- In the flights, 19 of 21 gaps between slow frames are 302 to 387 frames, about every 5 to 6 seconds, with a different step slow each time. That points to something periodic in the program or on the PC. Spike 9 never had one.
 - Plain unbuffered reads and DirectStorage performed about the same.
 
 ## 7. Scripts and scene files
@@ -414,6 +415,7 @@ The Tel Aviv slice with streaming, Jolt physics (1,200 crates), 700 walking peop
 | Night, 1440p | 15.1 / 20.3 ms | 203 of 900 |
 | Night, 1080p | 9.8 / 11.1 ms | 0 of 900 |
 
+- **This does not yet mean 60 fps.** The count uses the slower of processor and graphics card, but this program waits for the graphics card every frame. The real time per frame was 16.6 ms by day, 18.3 ms at sunset and 19.4 ms at night. The engine must run the two side by side, which is not tested.
 - No frame took over 33 ms. About 1.8 GB of graphics memory, of which textures are under 200 MB.
 - **This is still lighter than a real game:** low-polygon buildings, cars and people, no transparency, AI or audio.
 
@@ -426,7 +428,7 @@ The Tel Aviv slice with streaming, Jolt physics (1,200 crates), 700 walking peop
 | 1440p from 1080p | 9.5 ms | 42 dB |
 
 - Measured on still pictures. Quality in motion is **not tested**.
-- **Open fault:** native 4K took about 860 ms a frame. Running out of graphics memory is the suspected cause, unconfirmed.
+- **Open fault:** native 4K took about 860 ms a frame. Running out of graphics memory was suspected, but the log shows 3.1 GB used of 7.2 GB available, so the cause is unknown.
 
 View it: `spikes\09-combined\view.cmd` (1 night, 2 sunset, 3 midday, V changes viewpoint).
 
@@ -528,9 +530,34 @@ The settings: `PxCapsuleClimbingMode::eCONSTRAINED`, and a behaviour callback th
 
 These are boxes and straight walls, without animation. Rope wrapping round corners, curved or moving walls and moving ledges were not tried.
 
+### A fresh agent writes game code (`spikes/18-agent-test`)
+
+One AI agent, new to the project, wrote an autopilot that drives a car, a motorcycle and a tank round waypoints, using only the vehicle module's public controls. It could read the module's source. It was then graded on courses it had not seen.
+
+| Vehicle | 8 fixed courses | 400 random courses |
+|---|---|---|
+| Car | 8 | 400 |
+| Motorcycle | 8 | 400 |
+| Tank | 8 | 400 |
+
+- It took 53 minutes, 17 builds and about 164,000 tokens, and changed no file it was told to leave alone.
+- **What made it work was the fast check.** By its own account it ran the course program over 100,000 times to tune its numbers; my 1,224 graded runs took 14 seconds.
+- In its own larger test the car failed 3 of about 2,950 courses by circling a waypoint.
+- **Limits:** one agent, one task, one attempt, on flat ground with one grip value. No MCP, no scene editing and no pictures.
+
+**What confused it in our module.** Checked in the code:
+
+- Tanks ignore `handbrake`, and nothing says so.
+- Negative `forward` means reverse, not brake.
+- Nothing says that track 0 is the left one, or what the track ratios do.
+
+Reported by the agent, not checked: the car turns wider than its wheelbase and steering angle suggest; braking is weaker in low gear; the motorcycle can spin and fall when braking at about 30 m/s; the presets give no turning radius, top speed or stopping distance.
+
+**Fault found while setting this up:** a tank given all-zero input crashed the program. Fixed; the module's driving results are unchanged.
+
 ### Not tested
 
-- **Agent tooling (MCP).** The measure that matters is how many tasks a fresh agent completes. Not built.
+- **Agent tooling (MCP).** An agent has now written working code against one module (below), but the command interface is not built, and one task is not a success rate.
 - **Animation, navigation, particles, audio, game UI.** Established libraries exist, so the risk to the design is low. Still unmeasured.
 
 ## What this changes in `idea.md`
@@ -706,7 +733,7 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 
 ## Still unknown
 
-1. **Agent success rate.** The main selling point, and nothing tests it yet: give an AI agent real tasks through MCP and count what it completes.
+1. **Agent success rate.** The main selling point. One agent did one coding task well (section 11); giving several agents real tasks through MCP and counting what they complete is still to do.
 2. AMD, Intel and Snapdragon hardware.
 3. Upscaling quality in motion, and DLSS, FSR or XeSS.
 4. Level of detail for rasterised geometry, transparency and animation.

@@ -1,0 +1,27 @@
+behind the start     Car PASS waypoints 1/1  time 9.8 s  worst tilt 8 deg  ends at -0.7,-30.1
+behind, then on      Car PASS waypoints 3/3  time 25.8 s  worst tilt 8 deg  ends at 36.4,20.4
+hairpins             Car PASS waypoints 5/5  time 23.8 s  worst tilt 7 deg  ends at 40.9,57.3
+reversal             Car PASS waypoints 3/3  time 25.5 s  worst tilt 9 deg  ends at 2.2,99.0
+wide fast turns      Car PASS waypoints 4/4  time 34.1 s  worst tilt 7 deg  ends at 301.8,102.0
+slalom               Car PASS waypoints 5/5  time 21.6 s  worst tilt 8 deg  ends at -3.5,150.8
+square, tight        Car PASS waypoints 4/4  time 11.3 s  worst tilt 8 deg  ends at 3.2,-1.7
+one long straight    Car PASS waypoints 1/1  time 21.5 s  worst tilt 3 deg  ends at 0.0,397.7
+== car: 400 of 400 random courses passed
+behind the start     Motorcycle PASS waypoints 1/1  time 7.7 s  worst tilt 32 deg  ends at -0.9,-30.2
+behind, then on      Motorcycle PASS waypoints 3/3  time 17.2 s  worst tilt 35 deg  ends at 40.0,20.6
+hairpins             Motorcycle PASS waypoints 5/5  time 21.0 s  worst tilt 41 deg  ends at 39.9,60.9
+reversal             Motorcycle PASS waypoints 3/3  time 23.1 s  worst tilt 37 deg  ends at -0.0,100.2
+wide fast turns      Motorcycle PASS waypoints 4/4  time 28.9 s  worst tilt 33 deg  ends at 301.3,102.1
+slalom               Motorcycle PASS waypoints 5/5  time 15.5 s  worst tilt 31 deg  ends at -0.3,150.2
+square, tight        Motorcycle PASS waypoints 4/4  time 10.0 s  worst tilt 37 deg  ends at 0.7,-0.8
+one long straight    Motorcycle PASS waypoints 1/1  time 20.2 s  worst tilt 7 deg  ends at -0.0,397.5
+== motorcycle: 400 of 400 random courses passed
+behind the start     Tank PASS waypoints 1/1  time 6.8 s  worst tilt 3 deg  ends at -1.4,-27.3
+behind, then on      Tank PASS waypoints 3/3  time 15.1 s  worst tilt 3 deg  ends at 41.0,17.2
+hairpins             Tank PASS waypoints 5/5  time 19.9 s  worst tilt 3 deg  ends at 40.5,57.0
+reversal             Tank PASS waypoints 3/3  time 22.1 s  worst tilt 3 deg  ends at -0.6,97.1
+wide fast turns      Tank PASS waypoints 4/4  time 33.9 s  worst tilt 3 deg  ends at 299.4,102.9
+slalom               Tank PASS waypoints 5/5  time 17.3 s  worst tilt 2 deg  ends at -2.5,148.3
+square, tight        Tank PASS waypoints 4/4  time 11.0 s  worst tilt 2 deg  ends at 1.8,-2.7
+one long straight    Tank PASS waypoints 1/1  time 23.7 s  worst tilt 3 deg  ends at -0.0,397.0
+== tank: 400 of 400 random courses passed
