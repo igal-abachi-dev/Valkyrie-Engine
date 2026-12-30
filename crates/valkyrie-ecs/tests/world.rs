@@ -7,7 +7,9 @@ use common::*;
 use std::collections::BTreeMap;
 use std::time::Instant;
 use valkyrie_core::{Rng, StableId};
-use valkyrie_ecs::{Commands, Component, Entity, Events, Log, PAGE_ROWS, Query, Schedule, Value, World};
+use valkyrie_ecs::{
+    Commands, Component, Entity, EventReader, EventWriter, Events, Log, PAGE_ROWS, Query, Schedule, Value, World,
+};
 
 #[derive(Clone, Default, PartialEq, Debug)]
 struct Plain {
@@ -490,4 +492,22 @@ fn logs_and_writers_come_in_schedule_order() {
     let (system, by_command, tick) = schedule.wrote(stamp).unwrap();
     assert_eq!((system, by_command, tick.0), ("a_first", false, 1));
     assert_eq!(schedule.timings().len(), 2);
+}
+
+#[test]
+fn reading_events_before_they_are_sent_is_refused() {
+    fn send(mut hits: EventWriter<u32>) {
+        hits.send(1);
+    }
+    fn hear(_: EventReader<u32>) {}
+    let mut world = World::new(1);
+    world.insert_resource(Events::<u32>::default());
+    let mut early = Schedule::new();
+    early.add("hear", hear).before("send");
+    early.add("send", send);
+    assert_eq!(early.build(&mut world).unwrap_err().code(), "ecs.event_read_before_sent");
+    let mut late = Schedule::new();
+    late.add("hear", hear).after("send");
+    late.add("send", send);
+    late.build(&mut world).unwrap();
 }

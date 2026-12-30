@@ -25,6 +25,7 @@
 pub mod pipe;
 
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path as FilePath;
 use std::sync::{Arc, Mutex};
 use valkyrie_core::{Clock, Error, Result, ThreadPool};
@@ -313,9 +314,20 @@ impl Engine {
             let message = format!("the engine stopped after: {}", first.message());
             return Err(Error::new("engine.stopped", message, fix));
         }
-        let ran = valkyrie_scene::propagate(&mut self.world)
-            .and_then(|()| self.schedule.run(&mut self.world))
-            .and_then(|()| valkyrie_scene::propagate(&mut self.world));
+        // A panic in a system must not take the whole session down with it. The World may be
+        // half changed afterwards, so the engine stops like after any other failure.
+        let (world, schedule) = (&mut self.world, &mut self.schedule);
+        let ran = catch_unwind(AssertUnwindSafe(|| {
+            valkyrie_scene::propagate(world)?;
+            schedule.run(world)?;
+            valkyrie_scene::propagate(world)
+        }))
+        .unwrap_or_else(|panic| {
+            let said = panic.downcast_ref::<&str>().map(|s| (*s).to_string());
+            let said = said.or_else(|| panic.downcast_ref::<String>().cloned()).unwrap_or_default();
+            let fix = "fix the system; go on from a checkpoint before this tick";
+            Err(Error::new("engine.system_panicked", format!("a system panicked: {said}"), fix))
+        });
         if let Err(error) = &ran {
             self.failed = Some(error.clone());
         }

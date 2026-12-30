@@ -227,6 +227,30 @@ impl Schedule {
                 }
             }
         }
+        // Events are gone when the next tick starts, so reading them first would see nothing.
+        for (index, resource) in world.state.resources.iter().enumerate() {
+            if !resource.lasts_one_tick() {
+                continue;
+            }
+            let uses = |node: &Node, writes: bool| {
+                node.access
+                    .iter()
+                    .any(|a| matches!(a, Access::Resource { index: i, write } if *i == index && *write == writes))
+            };
+            let writers: Vec<usize> = (0..n).filter(|&i| uses(&self.nodes[i], true)).collect();
+            if writers.is_empty() {
+                continue;
+            }
+            let deaf = (0..n).find(|&r| uses(&self.nodes[r], false) && writers.iter().all(|&w| after[r].contains(&w)));
+            if let Some(reader) = deaf {
+                let (reader, writer) = (&self.nodes[reader].name, &self.nodes[writers[0]].name);
+                return Err(Error::new(
+                    "ecs.event_read_before_sent",
+                    format!("`{reader}` reads events that are only sent later in the tick, by `{writer}`"),
+                    format!("put `{reader}` after `{writer}`; events last until the next tick starts"),
+                ));
+            }
+        }
         self.groups = groups;
         self.built_for = Some(world.instance);
         Ok(())

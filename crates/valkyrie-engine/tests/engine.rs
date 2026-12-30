@@ -1,3 +1,5 @@
+//! The engine as a game drives it.
+
 use std::sync::Arc;
 use valkyrie_ecs::{Component, Query, Schedule, World};
 use valkyrie_engine::{Empty, Engine, Game, InStage, Mode, SceneSource, Settings, Stage};
@@ -110,4 +112,29 @@ fn a_pipe_carries_lines_both_ways() {
     BufReader::new(&client).read_line(&mut answer).unwrap();
     server.join().unwrap();
     assert_eq!(answer, "got ping\n");
+}
+
+struct Panics;
+
+impl Game for Panics {
+    fn name(&self) -> &str {
+        "panics"
+    }
+
+    fn register(&self, _: &mut World) -> valkyrie_core::Result<()> {
+        Ok(())
+    }
+
+    fn systems(&self, schedule: &mut Schedule) {
+        schedule.add("boom", || panic!("on purpose")).in_stage(Stage::Game);
+    }
+}
+
+#[test]
+fn a_panicking_system_is_an_error_not_a_crash() {
+    let mut engine = Engine::start(Settings::default(), Arc::new(Panics)).unwrap();
+    let error = engine.tick().unwrap_err();
+    assert_eq!(error.code(), "engine.system_panicked");
+    assert!(error.message().contains("on purpose"), "{}", error.message());
+    assert_eq!(engine.tick().unwrap_err().code(), "engine.stopped");
 }

@@ -1,0 +1,394 @@
+//! The door for changes, as agents use it.
+
+use serde_json::{Value as Json, json};
+use std::sync::Arc;
+use valkyrie_control::{Action, Answer, Around, Caller, Command, Limits, Rights, Rule, Session, Values, call};
+use valkyrie_ecs::{Component, Log, Query, Random, Schedule, Value, World};
+use valkyrie_engine::{Game, InStage, Settings, Stage};
+use valkyrie_scene::{Raw, Transform};
+
+/// Gives light.
+#[derive(Component, Clone, Copy, Default)]
+struct Lamp {
+    /// Power.
+    #[field(units = "W", min = 0.0, max = 1000.0)]
+    watts: f32,
+}
+
+/// Moves on its own.
+#[derive(Component, Clone, Copy, Default)]
+struct Drift {
+    /// Metres per tick along x, plus a little chance.
+    #[field(units = "m")]
+    step: f64,
+}
+
+struct Town;
+
+impl Game for Town {
+    fn name(&self) -> &str {
+        "town"
+    }
+
+    fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
+        world.register::<Lamp>()?;
+        world.register::<Drift>().map(drop)
+    }
+
+    fn systems(&self, schedule: &mut Schedule) {
+        schedule
+            .add("drift", |mut q: Query<(&Drift, &mut Transform)>, mut rng: Random, mut log: Log| {
+                q.for_each_page(|(drift, mut transform)| {
+                    for (d, t) in drift.iter().zip(transform.iter_mut()) {
+                        t.position[0] += d.step + f64::from(rng.unit_f32()) * 0.001;
+                    }
+                });
+                log.info(None, "drifted");
+            })
+            .in_stage(Stage::Game);
+    }
+}
+
+fn actions() -> Vec<Action> {
+    vec![Action {
+        name: "row_of_lamps",
+        purpose: "Spawns lamps in a row.",
+        args: &[("count", valkyrie_ecs::FieldKind::U32, "how many")],
+        run: Arc::new(|_: &World, args: &Values| {
+            let count: u32 = match &args["count"] {
+                Raw::Word(w) => w.parse().unwrap_or(0),
+                _ => 0,
+            };
+            let lamp = |i: u32| {
+                let mut transform = Values::new();
+                transform.insert("position".into(), format!("[{i}, 3, 0]").parse().expect("a list"));
+                Command::Spawn {
+                    id: None,
+                    components: [("Lamp".to_string(), Values::new()), ("Transform".to_string(), transform)].into(),
+                }
+            };
+            Ok((0..count).map(lamp).collect())
+        }),
+    }]
+}
+
+fn session() -> Session {
+    Session::new(Settings { seed: 9, ..Settings::default() }, Arc::new(Town), actions()).unwrap()
+}
+
+fn tool(session: &mut Session, caller: &Caller, name: &str, args: Json) -> Result<Json, Vec<String>> {
+    let mut yes = |_, _| true;
+    let mut around = Around { folder: ".".as_ref(), progress: &mut yes };
+    call(session, caller, name, &args, &mut around)
+        .map_err(|errors| errors.iter().map(|e| e.code().to_string()).collect())
+}
+
+fn ok(session: &mut Session, name: &str, args: Json) -> Json {
+    tool(session, &Caller::local("me"), name, args).unwrap_or_else(|e| panic!("{name}: {e:?}"))
+}
+
+fn watts_of(entity: &Json) -> f64 {
+    entity["fields"]["Lamp.watts"].as_f64().expect("a lamp")
+}
+
+fn lamps(session: &mut Session, count: u32) -> Vec<String> {
+    let call = json!({"op": "call", "name": "row_of_lamps", "args": {"count": count}});
+    let done = ok(session, "edit", json!({"commands": [call], "label": "lamps"}));
+    done["spawned"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn a_command_cannot_claim_an_identity_or_a_right() {
+    let mut s = session();
+    let reader = Caller { name: "reader".into(), rights: Rights::READ };
+    let spawn = json!({"commands": [{"op": "spawn"}]});
+    assert_eq!(tool(&mut s, &reader, "edit", spawn.clone()), Err(vec!["api.not_allowed".into()]));
+    assert_eq!(tool(&mut s, &reader, "step", json!({})), Err(vec!["api.not_allowed".into()]));
+    assert_eq!(
+        tool(&mut s, &reader, "call", json!({"name": "edit", "args": spawn})),
+        Err(vec!["api.not_allowed".into()])
+    );
+    for (args, code) in [
+        (json!({"commands": [{"op": "spawn", "as": "admin"}]}), "api.bad_command"),
+        (json!({"commands": [{"op": "spawn"}], "caller": "admin"}), "api.bad_argument"),
+    ] {
+        assert_eq!(tool(&mut s, &reader, "edit", args.clone()), Err(vec!["api.not_allowed".into()]));
+        assert_eq!(tool(&mut s, &Caller::local("x"), "edit", args), Err(vec![code.into()]));
+    }
+    assert!(s.world().is_empty());
+}
+
+#[test]
+fn a_batch_is_all_or_nothing_and_says_every_error() {
+    let mut s = session();
+    let ids = lamps(&mut s, 2);
+    let before = s.world().state_hash();
+    let commands = json!([
+        {"op": "set", "id": ids[0], "field": "Lamp.watts", "value": 40},
+        {"op": "set", "id": ids[0], "field": "Lamp.watts", "value": -1},
+        {"op": "despawn", "id": "00000000000000aa"},
+    ]);
+    let errors = tool(&mut s, &Caller::local("me"), "edit", json!({"commands": commands})).unwrap_err();
+    assert_eq!(errors, ["ecs.out_of_range", "api.no_entity"]);
+    assert_eq!(s.world().state_hash(), before);
+    let dry = ok(&mut s, "edit", json!({"commands": commands, "dry_run": true}));
+    assert_eq!(dry["errors"].as_array().unwrap().len(), 2);
+    assert_eq!(dry["would_change"].as_array().unwrap().len(), 1);
+    assert_eq!(s.world().state_hash(), before);
+}
+
+#[test]
+fn undo_and_redo_take_one_step_at_a_time() {
+    let mut s = session();
+    let ids = lamps(&mut s, 3);
+    let watts = |s: &mut Session| watts_of(&ok(s, "get", json!({"id": ids[0]})));
+    let set = json!({"op": "set", "id": ids[0], "field": "Lamp.watts", "value": 60});
+    ok(&mut s, "edit", json!({"commands": [set], "label": "brighter"}));
+    let remove = json!({"op": "remove", "id": ids[1], "component": "Lamp"});
+    let gone = json!({"op": "despawn", "id": ids[2]});
+    ok(&mut s, "edit", json!({"commands": [remove, gone], "label": "tidy"}));
+    let after = s.world().state_hash();
+    assert_eq!(ok(&mut s, "undo", json!({}))["label"], "tidy");
+    assert_eq!(s.world().len(), 3);
+    assert_eq!(ok(&mut s, "undo", json!({}))["label"], "brighter");
+    assert_eq!(watts(&mut s), 0.0);
+    ok(&mut s, "redo", json!({}));
+    ok(&mut s, "redo", json!({}));
+    assert_eq!(watts(&mut s), 60.0);
+    assert_eq!(s.world().state_hash(), after);
+    assert_eq!(tool(&mut s, &Caller::local("me"), "redo", json!({})), Err(vec!["api.nothing_there".into()]));
+}
+
+#[test]
+fn a_transaction_is_seen_only_by_itself_and_refused_when_stale() {
+    let mut s = session();
+    let ids = lamps(&mut s, 1);
+    let (a, b) = (Caller::local("a"), Caller::local("b"));
+    let set = |watts| json!({"op": "set", "id": ids[0], "field": "Lamp.watts", "value": watts});
+    let n = tool(&mut s, &a, "begin", json!({})).unwrap()["transaction"].as_u64().unwrap();
+    tool(&mut s, &a, "edit", json!({"commands": [set(5)], "transaction": n})).unwrap();
+    let inside = tool(&mut s, &a, "get", json!({"id": ids[0], "transaction": n})).unwrap();
+    let outside = tool(&mut s, &b, "get", json!({"id": ids[0]})).unwrap();
+    assert_eq!((watts_of(&inside), watts_of(&outside)), (5.0, 0.0));
+    assert_eq!(tool(&mut s, &b, "commit", json!({"transaction": n})), Err(vec!["api.no_transaction".into()]));
+    tool(&mut s, &b, "edit", json!({"commands": [set(9)]})).unwrap();
+    assert_eq!(tool(&mut s, &a, "commit", json!({"transaction": n})), Err(vec!["api.conflict".into()]));
+    assert_eq!(watts_of(&tool(&mut s, &b, "get", json!({"id": ids[0]})).unwrap()), 9.0);
+    let stale = json!({"op": "set", "id": ids[0], "field": "Lamp.watts", "value": 1, "expect": 0});
+    assert_eq!(tool(&mut s, &a, "edit", json!({"commands": [stale]})), Err(vec!["api.stale".into()]));
+    // A spawn inside a transaction keeps its ID when committed.
+    let n = tool(&mut s, &a, "begin", json!({})).unwrap()["transaction"].as_u64().unwrap();
+    let made = tool(&mut s, &a, "edit", json!({"commands": [{"op": "spawn"}], "transaction": n})).unwrap();
+    let id = made["spawned"][0].clone();
+    lamps(&mut s, 2);
+    tool(&mut s, &a, "commit", json!({"transaction": n})).unwrap();
+    tool(&mut s, &a, "get", json!({"id": id})).unwrap();
+}
+
+/// Spike 7: eight agents each read a value, think, and write it back one higher, 300 times.
+/// A write based on an old value is refused and tried again. Nothing may be lost.
+#[test]
+fn eight_agents_lose_no_edit() {
+    let mut s = session();
+    let ids = lamps(&mut s, 64);
+    let mut rng = valkyrie_core::SplitMix64(7);
+    // Each agent holds what it read; they take turns in a random order, so that others write
+    // between its read and its write.
+    let mut holding: Vec<Option<(usize, u64)>> = vec![None; 8];
+    let mut done = vec![0usize; 8];
+    let mut retries = 0;
+    while done.iter().any(|d| *d < 300) {
+        let agent = (rng.next_u64() % 8) as usize;
+        if done[agent] >= 300 {
+            continue;
+        }
+        let caller = Caller::local(&format!("agent-{agent}"));
+        match holding[agent].take() {
+            None => {
+                let lamp = (rng.next_u64() % 64) as usize;
+                let read = tool(&mut s, &caller, "get", json!({"id": ids[lamp]})).unwrap();
+                holding[agent] = Some((lamp, watts_of(&read) as u64));
+            }
+            Some((lamp, watts)) => {
+                let set = json!({"op": "set", "id": ids[lamp], "field": "Lamp.watts",
+                    "value": watts + 1, "expect": watts});
+                match tool(&mut s, &caller, "edit", json!({"commands": [set]})) {
+                    Ok(_) => done[agent] += 1,
+                    Err(e) => {
+                        assert_eq!(e, ["api.stale"]);
+                        retries += 1;
+                    }
+                }
+            }
+        }
+    }
+    let total: f64 = s.world().column_values("Lamp", "watts").unwrap().iter().filter_map(|v| v.1.as_f64()).sum();
+    assert_eq!(total, 2400.0);
+    println!("retries: {retries}");
+    assert!((1..200).contains(&retries), "{retries} retries");
+}
+
+#[test]
+fn queued_commands_apply_at_the_next_tick_in_order() {
+    let run = || {
+        let mut s = session();
+        let ids = lamps(&mut s, 1);
+        let me = Caller::local("me");
+        let set = |watts: &str| Command::Set {
+            id: ids[0].parse().unwrap(),
+            field: "Lamp.watts".into(),
+            value: Raw::Word(watts.into()),
+            expect: None,
+        };
+        let first = s.queue(&me, vec![set("1")]).unwrap();
+        let second = s.queue(&me, vec![set("2"), set("-4")]).unwrap();
+        let third = s.queue(&me, vec![set("3")]).unwrap();
+        assert!(s.answers(&me).is_empty());
+        s.advance(1, &mut |_, _| true).unwrap();
+        let answers = s.answers(&me);
+        let said: Vec<(u64, bool)> = answers
+            .iter()
+            .map(|a| match a {
+                Answer::Done(o) => (o.request, true),
+                Answer::Refused { request, .. } => (*request, false),
+            })
+            .collect();
+        assert_eq!(said, [(first, true), (second, false), (third, true)]);
+        s.world().state_hash()
+    };
+    assert_eq!(run(), run());
+}
+
+#[test]
+fn limits_are_per_caller() {
+    let mut s = session();
+    s.set_limits(Limits { queued: 2, bytes: 200, per_second: 4 });
+    let spawn = Command::Spawn { id: None, components: Default::default() };
+    let (a, b) = (Caller::local("a"), Caller::local("b"));
+    s.queue(&a, vec![spawn.clone(), spawn.clone()]).unwrap();
+    assert_eq!(s.queue(&a, vec![spawn.clone()]).unwrap_err().code(), "api.queue_full");
+    s.queue(&b, vec![spawn.clone()]).unwrap();
+    let big = vec![spawn.clone(); 20];
+    assert_eq!(s.queue(&b, big).unwrap_err().code(), "api.too_large");
+    let errors = s.submit(&b, "x", &vec![spawn; 4]).unwrap_err();
+    assert_eq!(errors[0].code(), "api.too_fast");
+}
+
+#[test]
+fn a_session_replays_and_twenty_branches_agree() {
+    let mut s = session();
+    s.set_checkpoint_every(10);
+    let ids = lamps(&mut s, 5);
+    let drift = json!({"op": "add", "id": ids[0], "component": "Drift", "values": {"step": 0.5}});
+    ok(&mut s, "edit", json!({"commands": [drift]}));
+    ok(&mut s, "step", json!({"ticks": 25}));
+    ok(&mut s, "edit", json!({"commands": [{"op": "despawn", "id": ids[3]}]}));
+    ok(&mut s, "undo", json!({}));
+    ok(&mut s, "step", json!({"seconds": 0.5}));
+    assert_eq!(s.tick(), 55);
+    assert_eq!(ok(&mut s, "verify", json!({})), json!({"same": true, "ticks": 55}));
+    assert_eq!(ok(&mut s, "verify", json!({"from": 30})), json!({"same": true, "ticks": 25}));
+    let journal = s.journal().to_text();
+    assert_eq!(s.replay(&journal).unwrap().difference, None);
+
+    let branches: Vec<Vec<Command>> = vec![Vec::new(); 20];
+    let results = s.branch(30, &branches, 25).unwrap();
+    let here = s.world().state_hash();
+    assert!(results.iter().all(|r| r.hash == results[0].hash && r.tick == 55));
+    assert_eq!(results[0].hash, here, "a branch with no change ends where the session did");
+    assert_eq!(s.world().state_hash(), here);
+
+    let other = journal.replace("\"engine\":\"", "\"engine\":\"0.0.0-");
+    assert_eq!(s.replay(&other).unwrap_err()[0].code(), "api.journal_version");
+    // A journal that was changed is caught at the tick and part where it matters.
+    let tampered = journal.replace("\"step\":0.5", "\"step\":0.25");
+    assert_ne!(tampered, journal);
+    let difference = s.replay(&tampered).unwrap().difference.unwrap();
+    assert_eq!(difference.tick, 0);
+    assert!(difference.parts.contains(&"Drift".to_string()), "{:?}", difference.parts);
+}
+
+#[test]
+fn a_broken_rule_stops_the_run_and_leaves_a_checkpoint_that_shows_it_again() {
+    let mut s = session();
+    let ids = lamps(&mut s, 2);
+    let drift = json!({"op": "add", "id": ids[1], "component": "Drift", "values": {"step": 1}});
+    ok(&mut s, "edit", json!({"commands": [drift]}));
+    ok(
+        &mut s,
+        "rule_add",
+        json!({"rule": {"name": "stay near", "check": "field",
+        "with": ["Lamp"], "field": "Transform.position[0]", "compare": "<", "value": 10}}),
+    );
+    let stopped = ok(&mut s, "step", json!({"ticks": 100}));
+    assert_eq!(stopped["failures"][0]["entity"], json!(ids[1]));
+    assert_eq!(stopped["failures"][0]["rule"], "stay near");
+    let checkpoint = stopped["checkpoint"].as_u64().unwrap();
+    assert!(s.checkpoints().contains(&checkpoint));
+    let again = ok(&mut s, "branch", json!({"from": checkpoint, "ticks": 5, "branches": [[]]}));
+    assert_eq!(again["branches"][0]["failures"][0]["entity"], json!(ids[1]));
+    assert_eq!(again["branches"][0]["tick"], json!(checkpoint + 1));
+    // From the failure to the entity, its changes and who wrote it.
+    let history = ok(&mut s, "history", json!({"id": ids[1]}));
+    assert!(history["total"].as_u64().unwrap() >= 2);
+    let writer = ok(&mut s, "writer", json!({"id": ids[1], "component": "Transform"}));
+    assert_eq!((writer["by"].clone(), writer["system"].clone()), (json!("system"), json!("drift")));
+    let writer = ok(&mut s, "writer", json!({"id": ids[1], "component": "Drift"}));
+    assert_eq!(writer["by"], "command");
+}
+
+#[test]
+fn built_in_rules_find_what_they_name() {
+    let mut s = session();
+    let ids = lamps(&mut s, 2);
+    for rule in [
+        json!({"name": "finite", "check": "finite"}),
+        json!({"name": "inside", "check": "inside_world", "limit": 100}),
+        json!({"name": "speed", "check": "speed", "max": 30}),
+        json!({"name": "parents", "check": "parents_exist"}),
+    ] {
+        ok(&mut s, "rule_add", json!({ "rule": rule }));
+    }
+    assert!(ok(&mut s, "step", json!({"ticks": 3}))["failures"].is_null());
+    let far = json!({"op": "set", "id": ids[0], "field": "Transform.position", "value": [200, "NaN", 0]});
+    ok(&mut s, "edit", json!({"commands": [far]}));
+    let fast = json!({"op": "add", "id": ids[1], "component": "Drift", "values": {"step": 1}});
+    ok(&mut s, "edit", json!({"commands": [fast]}));
+    let stopped = ok(&mut s, "step", json!({}));
+    let rules: Vec<&str> =
+        stopped["failures"].as_array().unwrap().iter().map(|f| f["rule"].as_str().unwrap()).collect();
+    assert_eq!(rules, ["finite", "inside", "speed"]);
+    let rule = Rule::from_json(s.world(), &json!({"name": "x", "check": "finite", "limit": 1}));
+    assert_eq!(rule.unwrap_err().code(), "api.bad_rule");
+}
+
+#[test]
+fn answers_are_paged_and_tools_can_be_found() {
+    let mut s = session();
+    lamps(&mut s, 120);
+    let first = ok(&mut s, "query", json!({"with": ["Lamp"], "fields": ["Lamp.watts"]}));
+    assert_eq!((first["items"].as_array().unwrap().len(), first["total"].clone()), (50, json!(120)));
+    let last = ok(&mut s, "query", json!({"with": ["Lamp"], "cursor": "100"}));
+    assert_eq!(last["items"].as_array().unwrap().len(), 20);
+    assert!(last["next"].is_null() && first["next"] == "50");
+    let found = ok(&mut s, "tools", json!({"search": "journal"}));
+    assert!(found["total"].as_u64().unwrap() >= 2);
+    let one = ok(&mut s, "tools", json!({"name": "branch"}));
+    assert_eq!(one["items"][0]["arguments"]["required"], json!(["ticks", "branches"]));
+    let status = ok(&mut s, "call", json!({"name": "performance"}));
+    assert!(status["component_bytes"]["Lamp"].as_u64().unwrap() > 0);
+    ok(&mut s, "step", json!({}));
+    let logs = ok(&mut s, "logs", json!({"system": "drift"}));
+    assert_eq!(logs["items"][0]["message"], "drifted");
+    let watch = json!({"name": "w", "with": ["Lamp"], "fields": ["Lamp.watts"]});
+    assert_eq!(ok(&mut s, "watch", watch.clone())["total"], 120);
+    assert_eq!(ok(&mut s, "watch", watch.clone())["total"], 0);
+    let id = first["items"][0]["id"].clone();
+    ok(&mut s, "edit", json!({"commands": [{"op": "set", "id": id, "field": "Lamp.watts", "value": 7}]}));
+    assert_eq!(ok(&mut s, "watch", watch)["items"][0]["changed"]["Lamp.watts"], 7.0);
+    let refused = tool(&mut s, &Caller::local("me"), "scene_save", json!({"path": "../x.valk"}));
+    assert_eq!(refused, Err(vec!["api.bad_path".into()]));
+    assert!(ok(&mut s, "scene_save", json!({}))["scene"].as_str().unwrap().contains("Lamp.watts = 7"));
+    let value = s.world().column_values("Lamp", "watts").unwrap()[0].1.clone();
+    assert!(matches!(value, Value::F32(_)));
+}

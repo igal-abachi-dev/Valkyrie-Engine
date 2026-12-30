@@ -36,6 +36,12 @@ pub trait Resource: Clone + Send + Sync + 'static {
     /// Called when a tick starts. Only [`Events`] need it.
     #[doc(hidden)]
     fn start_tick(&mut self) {}
+
+    /// True for [`Events`], which hold nothing from one tick to the next.
+    #[doc(hidden)]
+    fn lasts_one_tick(&self) -> bool {
+        false
+    }
 }
 
 impl Resource for Stores {
@@ -81,6 +87,10 @@ impl<E: Clone + Send + Sync + 'static> Resource for Events<E> {
     fn start_tick(&mut self) {
         self.events.clear();
     }
+
+    fn lasts_one_tick(&self) -> bool {
+        true
+    }
 }
 
 /// A resource behind a common interface.
@@ -91,6 +101,7 @@ pub(crate) trait AnyResource: Send + Sync {
     fn name(&self) -> &'static str;
     fn hash_into(&self, hasher: &mut Hasher64);
     fn start_tick(&mut self);
+    fn lasts_one_tick(&self) -> bool;
 }
 
 impl<R: Resource> AnyResource for R {
@@ -116,6 +127,10 @@ impl<R: Resource> AnyResource for R {
 
     fn start_tick(&mut self) {
         Resource::start_tick(self);
+    }
+
+    fn lasts_one_tick(&self) -> bool {
+        Resource::lasts_one_tick(self)
     }
 }
 

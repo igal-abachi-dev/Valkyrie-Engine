@@ -1,6 +1,6 @@
 //! Things that must never happen, stated as data and checked after every tick.
 
-use crate::query::{Condition, FieldPath};
+use crate::query::Condition;
 use crate::value::to_json;
 use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -125,7 +125,8 @@ impl Rule {
             _ => Check::Speed { max: number("max")? },
         };
         let allow = map.get("allow_ticks").map(|a| a.as_u64().ok_or_else(|| bad("allow_ticks is a count")));
-        let allow_ticks = u32::try_from(allow.transpose()?.unwrap_or(0)).map_err(|_| bad("allow_ticks is too large"))?;
+        let allow_ticks =
+            u32::try_from(allow.transpose()?.unwrap_or(0)).map_err(|_| bad("allow_ticks is too large"))?;
         Ok(Rule { name, check, allow_ticks })
     }
 
@@ -208,12 +209,15 @@ impl Rule {
                     let Some(before) = memory.positions.get(id) else { continue };
                     let square: f64 = (0..3).map(|i| (position[i] - before[i]) * (position[i] - before[i])).sum();
                     let speed = square.sqrt() * rate;
-                    if speed.is_nan() || speed > *max {
+                    if speed > *max {
                         broken.push((*id, format!("speed = {speed:.3} m/s, over {max}")));
                     }
                 }
             }
         }
+        // Each entity once, with the first thing found.
+        broken.sort_by_key(|b| b.0);
+        broken.dedup_by_key(|b| b.0);
         Ok(broken)
     }
 }
@@ -261,12 +265,4 @@ pub(crate) fn prepare(rules: &[Rule], world: &World, memory: &mut Memory) -> Res
         memory.positions = positions(world)?;
     }
     Ok(())
-}
-
-/// The field a failing rule is about, when it names one.
-pub(crate) fn field_of(rule: &Rule) -> Option<&FieldPath> {
-    match &rule.check {
-        Check::Field { condition, .. } => Some(&condition.field),
-        _ => None,
-    }
 }

@@ -128,9 +128,10 @@ impl Command {
     /// actions of the game.
     pub fn from_json(world: &World, actions: &[Action], json: &Json) -> Result<Self> {
         let map = object(json, "a command")?;
-        let op = map.get("op").and_then(Json::as_str).ok_or_else(|| {
-            bad("a command needs an `op`", "use spawn, despawn, set, add, remove, reparent or call")
-        })?;
+        let op = map
+            .get("op")
+            .and_then(Json::as_str)
+            .ok_or_else(|| bad("a command needs an `op`", "use spawn, despawn, set, add, remove, reparent or call"))?;
         let allowed: &[&str] = match op {
             "spawn" => &["id", "components"],
             "despawn" => &["id"],
