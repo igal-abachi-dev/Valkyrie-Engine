@@ -1,0 +1,113 @@
+use std::sync::Arc;
+use valkyrie_ecs::{Component, Query, Schedule, World};
+use valkyrie_engine::{Empty, Engine, Game, InStage, Mode, SceneSource, Settings, Stage};
+
+/// Counts up once per tick.
+#[derive(Component, Clone, Copy, Default)]
+struct Counter {
+    /// Ticks seen, then doubled.
+    #[field(units = "1")]
+    value: u64,
+}
+
+struct Counting;
+
+impl Game for Counting {
+    fn name(&self) -> &str {
+        "counting"
+    }
+
+    fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
+        world.register::<Counter>().map(drop)
+    }
+
+    fn systems(&self, schedule: &mut Schedule) {
+        // Added in the "wrong" order: the stages decide.
+        schedule
+            .add("double", |mut q: Query<&mut Counter>| {
+                q.for_each_page(|mut p| p.iter_mut().for_each(|c| c.value *= 2));
+            })
+            .in_stage(Stage::PostPhysics);
+        schedule
+            .add("count", |mut q: Query<&mut Counter>| {
+                q.for_each_page(|mut p| p.iter_mut().for_each(|c| c.value += 1));
+            })
+            .in_stage(Stage::Game);
+    }
+}
+
+const SCENE: &str = "valk 1\n\nentity 0000000000000001\n\n  Counter.value = 0\n\n";
+
+fn counting() -> Engine {
+    let scene = SceneSource { name: "a.valk".into(), text: SCENE.into(), ..Default::default() };
+    Engine::start(Settings { scene: Some(scene), ..Default::default() }, Arc::new(Counting)).unwrap()
+}
+
+fn value(world: &World) -> u64 {
+    world.column_values("Counter", "value").unwrap()[0].1.as_f64().unwrap() as u64
+}
+
+#[test]
+fn an_empty_world_runs_ten_thousand_ticks() {
+    let mut engine = Engine::start(Settings::default(), Arc::new(Empty)).unwrap();
+    engine.step(10_000).unwrap();
+    assert_eq!(engine.world().clock().tick().0, 10_000);
+    let (world, failed) = engine.shutdown();
+    assert!(failed.is_none() && world.is_empty());
+}
+
+#[test]
+fn stages_order_systems_and_forks_go_on_alike() {
+    let mut engine = counting();
+    engine.step(3).unwrap();
+    assert_eq!(value(engine.world()), 14);
+    let mut fork = engine.fork().unwrap();
+    assert_eq!(fork.world().state_hash(), engine.world().state_hash());
+    engine.step(5).unwrap();
+    fork.step(5).unwrap();
+    assert_eq!(fork.world().state_hash(), engine.world().state_hash());
+}
+
+#[test]
+fn readers_see_only_finished_ticks() {
+    let mut engine = counting();
+    let reader = engine.reader();
+    let before = reader.latest();
+    engine.step(1).unwrap();
+    assert_eq!((before.tick, value(&before.world)), (0, 0));
+    assert_eq!((reader.latest().tick, value(&reader.latest().world)), (1, 2));
+}
+
+#[test]
+fn a_mode_that_is_not_there_says_so() {
+    let settings = Settings { mode: Mode::Window, ..Default::default() };
+    let error = Engine::start(settings, Arc::new(Empty)).err().unwrap();
+    assert_eq!(error.code(), "engine.no_such_mode");
+}
+
+#[test]
+fn run_until_stops_when_told() {
+    let mut engine = counting();
+    assert_eq!(engine.run_until(100, |w| value(w) >= 6).unwrap(), (2, true));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_pipe_carries_lines_both_ways() {
+    use std::io::{BufRead, BufReader, Write};
+    let name = format!("test-{}", std::process::id());
+    let mut listener = valkyrie_engine::pipe::Listener::bind(&name).unwrap();
+    assert_eq!(valkyrie_engine::pipe::Listener::bind(&name).err().unwrap().code(), "engine.pipe_taken");
+    let server = std::thread::spawn(move || {
+        let pipe = listener.accept().unwrap();
+        let mut line = String::new();
+        BufReader::new(&pipe).read_line(&mut line).unwrap();
+        (&pipe).write_all(format!("got {line}").as_bytes()).unwrap();
+    });
+    let client = valkyrie_engine::pipe::connect(&name).unwrap();
+    (&client).write_all(b"ping\n").unwrap();
+    let mut answer = String::new();
+    BufReader::new(&client).read_line(&mut answer).unwrap();
+    server.join().unwrap();
+    assert_eq!(answer, "got ping\n");
+}

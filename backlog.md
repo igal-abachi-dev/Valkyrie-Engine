@@ -39,7 +39,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 |---|---|---|---|---|---|---|
 | **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | In review |
 | **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | In review |
-| **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | To do |
+| **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | In progress |
 | **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 13 | 61 | To do |
 | **M4** Game code | Agents write a small game that runs without graphics. | Critical | M3 | 8 | 36 | To do |
 | **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 47 | To do |
@@ -252,7 +252,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | Done | M | `valkyrie-core` | M1-01 | Automatic | Claude |
+| Enabler | Critical | In review | M | `valkyrie-core` | M1-01 | Automatic | Claude |
 
 **What:** Small types every other crate uses. They also compile for Wasm.
 
@@ -275,7 +275,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | Done | L | `valkyrie-ecs` | M1-02 | Automatic | Claude |
+| Enabler | Critical | In review | L | `valkyrie-ecs` | M1-02 | Automatic | Claude |
 
 **What:** Store components in pages of 1,024 rows, described well enough for agents and tools to read them by name.
 
@@ -301,7 +301,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | Done | M | `valkyrie-ecs` | M1-03 | Automatic | Claude |
+| Enabler | Critical | In review | M | `valkyrie-ecs` | M1-03 | Automatic | Claude |
 
 **What:** Typed queries for engine code, and queries by component name for agents and scripts.
 
@@ -321,7 +321,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | Done | M | `valkyrie-ecs` | M1-04 | Automatic | Claude |
+| Enabler | Critical | In review | M | `valkyrie-ecs` | M1-04 | Automatic | Claude |
 
 **What:** Run systems in parallel where that is safe, and stop at startup where the order is not stated.
 
@@ -344,7 +344,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | Done | M | `valkyrie-ecs` | M1-05 | Automatic | Claude |
+| Enabler | Critical | In review | M | `valkyrie-ecs` | M1-05 | Automatic | Claude |
 
 **What:** Copy the World cheaply, bring it back, and compare two worlds with one number.
 
@@ -366,7 +366,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | Done | M | `valkyrie-scene` | M1-03 | Automatic | Claude |
+| Story | Critical | In review | M | `valkyrie-scene` | M1-03 | Automatic | Claude |
 
 **What:** As an agent, I can read, edit and merge a scene as text.
 
@@ -390,7 +390,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | Done | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
+| Story | High | In review | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
 
 **What:** As an agent, I can define a street lamp once, place it a thousand times, and change one copy.
 
@@ -413,7 +413,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | Done | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
+| Story | High | In review | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
 
 **What:** As one of several agents, I can change a scene without losing anyone else's work.
 
@@ -435,7 +435,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | Done | M | tests | M1-06, M1-08, M1-09 | Automatic | Claude |
+| Enabler | Critical | In review | M | tests | M1-06, M1-08, M1-09 | Automatic | Claude |
 
 **What:** The tests that every later milestone keeps running.
 
@@ -461,7 +461,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `control`, `engine`, `valk` | M1-10 | You | - |
+| Enabler | Critical | In progress | M | `control`, `engine`, `valk` | M1-10 | You | Claude |
 
 **What:** The one door for every change from outside. This is the engine's main promise, so it gets its own review.
 
@@ -471,7 +471,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-01.1 | Types for command, permission, request number, result, transaction, journal and tool. | Critical | - | To do |
+| M2-01.1 | Types for command, permission, request number, result, transaction, journal and tool. | Critical | - | In progress |
 | M2-01.2 | Write out five complete agent conversations by hand: inspect, edit, run, fail, fix. Change the interface where they feel clumsy. | High | M2-01.1 | To do |
 | M2-01.3 | Review with you and accept. | Critical | M2-01.2 | To do |
 

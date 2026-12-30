@@ -337,6 +337,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "valkyrie-engine"
+version = "0.1.0"
+dependencies = [
+ "valkyrie-core",
+ "valkyrie-ecs",
+ "valkyrie-scene",
+ "windows-sys",
+]
+
+[[package]]
 name = "valkyrie-save"
 version = "0.1.0"
 dependencies = [

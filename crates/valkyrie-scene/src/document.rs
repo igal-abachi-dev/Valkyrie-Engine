@@ -47,6 +47,21 @@ impl fmt::Display for Raw {
     }
 }
 
+impl std::str::FromStr for Raw {
+    type Err = Error;
+
+    /// Reads one value as it is written in a file: `true`, `1.5`, `"text"`, `@3f2a91c07be4d815`
+    /// or `[1, 2, 3]`.
+    fn from_str(text: &str) -> Result<Self, Error> {
+        let fix = "write a number, true, false, \"text\", @id or a [list]";
+        match value(text, 0) {
+            Ok((raw, rest)) if rest.trim().is_empty() => Ok(raw),
+            Ok(_) => Err(Error::new("scene.syntax", format!("`{text}` is more than one value"), fix)),
+            Err(message) => Err(Error::new("scene.syntax", message, fix)),
+        }
+    }
+}
+
 impl From<&Value> for Raw {
     fn from(value: &Value) -> Self {
         match value {

@@ -1,11 +1,11 @@
 //! Looking into a World from outside: a copy to try things on, the hash part by part, when a
 //! component was written and how much room things take.
 
-use crate::Entity;
-use crate::table::Table;
+use crate::field::Value;
+use crate::table::{Entity, Table};
 use crate::world::World;
 use std::collections::BTreeMap;
-use valkyrie_core::{Hasher64, Rng, mix64};
+use valkyrie_core::{Hasher64, Result, Rng, StableId, mix64};
 
 impl World {
     /// Another World with the same state and component types, to change without touching this
@@ -73,6 +73,44 @@ impl World {
         let at = self.state.entities.location(entity)?;
         let table: &Table = &self.state.tables[at.table as usize];
         Some(table.pages[at.page as usize].slots[table.column_of(id)?].changed)
+    }
+
+    /// One field of every entity that has the component, in ID order. For checks and queries
+    /// over the whole World.
+    ///
+    /// ```
+    /// use valkyrie_ecs::{Component, Value, World};
+    ///
+    /// /// Health.
+    /// #[derive(Component, Clone, Copy, Default)]
+    /// struct Health {
+    ///     /// Points left.
+    ///     #[field(units = "points")]
+    ///     points: u32,
+    /// }
+    ///
+    /// let mut world = World::new(1);
+    /// world.spawn((Health { points: 3 },))?;
+    /// let all = world.column_values("Health", "points")?;
+    /// assert_eq!(all[0].1, Value::UInt(3));
+    /// # Ok::<(), valkyrie_core::Error>(())
+    /// ```
+    pub fn column_values(&self, component: &str, field: &str) -> Result<Vec<(StableId, Value)>> {
+        let id = self.registry.named(component)?;
+        let index = self.registry.info(id).field_index(field)?;
+        let stores = self.stores();
+        let mut all = Vec::new();
+        for table in &self.state.tables {
+            let Some(column) = table.column_of(id) else { continue };
+            for page in &table.pages {
+                let data = &page.slots[column].data;
+                for (row, entity) in page.ids.iter().enumerate() {
+                    all.push((*entity, data.field(row, index, stores).expect("the field exists")));
+                }
+            }
+        }
+        all.sort_unstable_by_key(|(entity, _)| *entity);
+        Ok(all)
     }
 
     /// Bytes of component data, by component name, without spare capacity or side stores.

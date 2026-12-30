@@ -133,8 +133,16 @@ impl Prefabs for Upgraded<'_> {
     }
 }
 
-/// Reads a written value as the type of a field.
-fn typed(raw: &Raw, kind: FieldKind) -> Option<Value> {
+/// Reads a written value as the type of a field; `None` when it does not fit.
+///
+/// ```
+/// use valkyrie_ecs::{FieldKind, Value};
+/// use valkyrie_scene::{Raw, value_of};
+///
+/// assert_eq!(value_of(&Raw::Word("3".into()), FieldKind::U8), Some(Value::UInt(3)));
+/// assert_eq!(value_of(&Raw::Word("3".into()), FieldKind::Text), None);
+/// ```
+pub fn value_of(raw: &Raw, kind: FieldKind) -> Option<Value> {
     fn whole(word: &str) -> Option<Value> {
         word.parse::<u64>().map(Value::UInt).ok().or_else(|| word.parse::<i64>().map(Value::Int).ok())
     }
@@ -166,10 +174,10 @@ fn typed(raw: &Raw, kind: FieldKind) -> Option<Value> {
         (Raw::Text(t), FieldKind::Text) => Some(Value::Text(t.clone())),
         (Raw::Id(id), FieldKind::Id) => Some(Value::Id(*id)),
         (Raw::List(items), FieldKind::Array(item, n)) if items.len() == n => {
-            items.iter().map(|r| typed(r, *item)).collect::<Option<_>>().map(Value::List)
+            items.iter().map(|r| value_of(r, *item)).collect::<Option<_>>().map(Value::List)
         }
         (Raw::List(items), FieldKind::List(item)) => {
-            items.iter().map(|r| typed(r, *item)).collect::<Option<_>>().map(Value::List)
+            items.iter().map(|r| value_of(r, *item)).collect::<Option<_>>().map(Value::List)
         }
         _ => None,
     }
@@ -320,7 +328,7 @@ fn build(world: &mut World, pending: &Pending, errors: &mut Vec<Error>) -> Entit
                 (Some(field), Some(raw)) => {
                     let info = world.registry().info(id);
                     let kind = info.fields[info.field_index(field)?].kind;
-                    let value = typed(raw, kind).ok_or_else(|| {
+                    let value = value_of(raw, kind).ok_or_else(|| {
                         Error::new(
                             "scene.wrong_type",
                             format!("`{key}`: {raw} is not a {kind:?}"),
@@ -433,13 +441,29 @@ pub fn load(
     Ok(pending.iter().map(|p| p.id).collect())
 }
 
-/// The lines that describe every component of an entity, except the loader's own marks.
-fn describe(world: &World, id: StableId) -> Result<Block> {
-    let entity = world.entity(id).expect("the caller took the ID from the world");
+/// The lines of an entity's block: every component it has, with every field, as they would be
+/// written. `GlobalTransform` is left out, since it is computed from the others. An error when
+/// there is no such entity, or it holds a value that could not be loaded again.
+///
+/// ```
+/// use valkyrie_ecs::World;
+/// use valkyrie_scene::{Transform, describe, register};
+///
+/// let mut world = World::new(1);
+/// register(&mut world)?;
+/// let entity = world.spawn((Transform::default(),))?;
+/// let block = describe(&world, world.id(entity).unwrap())?;
+/// assert!(block.value("Transform.position").is_some());
+/// # Ok::<(), valkyrie_core::Error>(())
+/// ```
+pub fn describe(world: &World, id: StableId) -> Result<Block> {
+    let Some(entity) = world.entity(id) else {
+        let fix = "use the ID of an entity that exists";
+        return Err(Error::new("scene.no_entity", format!("there is no entity {id}"), fix).with_entity(id));
+    };
     let mut block = Block::default();
     for name in world.components_of(entity) {
-        // Globals are computed from Transform and Parent after loading.
-        if name == PrefabOrigin::NAME || name == crate::transform::GlobalTransform::NAME {
+        if name == crate::transform::GlobalTransform::NAME {
             continue;
         }
         let info = world.registry().info(world.registry().named(name)?);
@@ -456,6 +480,13 @@ fn describe(world: &World, id: StableId) -> Result<Block> {
     Ok(block)
 }
 
+/// What of [`describe`] goes into a file: not the loader's own mark.
+fn written(world: &World, id: StableId) -> Result<Block> {
+    let mut block = describe(world, id)?;
+    block.lines.retain(|key, _| component_of(key) != PrefabOrigin::NAME);
+    Ok(block)
+}
+
 /// True when two written values mean the same as values of the field: `1` and `1.0` of a float.
 fn means_same(world: &World, key: &str, a: &Raw, b: &Raw) -> bool {
     let kind = key.split_once('.').and_then(|(component, field)| {
@@ -464,7 +495,7 @@ fn means_same(world: &World, key: &str, a: &Raw, b: &Raw) -> bool {
     });
     match kind {
         // Compared as written, so that -0.0 is not 0.0.
-        Some(kind) => typed(a, kind).zip(typed(b, kind)).is_some_and(|(a, b)| Raw::from(&a) == Raw::from(&b)),
+        Some(kind) => value_of(a, kind).zip(value_of(b, kind)).is_some_and(|(a, b)| Raw::from(&a) == Raw::from(&b)),
         None => a == b,
     }
 }
@@ -530,7 +561,7 @@ pub fn save(world: &World, prefabs: &dyn Prefabs, upgrades: &Upgrades) -> Result
                 }
             }
             None => {
-                document.entities.insert(Path::of(id), describe(world, id)?);
+                document.entities.insert(Path::of(id), written(world, id)?);
             }
         }
     }
@@ -559,7 +590,7 @@ pub fn save(world: &World, prefabs: &dyn Prefabs, upgrades: &Upgrades) -> Result
             let mut original = part.block.clone();
             remap(&mut original, &map);
             original.lines.remove(PREFAB);
-            let mut block = difference(world, &original, &describe(world, *id)?, kept);
+            let mut block = difference(world, &original, &written(world, *id)?, kept);
             if part.address.is_empty() {
                 block.set(PREFAB, Some(Raw::Text(name.clone())));
             }

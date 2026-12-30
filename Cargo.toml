@@ -18,6 +18,8 @@ valkyrie-core = { path = "crates/valkyrie-core" }
 valkyrie-ecs = { path = "crates/valkyrie-ecs" }
 valkyrie-ecs-derive = { path = "crates/valkyrie-ecs-derive" }
 valkyrie-scene = { path = "crates/valkyrie-scene" }
+valkyrie-engine = { path = "crates/valkyrie-engine" }
+valkyrie-control = { path = "crates/valkyrie-control" }
 # Settled in the plan.
 glam = "0.34"
 wasmtime = "=52.0.1"

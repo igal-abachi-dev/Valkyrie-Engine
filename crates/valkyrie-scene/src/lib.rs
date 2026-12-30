@@ -44,4 +44,4 @@ pub use document::{Block, Document, FORMAT, FileName, Line, PREFAB, Path, Raw};
 pub use merge::{Change, Conflict, Merged, Patch, Said, diff, merge};
 pub use prefab::{Folder, Override, PARENT, Prefabs, apply, overrides, revert};
 pub use transform::{GlobalTransform, Parent, Transform, compose, propagate, register};
-pub use world::{Fields, PrefabOrigin, Upgrades, load, save, upgrade};
+pub use world::{Fields, PrefabOrigin, Upgrades, describe, load, save, upgrade, value_of};

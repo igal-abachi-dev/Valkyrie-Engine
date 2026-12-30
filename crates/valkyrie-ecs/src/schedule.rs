@@ -284,6 +284,23 @@ impl Schedule {
         result
     }
 
+    /// Where each system's change detection stands. Take it together with [`World::fork`] so
+    /// that the fork can be run on as the original would.
+    pub fn marks(&self) -> Vec<(String, u64)> {
+        let mut marks: Vec<(String, u64)> = self.nodes.iter().map(|n| (n.name.clone(), n.last_run)).collect();
+        marks.sort_unstable();
+        marks
+    }
+
+    /// Prepares this schedule to continue `world`, a fork taken with these [`Schedule::marks`].
+    pub fn resume(&mut self, world: &mut World, marks: &[(String, u64)]) -> Result<()> {
+        self.build(world)?;
+        for node in &mut self.nodes {
+            node.last_run = marks.iter().find(|m| m.0 == node.name).map_or(0, |m| m.1);
+        }
+        Ok(())
+    }
+
     /// How long each system took in the last tick, in name order. For reports only.
     pub fn timings(&self) -> Vec<(&str, Duration)> {
         let mut all: Vec<(&str, Duration)> = self.nodes.iter().map(|n| (n.name.as_str(), n.took)).collect();
