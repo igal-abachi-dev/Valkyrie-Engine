@@ -9,6 +9,7 @@ Our timings varied by up to 30% between runs, and several early conclusions in t
 
 ## Before
 
+- Use `cargo xtask bench`: it refuses a busy PC, runs five times and compares with the accepted result in `tests/bench/`. Add a benchmark to `xtask/src/bench.rs` rather than timing by hand.
 - One run at a time on an idle PC. Check processor and graphics card load first, and look for browsers, builds, WSL and other agents.
 - Same compiler, flags and workload on both sides. Jolt was about a tenth slower only because it had been built with the Microsoft compiler and without AVX2.
 - Write down what would change your mind, before you see the numbers.

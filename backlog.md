@@ -37,7 +37,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Epic | Goal | Priority | Needs | Tasks | Subtasks | Status |
 |---|---|---|---|---|---|---|
-| **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | In progress |
+| **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | In review |
 | **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | To do |
 | **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | To do |
 | **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 13 | 61 | To do |
@@ -90,7 +90,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In progress | S | repository | - | You | Claude |
+| Enabler | Critical | Done | S | repository | - | You | Claude |
 
 **What:** Start version control without ever recording the reference sources or large downloads.
 
@@ -98,11 +98,11 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M0-01.1 | Check `.gitignore`: the reference folders, `spikes/.tools/` and `CLAUDE.local.md` are in it since 30 December 2026. Add build output and anything large that is missing. | Critical | - | To do |
-| M0-01.2 | Add `.gitattributes`: text stored with LF, binary types marked binary, so hashes and merges agree on every PC. | High | - | To do |
-| M0-01.3 | Add `THIRD-PARTY.md`: PhysX, Jolt (`LICENSE-JOLT`), OpenStreetMap and Poly Haven, with what we took from each. | High | - | To do |
-| M0-01.4 | List what git would include, by folder and size, without running git. Explain any file over 1 MB. | Critical | M0-01.1, M0-01.2, M0-01.3 | To do |
-| M0-01.5 | You review the list, then create the repository and make the first commit in Sourcetree. | Critical | M0-01.4 | To do |
+| M0-01.1 | Check `.gitignore`: the reference folders, `spikes/.tools/` and `CLAUDE.local.md` are in it since 30 December 2026. Add build output and anything large that is missing. | Critical | - | Done |
+| M0-01.2 | Add `.gitattributes`: text stored with LF, binary types marked binary, so hashes and merges agree on every PC. | High | - | Done |
+| M0-01.3 | Add `THIRD-PARTY.md`: PhysX, Jolt (`LICENSE-JOLT`), OpenStreetMap and Poly Haven, with what we took from each. | High | - | Done |
+| M0-01.4 | List what git would include, by folder and size, without running git. Explain any file over 1 MB. | Critical | M0-01.1, M0-01.2, M0-01.3 | Done |
+| M0-01.5 | You review the list, then create the repository and make the first commit in Sourcetree. | Critical | M0-01.4 | Done |
 
 **Done when:**
 
@@ -113,7 +113,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | workspace | M0-01 | Automatic | - |
+| Enabler | Critical | Done | M | workspace | M0-01 | Automatic | Claude |
 
 **What:** One workspace for `crates/*` and `xtask`, with the same compiler, flags and lints for everyone.
 
@@ -121,11 +121,11 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M0-02.1 | Root `Cargo.toml`: members, `exclude = ["spikes", "OSS"]`, edition 2024, shared dependency versions from `PLAN.md` section 2, shared lints with unsafe code forbidden by default. | Critical | - | To do |
-| M0-02.2 | `rust-toolchain.toml`: Rust 1.101 with `rustfmt`, `clippy` and the `wasm32-unknown-unknown` target. | Critical | - | To do |
-| M0-02.3 | `.cargo/config.toml`: `target-cpu=x86-64-v3` and `lld-link` for the Windows target only, not for Wasm. | High | M0-02.1 | To do |
-| M0-02.4 | Move `valkyrie-save` in: drop its own `[workspace]` and profile, use the shared versions. | High | M0-02.1 | To do |
-| M0-02.5 | Build and run spikes 1 and 14 once to show the new root files did not break them. | Medium | M0-02.3 | To do |
+| M0-02.1 | Root `Cargo.toml`: members, `exclude = ["spikes", "OSS"]`, edition 2024, shared dependency versions from `PLAN.md` section 2, shared lints with unsafe code forbidden by default. | Critical | - | Done |
+| M0-02.2 | `rust-toolchain.toml`: Rust 1.101 with `rustfmt`, `clippy` and the `wasm32-unknown-unknown` target. | Critical | - | Done |
+| M0-02.3 | `.cargo/config.toml`: `target-cpu=x86-64-v3` and `lld-link` for the Windows target only, not for Wasm. | High | M0-02.1 | Done |
+| M0-02.4 | Move `valkyrie-save` in: drop its own `[workspace]` and profile, use the shared versions. | High | M0-02.1 | Done |
+| M0-02.5 | Build and run spikes 1 and 14 once to show the new root files did not break them. | Medium | M0-02.3 | Done |
 
 **Done when:**
 
@@ -136,7 +136,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `native/physx` | M0-02 | Automatic | - |
+| Enabler | Critical | Done | M | `native/physx` | M0-02 | Automatic | Claude |
 
 **What:** Build PhysX 5.9.1 for the processor once, and reuse it until a setting changes.
 
@@ -146,11 +146,11 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M0-03.1 | `cargo xtask setup`: fetch tag `110.3-omni-and-physx-5.9.1` to a folder outside the repository and check that it is commit `4f5f477`. | Critical | - | To do |
-| M0-03.2 | Compile with Clang 23.1.7: AVX2, no graphics card support, no debugger link, character controller included, static library. | Critical | M0-03.1 | To do |
-| M0-03.3 | Cache by a hash of commit, compiler version, flags and file list. Print why a rebuild happens. | High | M0-03.2 | To do |
-| M0-03.4 | Add a checked variant (`PX_CHECKED`) that reports wrong use of the PhysX interface, for tests. | Medium | M0-03.2 | To do |
-| M0-03.5 | Smoke test: drop 100 boxes for 600 steps twice and compare every position bit for bit. | High | M0-03.2 | To do |
+| M0-03.1 | `cargo xtask setup`: fetch tag `110.3-omni-and-physx-5.9.1` to a folder outside the repository and check that it is commit `4f5f477`. | Critical | - | Done |
+| M0-03.2 | Compile with Clang 23.1.7: AVX2, no graphics card support, no debugger link, character controller included, static library. | Critical | M0-03.1 | Done |
+| M0-03.3 | Cache by a hash of commit, compiler version, flags and file list. Print why a rebuild happens. | High | M0-03.2 | Done |
+| M0-03.4 | Add a checked variant (`PX_CHECKED`) that reports wrong use of the PhysX interface, for tests. | Medium | M0-03.2 | Done |
+| M0-03.5 | Smoke test: drop 100 boxes for 600 steps twice and compare every position bit for bit. | High | M0-03.2 | Done |
 
 **Done when:**
 
@@ -161,18 +161,18 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `xtask` | M0-02 | Automatic | - |
+| Enabler | Critical | Done | M | `xtask` | M0-02 | Automatic | Claude |
 
 **What:** `cargo xtask check` is the gate every change passes. It prints what failed and how to fix it.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M0-04.1 | Format, `clippy` with warnings as errors, tests, documentation examples. | Critical | - | To do |
-| M0-04.2 | Unsafe allow-list from `PLAN.md` section 5: fail when a crate outside the list uses unsafe code. | High | M0-04.1 | To do |
-| M0-04.3 | Licences: allow-list for dependencies, and refuse any path or text that points into `OSS/`. | High | M0-04.1 | To do |
-| M0-04.4 | Public interface list per crate, generated from the code. A difference fails until it is approved in the same change. | Medium | M0-04.1 | To do |
-| M0-04.5 | `cargo xtask doctor`: check Rust, Clang, Windows SDK, shader compiler, graphics driver and free disk space, with a fix for each. | Medium | - | To do |
-| M0-04.6 | Check this file: unique IDs, dependencies that exist, no loops, and no task marked done before its dependencies. | Medium | M0-04.1 | To do |
+| M0-04.1 | Format, `clippy` with warnings as errors, tests, documentation examples. | Critical | - | Done |
+| M0-04.2 | Unsafe allow-list from `PLAN.md` section 5: fail when a crate outside the list uses unsafe code. | High | M0-04.1 | Done |
+| M0-04.3 | Licences: allow-list for dependencies, and refuse any path or text that points into `OSS/`. | High | M0-04.1 | Done |
+| M0-04.4 | Public interface list per crate, generated from the code. A difference fails until it is approved in the same change. | Medium | M0-04.1 | Done |
+| M0-04.5 | `cargo xtask doctor`: check Rust, Clang, Windows SDK, shader compiler, graphics driver and free disk space, with a fix for each. | Medium | - | Done |
+| M0-04.6 | Check this file: unique IDs, dependencies that exist, no loops, and no task marked done before its dependencies. | Medium | M0-04.1 | Done |
 
 **Done when:**
 
@@ -183,7 +183,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | High | To do | M | `xtask` | M0-04 | Automatic | - |
+| Enabler | High | Done | M | `xtask` | M0-04 | Automatic | Claude |
 
 **What:** `cargo xtask bench` runs a named benchmark five times, one at a time, and compares it with the last accepted result.
 
@@ -193,10 +193,10 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M0-05.1 | Record format (JSON): commit, settings, seed, versions, hardware, values with units, warnings. | High | - | To do |
-| M0-05.2 | Runner: refuse to start when the processor or graphics card is busy. Run five times and report median and spread. | High | M0-05.1 | To do |
-| M0-05.3 | Accepted results in the repository, one file per benchmark. Accepting a new one is a visible change. | High | M0-05.2 | To do |
-| M0-05.4 | Judge a result: slower than the accepted median by more than the known spread fails. | Medium | M0-05.3 | To do |
+| M0-05.1 | Record format (JSON): commit, settings, seed, versions, hardware, values with units, warnings. | High | - | Done |
+| M0-05.2 | Runner: refuse to start when the processor or graphics card is busy. Run five times and report median and spread. | High | M0-05.1 | Done |
+| M0-05.3 | Accepted results in the repository, one file per benchmark. Accepting a new one is a visible change. | High | M0-05.2 | Done |
+| M0-05.4 | Judge a result: slower than the accepted median by more than the known spread fails. | Medium | M0-05.3 | Done |
 
 **Done when:**
 
@@ -207,14 +207,14 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | High | To do | S | `docs` | M0-03, M0-04, M0-05 | You | - |
+| Enabler | High | In review | S | `docs` | M0-03, M0-04, M0-05 | You | Claude |
 
 **What:** A new agent can clone, build, check and find its next task without asking.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M0-06.1 | Compare `AGENTS.md`, `CLAUDE.md` and `.claude/` (written before milestone 0) with the commands that now exist, and fix what differs. Try each skill and subagent once. | High | - | To do |
-| M0-06.2 | A crate template: purpose, rules, one runnable example, test layout. | Medium | - | To do |
+| M0-06.1 | Compare `AGENTS.md`, `CLAUDE.md` and `.claude/` (written before milestone 0) with the commands that now exist, and fix what differs. Try each skill and subagent once. | High | - | Done |
+| M0-06.2 | A crate template: purpose, rules, one runnable example, test layout. | Medium | - | Done |
 | M0-06.3 | You clone into an empty folder. An agent there runs `setup` and `check`, and write down every missing step. | High | M0-06.1 | To do |
 | M0-06.4 | Hosted checks (build and tests, no graphics card). Only after you decide to publish the repository. | Low | M0-06.3 | To do |
 

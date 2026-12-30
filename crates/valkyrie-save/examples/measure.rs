@@ -1,5 +1,7 @@
 //! Times a world-sized save, then kills a saving process many times and checks the file.
 //! `cargo run --release --example measure -- <folder>`
+//!
+//! With `--bench` it only takes the times, in the form `cargo xtask bench` reads.
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -44,6 +46,7 @@ fn world(count: u32, tick: u64) -> World {
 
 fn main() {
     let dir = PathBuf::from(std::env::args().nth(1).expect("folder"));
+    let bench = std::env::args().any(|a| a == "--bench");
     std::fs::create_dir_all(&dir).unwrap();
     let store = Store::shared([7; 32]);
     let path = dir.join("world.sav");
@@ -75,6 +78,14 @@ fn main() {
             v.sort_by(f64::total_cmp);
             v[v.len() / 2]
         };
+        if bench {
+            let thousands = count / 1000;
+            for (name, times) in [("encode", &mut encode), ("write", &mut write), ("load", &mut load)] {
+                println!("BENCH {name}_{thousands}k ms {:.4}", median(times));
+            }
+            println!("BENCH file_{thousands}k kb {}", size / 1024);
+            continue;
+        }
         println!(
             "things={count} file_kb={} encode_ms={:.2} write_ms={:.2} load_ms={:.2}",
             size / 1024,
@@ -84,6 +95,9 @@ fn main() {
         );
     }
 
+    if bench {
+        return;
+    }
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::remove_file(dir.join("world.sav.bak"));
     let (mut kills, mut primary, mut backup, mut none, mut bad, mut newest) = (0, 0, 0, 0, 0, 0u64);

@@ -1,0 +1,15 @@
+[package]
+name = "valkyrie-example"
+description = "One sentence: what this crate does."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# A third-party crate needs a reason, an accepted licence and a version in the workspace
+# `Cargo.toml`. Ask before adding one.
+[dependencies]
+
+[lints]
+workspace = true

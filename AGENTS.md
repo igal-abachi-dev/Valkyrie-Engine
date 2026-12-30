@@ -12,19 +12,25 @@ A game engine for Windows 11 in Rust, DirectX 12 and PhysX 5. AI agents use it t
 | `oss-insights.md` | How other engines solve things, in our own words |
 | `idea.md` | The original vision. Where it differs, `PLAN.md` wins |
 | `crates/` | The engine |
+| `xtask/` | The commands below |
+| `native/` | Our C and C++ around PhysX |
+| `docs/` | Guides and the crate template |
 | `spikes/` | Prototypes. Read them for ideas and numbers; do not change or copy them blindly |
 
 ## Commands
 
 ```
-cargo xtask setup     fetch and build PhysX, once
-cargo xtask doctor    check compilers, Windows SDK and graphics driver
-cargo xtask check     format, lints, tests, licences, unsafe code, backlog
-cargo xtask bench     measure speed, on an idle PC
-cargo test -p NAME    one crate
+cargo xtask setup              fetch and build PhysX, once
+cargo xtask doctor             check compilers, Windows SDK and graphics driver
+cargo xtask check              format, lints, tests, licences, unsafe code, interfaces, backlog
+cargo xtask interface --accept accept a changed public interface, after the person said yes
+cargo xtask bench [NAME]       measure speed, on an idle PC (--accept makes it the reference)
+cargo test -p NAME             one crate
 ```
 
-If an `xtask` command does not exist yet, its task in milestone 0 is still open. Run `cargo fmt`, `cargo clippy` and `cargo test` for your crate instead, and say in your report what you could not check.
+- The compiler is pinned in `rust-toolchain.toml`. Clang 23.1.7 must be installed; `doctor` says where it looks.
+- Downloads and built libraries go to `%LOCALAPPDATA%\valkyrie` (`VALKYRIE_CACHE` overrides). `VALKYRIE_PHYSX_DIR` points `setup` at a PhysX checkout you already have.
+- `check` builds into `target/check`, so it can run while `xtask` itself is running.
 
 ## How to work
 
