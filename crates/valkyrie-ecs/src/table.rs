@@ -60,10 +60,6 @@ impl Table {
         self.components.binary_search(&component).ok()
     }
 
-    pub fn len(&self) -> usize {
-        self.pages.last().map_or(0, |last| (self.pages.len() - 1) * PAGE_ROWS + last.entities.len())
-    }
-
     /// Adds a row. `source` gives, for each column of this table, where its value comes from.
     pub fn push<'a>(
         &mut self,
