@@ -1,0 +1,68 @@
+=== RAPIER_HZ=60
+rapier  free fall 2 s, distance error      +0.209 %
+rapier  slope 20 deg, creep (truth 0 m)    0.0001 m
+rapier  slope 35 deg, slide distance error +0.33 %
+rapier  bounce height e=0.8 error          -1.3 %
+rapier  pendulum period error              +0.049 %
+rapier  pendulum amplitude after 60 s      99.4 % of start
+rapier  pendulum rod stretch, worst        0.00000 m
+rapier  collision 1:8, momentum error      +0.000 %
+rapier  collision 1:8, energy kept (100%)  100.0 %
+rapier  stack of 20: top sag / drift       0.0276 m / 0.0149 m
+rapier  100:1 load, sink into light box    0.0139 m (box is 0.4 m)
+rapier  ball at 30 m/s vs 10 cm wall       stopped
+rapier  ball at 100 m/s vs 10 cm wall      stopped
+rapier  ball at 300 m/s vs 10 cm wall      stopped
+rapier  tumbling box (default), L drift    0.01 % (energy 0.01 %)
+rapier  tumbling box (gyro on), L drift    0.01 % (energy 0.01 %)
+=== RAPIER_HZ=120
+rapier  free fall 2 s, distance error      +0.209 %
+rapier  slope 20 deg, creep (truth 0 m)    0.0001 m
+rapier  slope 35 deg, slide distance error +0.33 %
+rapier  bounce height e=0.8 error          -1.3 %
+rapier  pendulum period error              +0.049 %
+rapier  pendulum amplitude after 60 s      99.4 % of start
+rapier  pendulum rod stretch, worst        0.00000 m
+rapier  collision 1:8, momentum error      +0.000 %
+rapier  collision 1:8, energy kept (100%)  100.0 %
+rapier  stack of 20: top sag / drift       -0.0038 m / 0.2938 m
+rapier  100:1 load, sink into light box    0.0106 m (box is 0.4 m)
+rapier  ball at 30 m/s vs 10 cm wall       stopped
+rapier  ball at 100 m/s vs 10 cm wall      stopped
+rapier  ball at 300 m/s vs 10 cm wall      stopped
+rapier  tumbling box (default), L drift    0.01 % (energy 0.01 %)
+rapier  tumbling box (gyro on), L drift    0.01 % (energy 0.01 %)
+=== RAPIER_HZ=120 RAPIER_ITERS=8
+rapier  free fall 2 s, distance error      +0.104 %
+rapier  slope 20 deg, creep (truth 0 m)    0.0000 m
+rapier  slope 35 deg, slide distance error +0.15 %
+rapier  bounce height e=0.8 error          -0.8 %
+rapier  pendulum period error              +0.050 %
+rapier  pendulum amplitude after 60 s      99.7 % of start
+rapier  pendulum rod stretch, worst        0.00000 m
+rapier  collision 1:8, momentum error      +0.000 %
+rapier  collision 1:8, energy kept (100%)  100.0 %
+rapier  stack of 20: top sag / drift       0.0079 m / 0.0023 m
+rapier  100:1 load, sink into light box    0.0087 m (box is 0.4 m)
+rapier  ball at 30 m/s vs 10 cm wall       stopped
+rapier  ball at 100 m/s vs 10 cm wall      stopped
+rapier  ball at 300 m/s vs 10 cm wall      stopped
+rapier  tumbling box (default), L drift    0.03 % (energy 0.06 %)
+rapier  tumbling box (gyro on), L drift    0.03 % (energy 0.06 %)
+=== RAPIER_HZ=60 RAPIER_ITERS=8
+rapier  free fall 2 s, distance error      +0.104 %
+rapier  slope 20 deg, creep (truth 0 m)    0.0000 m
+rapier  slope 35 deg, slide distance error +0.15 %
+rapier  bounce height e=0.8 error          -0.8 %
+rapier  pendulum period error              +0.050 %
+rapier  pendulum amplitude after 60 s      99.7 % of start
+rapier  pendulum rod stretch, worst        0.00000 m
+rapier  collision 1:8, momentum error      +0.000 %
+rapier  collision 1:8, energy kept (100%)  100.0 %
+rapier  stack of 20: top sag / drift       0.0276 m / 0.0018 m
+rapier  100:1 load, sink into light box    0.0139 m (box is 0.4 m)
+rapier  ball at 30 m/s vs 10 cm wall       stopped
+rapier  ball at 100 m/s vs 10 cm wall      stopped
+rapier  ball at 300 m/s vs 10 cm wall      stopped
+rapier  tumbling box (default), L drift    0.03 % (energy 0.06 %)
+rapier  tumbling box (gyro on), L drift    0.03 % (energy 0.06 %)

@@ -1,0 +1,18 @@
+box3d                            box3d threads=8 ticks=1800 mean_ms=3.946 p99_ms=5.024 escaped=0 errors=0 final=a5f64f22724d45d2
+rapier                           rapier threads=8 ticks=1800 mean_ms=5.604 p99_ms=7.325 escaped=0 errors=0 final=0ad7eceaf8d6c39b
+jolt                             jolt threads=8 ticks=1800 mean_ms=6.331 p99_ms=7.775 escaped=0 errors=0 final=ff09f618b7625934
+jolt:JOLT_STEPS=2                jolt threads=8 ticks=1800 mean_ms=11.209 p99_ms=14.240 escaped=0 errors=0 final=c1efdd42eda4c5e6
+jolt:JOLT_STEPS=2 JOLT_CAST=1    jolt threads=8 ticks=1800 mean_ms=11.527 p99_ms=14.222 escaped=0 errors=0 final=c1efdd42eda4c5e6
+jolt:JOLT_TUNED=1                jolt threads=8 ticks=1800 mean_ms=22.921 p99_ms=27.959 escaped=0 errors=0 final=db12dc544c9a3576
+box3d                            box3d threads=16 ticks=1800 mean_ms=3.211 p99_ms=4.301 escaped=0 errors=0 final=a5f64f22724d45d2
+rapier                           rapier threads=16 ticks=1800 mean_ms=5.343 p99_ms=7.075 escaped=0 errors=0 final=0ad7eceaf8d6c39b
+jolt                             jolt threads=16 ticks=1800 mean_ms=5.816 p99_ms=7.213 escaped=0 errors=0 final=ff09f618b7625934
+jolt:JOLT_STEPS=2                jolt threads=16 ticks=1800 mean_ms=10.539 p99_ms=12.757 escaped=0 errors=0 final=c1efdd42eda4c5e6
+jolt:JOLT_STEPS=2 JOLT_CAST=1    jolt threads=16 ticks=1800 mean_ms=10.445 p99_ms=12.741 escaped=0 errors=0 final=c1efdd42eda4c5e6
+jolt:JOLT_TUNED=1                jolt threads=16 ticks=1800 mean_ms=19.774 p99_ms=23.818 escaped=0 errors=0 final=db12dc544c9a3576
+box3d                            box3d threads=1 ticks=1800 mean_ms=17.869 p99_ms=22.000 escaped=0 errors=0 final=a5f64f22724d45d2
+rapier                           rapier threads=1 ticks=1800 mean_ms=19.330 p99_ms=25.025 escaped=0 errors=0 final=0ad7eceaf8d6c39b
+jolt                             jolt threads=1 ticks=1800 mean_ms=22.018 p99_ms=26.195 escaped=0 errors=0 final=ff09f618b7625934
+jolt:JOLT_STEPS=2                jolt threads=1 ticks=1800 mean_ms=37.971 p99_ms=44.358 escaped=0 errors=0 final=c1efdd42eda4c5e6
+jolt:JOLT_STEPS=2 JOLT_CAST=1    jolt threads=1 ticks=1800 mean_ms=35.045 p99_ms=41.407 escaped=0 errors=0 final=c1efdd42eda4c5e6
+jolt:JOLT_TUNED=1                jolt threads=1 ticks=1800 mean_ms=64.122 p99_ms=74.313 escaped=0 errors=0 final=db12dc544c9a3576

@@ -1,0 +1,24 @@
+s2-knobs  JOLT_TUNED=1                                                   jolt threads=8 ticks=1800 mean_ms=21.882 p99_ms=26.572 escaped=0 errors=0 final=db12dc544c9a3576
+s2-knobs  JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8              jolt threads=8 ticks=1800 mean_ms=11.438 p99_ms=13.830 escaped=0 errors=0 final=c1efdd42eda4c5e6
+s2-knobs  JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=12             jolt threads=8 ticks=1800 mean_ms=11.489 p99_ms=14.048 escaped=0 errors=0 final=c1efdd42eda4c5e6
+s2-knobs  RAPIER_HZ=60 RAPIER_ITERS=8                                    rapier threads=8 ticks=1800 mean_ms=6.579 p99_ms=8.287 escaped=0 errors=0 final=b3204cf52afab98c
+s2-clang  JOLT_TUNED=1                                                   jolt threads=8 ticks=1800 mean_ms=21.268 p99_ms=25.864 escaped=0 errors=0 final=db12dc544c9a3576
+s2-clang  JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8              jolt threads=8 ticks=1800 mean_ms=10.430 p99_ms=12.441 escaped=0 errors=0 final=0719c7f6d4db9123
+s2-clang  JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=12             jolt threads=8 ticks=1800 mean_ms=11.518 p99_ms=14.012 escaped=0 errors=0 final=b83b6037dca2ac3e
+s2-clang  RAPIER_HZ=60 RAPIER_ITERS=8                                    rapier threads=8 ticks=1800 mean_ms=6.760 p99_ms=8.620 escaped=0 errors=0 final=b3204cf52afab98c
+s2-avx2   JOLT_TUNED=1                                                   jolt threads=8 ticks=1800 mean_ms=20.951 p99_ms=29.004 escaped=0 errors=0 final=db12dc544c9a3576
+s2-avx2   JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8              jolt threads=8 ticks=1800 mean_ms=10.029 p99_ms=13.142 escaped=0 errors=0 final=0719c7f6d4db9123
+s2-avx2   JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=12             jolt threads=8 ticks=1800 mean_ms=10.671 p99_ms=13.507 escaped=0 errors=0 final=b83b6037dca2ac3e
+s2-avx2   RAPIER_HZ=60 RAPIER_ITERS=8                                    rapier threads=8 ticks=1800 mean_ms=6.936 p99_ms=9.113 escaped=0 errors=0 final=b3204cf52afab98c
+s2-knobs  JOLT_TUNED=1                                                   jolt threads=16 ticks=1800 mean_ms=20.934 p99_ms=29.132 escaped=0 errors=0 final=db12dc544c9a3576
+s2-knobs  JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8              jolt threads=16 ticks=1800 mean_ms=10.904 p99_ms=13.398 escaped=0 errors=0 final=c1efdd42eda4c5e6
+s2-knobs  JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=12             jolt threads=16 ticks=1800 mean_ms=10.874 p99_ms=13.489 escaped=0 errors=0 final=c1efdd42eda4c5e6
+s2-knobs  RAPIER_HZ=60 RAPIER_ITERS=8                                    rapier threads=16 ticks=1800 mean_ms=6.534 p99_ms=8.302 escaped=0 errors=0 final=b3204cf52afab98c
+s2-clang  JOLT_TUNED=1                                                   jolt threads=16 ticks=1800 mean_ms=19.612 p99_ms=24.193 escaped=0 errors=0 final=db12dc544c9a3576
+s2-clang  JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8              jolt threads=16 ticks=1800 mean_ms=9.672 p99_ms=11.855 escaped=0 errors=0 final=0719c7f6d4db9123
+s2-clang  JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=12             jolt threads=16 ticks=1800 mean_ms=10.472 p99_ms=12.751 escaped=0 errors=0 final=b83b6037dca2ac3e
+s2-clang  RAPIER_HZ=60 RAPIER_ITERS=8                                    rapier threads=16 ticks=1800 mean_ms=6.627 p99_ms=8.231 escaped=0 errors=0 final=b3204cf52afab98c
+s2-avx2   JOLT_TUNED=1                                                   jolt threads=16 ticks=1800 mean_ms=19.865 p99_ms=24.616 escaped=0 errors=0 final=db12dc544c9a3576
+s2-avx2   JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8              jolt threads=16 ticks=1800 mean_ms=9.744 p99_ms=11.899 escaped=0 errors=0 final=0719c7f6d4db9123
+s2-avx2   JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=12             jolt threads=16 ticks=1800 mean_ms=10.514 p99_ms=12.823 escaped=0 errors=0 final=b83b6037dca2ac3e
+s2-avx2   RAPIER_HZ=60 RAPIER_ITERS=8                                    rapier threads=16 ticks=1800 mean_ms=6.571 p99_ms=8.531 escaped=0 errors=0 final=b3204cf52afab98c

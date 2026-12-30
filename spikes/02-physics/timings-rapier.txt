@@ -1,0 +1,10 @@
+box3d                              box3d threads=8 ticks=1800 mean_ms=3.698 p99_ms=4.677 escaped=0 errors=0 final=a5f64f22724d45d2
+rapier                             rapier threads=8 ticks=1800 mean_ms=4.899 p99_ms=6.749 escaped=0 errors=0 final=0ad7eceaf8d6c39b
+rapier:RAPIER_HZ=120 RAPIER_ITERS=8 rapier threads=8 ticks=1800 mean_ms=6.681 p99_ms=8.639 escaped=0 errors=0 final=df6260696528b177
+jolt:JOLT_TUNED=1                  jolt threads=8 ticks=1800 mean_ms=21.897 p99_ms=26.441 escaped=0 errors=0 final=db12dc544c9a3576
+box3d                              box3d threads=16 ticks=1800 mean_ms=3.210 p99_ms=4.172 escaped=0 errors=0 final=a5f64f22724d45d2
+rapier                             rapier threads=16 ticks=1800 mean_ms=4.686 p99_ms=6.406 escaped=0 errors=0 final=0ad7eceaf8d6c39b
+rapier:RAPIER_HZ=120 RAPIER_ITERS=8 rapier threads=16 ticks=1800 mean_ms=6.066 p99_ms=7.808 escaped=0 errors=0 final=df6260696528b177
+jolt:JOLT_TUNED=1                  jolt threads=16 ticks=1800 mean_ms=20.160 p99_ms=24.178 escaped=0 errors=0 final=db12dc544c9a3576
+rapier threads=8 ticks=1800 mean_ms=6.614 p99_ms=8.633 escaped=0 errors=0 final=b3204cf52afab98c
+rapier threads=16 ticks=1800 mean_ms=6.207 p99_ms=7.964 escaped=0 errors=0 final=b3204cf52afab98c

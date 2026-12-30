@@ -1,0 +1,18 @@
+[package]
+name = "bevy-lean"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+bevy_ecs = { version = "=0.20.1", features = ["multi_threaded"] }
+bevy_tasks = { version = "=0.20.1", features = ["multi_threaded"] }
+common = { path = "../common" }
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3
+[profile.release]
+incremental = true
+
+[workspace]

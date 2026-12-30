@@ -1,0 +1,15 @@
+[] sag/drift=18.6416 m / 30.9261 m sink=0.1690 m bounce=+0.6 % walls_passed=3 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast] sag/drift=0.0146 m / 0.0733 m sink=0.0208 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_VEL=6 JOLT_POS=1] sag/drift=0.0310 m / 0.2617 m sink=0.0129 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_VEL=4 JOLT_POS=1] sag/drift=3.8751 m / 10.2964 m sink=0.1316 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_CAST=fast JOLT_VEL=20 JOLT_POS=4] sag/drift=0.1073 m / 1.8004 m sink=0.0140 m bounce=+0.6 % walls_passed=0 broken_before_hit=10
+[JOLT_CAST=fast JOLT_VEL=10 JOLT_POS=2] sag/drift=18.6416 m / 30.9261 m sink=0.1690 m bounce=+0.6 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_VEL=6 JOLT_POS=2] sag/drift=0.0310 m / 0.2617 m sink=0.0130 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_VEL=8 JOLT_POS=1] sag/drift=0.0235 m / 0.0928 m sink=0.0095 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_VEL=8 JOLT_POS=2] sag/drift=0.0235 m / 0.0928 m sink=0.0095 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_VEL=10 JOLT_POS=1] sag/drift=0.0146 m / 0.0733 m sink=0.0208 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_VEL=7 JOLT_POS=1] sag/drift=0.0509 m / 0.8566 m sink=0.0108 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8 JOLT_SLOP=0.005] sag/drift=0.0215 m / 0.1123 m sink=0.0090 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=8 JOLT_BAUMGARTE=0.1] sag/drift=0.0235 m / 0.0928 m sink=0.0095 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=2 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=12] sag/drift=0.0112 m / 0.1209 m sink=0.0061 m bounce=-0.1 % walls_passed=0 broken_before_hit=0
+[JOLT_STEPS=3 JOLT_CAST=fast JOLT_POS=1 JOLT_VEL=6] sag/drift=0.0132 m / 0.1755 m sink=0.0057 m bounce=+0.3 % walls_passed=0 broken_before_hit=0

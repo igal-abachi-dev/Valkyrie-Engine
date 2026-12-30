@@ -1,0 +1,12 @@
+[package]
+name = "vk-rust"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+ash = { path = "../../.tools/ash-master/ash" }
+
+[profile.release]
+debug = false
+
+[workspace]
