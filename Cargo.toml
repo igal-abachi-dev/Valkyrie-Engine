@@ -13,6 +13,11 @@ publish = false
 
 # One place for versions. PLAN.md section 2 pins the large ones: upgrade one at a time.
 [workspace.dependencies]
+# Our own crates.
+valkyrie-core = { path = "crates/valkyrie-core" }
+valkyrie-ecs = { path = "crates/valkyrie-ecs" }
+valkyrie-ecs-derive = { path = "crates/valkyrie-ecs-derive" }
+valkyrie-scene = { path = "crates/valkyrie-scene" }
 # Settled in the plan.
 glam = "0.34"
 wasmtime = "=52.0.1"
