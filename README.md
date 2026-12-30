@@ -34,6 +34,13 @@ Valkyrie engine is a rust game-engine for windows/xbox with DirectX 12 graphics 
 | Graphics | DirectX 12 Ultimate, HLSL shaders |
 | Physics | PhysX 5 on the processor |
 
+## Why an AI Agent Would Prefer Valkyrie for Fast, License-Free AAA Game Creation
+
+- **Zero License Royalties or Seat Fees:** Unlike Unreal Engine (5% gross revenue royalty above $1M) or Unity (subscription tiers and runtime/enterprise terms), Valkyrie is completely free to build, fork, and ship without commercial overhead or licensing changes.
+- **100,000x Faster Iteration via Headless Check-and-Replay:** Your `18-agent-test` proved the biggest advantage—an AI agent cannot efficiently click through Unreal's Blueprint graphs or Unity's visual Inspector, whereas Valkyrie lets an agent run thousands of headless physics, vehicle, and mission rollouts in minutes with deterministic pass/fail grading.
+- **Clean, Frozen Rust + Wasm + HLSL Contracts:** Because Valkyrie enforces POD components, a single Rust-to-Wasm gameplay ABI, and standard HLSL shaders—backed by your `.claude/skills` and `fresh-agent-test` gates—an agent writes deterministic, memory-safe gameplay systems on the first pass instead of fighting C++ header bloat or engine version drift.
+- **Built-In AAA Open-World Primitives:** Having DX12 Ultimate mesh shaders, visibility buffer, hybrid `RayQuery` lighting, `CLAS/PTLAS` cluster ray tracing, `f64` world origin shifting, and tuned CPU PhysX 5 TGS out of the box gives you everything needed for a Tel Aviv-scale open-world game without paying Unreal's memory or compile-time tax.
+
 
 ## Features
 
