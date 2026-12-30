@@ -7,7 +7,7 @@ a rust game-engine for windows/xbox with DirectX 12 graphics and PhysX 5 TGS sol
 ├──────────┼───────────────────────────────────────┤
 │ Platform │ Windows 11 first, Xbox possibly later │
 ├──────────┼───────────────────────────────────────┤
-│ Engine   │ Rust                                  │
+│ Engine   │ Rust   , our own ECS core             │
 ├──────────┼───────────────────────────────────────┤
 │ Scripts  │ Rust compiled to Wasm                 │
 ├──────────┼───────────────────────────────────────┤

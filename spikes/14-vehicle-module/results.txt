@@ -1,0 +1,61 @@
+
+car                                                Jolt's own                           ours on PhysX
+rest: centre of mass height                        0.520 m                              0.520 m
+rest: creep over 8 s, brake on                     0.0008 m                             0.0000 m
+0 to 100 km/h                                      8.57 s                               8.55 s
+sideways wander while accelerating                 0.003 m                              0.004 m
+gear at 100 km/h                                   3                                    3
+braking 100 km/h to stop                           51.9 m in 3.72 s                     51.8 m in 3.72 s
+turn radius at 5 m/s (no-slip 18.15 m)             18.07 m                              18.07 m
+turn at 15 m/s: radius                             25.0 m                               24.5 m
+turn at 15 m/s: body roll                          7.91 deg                             7.99 deg
+same, anti-roll bars: radius                       21.9 m                               21.9 m
+same, anti-roll bars: body roll                    1.04 deg                             1.04 deg
+hard turn at 90 km/h: cornering                    8.4 m/s2                             8.4 m/s2
+hard turn at 90 km/h: worst tilt                   7.8 deg                              7.8 deg
+handbrake turn from 54 km/h: rotated in 2 s        77 deg                               77 deg
+parked on a 20 deg hill for 10 s, rolled           0.166 m                              0.166 m
+then drives up the hill for 20 s                   12.5 m                               9.4 m
+reverse for 5 s: speed, gear                       -13.0 m/s, -1                        -13.0 m/s, -1
+reverse for 5 s: distance                          39.7 m                               39.5 m
+manual gearbox left in neutral: speed              0.00 m/s                             0.00 m/s
+left wheels on ice: speed after 5 s, limited slip  7.6 m/s                              7.3 m/s
+left wheels on ice: speed after 5 s, open          5.0 m/s                              5.0 m/s
+10 cm kerb at 36 km/h, ray: hardest bump           0.21 m/s up or down, then 11.3 m/s   0.21 m/s up or down, then 11.2 m/s
+same, sphere cast                                  1.22 m/s up or down, then 8.4 m/s    1.23 m/s up or down, then 8.1 m/s
+same, cylinder cast                                0.67 m/s up or down, then 10.9 m/s   0.77 m/s up or down, then 7.9 m/s
+10 deg ramp at 72 km/h: time in the air            0.92 s                               0.93 s
+ramp: highest point, worst tilt                    3.11 m, 22 deg                       3.11 m, 25 deg
+ramp: wheels down at the end                       4                                    4
+pushing a 200 kg box for 7 s: box moved            27.9 m                               27.1 m
+parked on a loose 3 t slab: car height             1.020 m                              0.990 m
+parked on a loose 3 t slab: slab speed             0.000 m/s, moved 0.000 m             0.000 m/s, moved 0.000 m
+
+motorcycle                                         Jolt's own                           ours on PhysX
+standing still 10 s: lean                          3.4 deg                              3.7 deg
+0 to 100 km/h                                      7.87 s                               7.85 s
+gear at the end                                    2                                    2
+braking to stop                                    62.2 m in 4.78 s                     62.6 m in 4.83 s
+after braking: lean                                5.2 deg                              5.5 deg
+turn at 8 m/s: radius                              5.2 m                                5.1 m
+turn at 8 m/s: lean                                33.2 deg                             32.8 deg
+  lean 3 s after straightening                     3.5 deg                              3.5 deg
+turn at 16 m/s: radius                             14.2 m                               16.8 m
+turn at 16 m/s: lean                               40.7 deg                             54.3 deg
+  lean 3 s after straightening                     3.7 deg                              2.1 deg
+
+tracked vehicle                                    Jolt's own                           ours on PhysX
+rest: height                                       0.534 m                              0.534 m
+rest: creep over 5 s                               0.0000 m                             0.0000 m
+speed after 5 s                                    14.27 m/s                            14.27 m/s
+speed after 15 s, gear                             21.15 m/s, 4                         21.15 m/s, 4
+braking to stop                                    13.1 m in 1.22 s                     12.9 m in 1.20 s
+turning on the spot: turn rate                     178.3 deg/s at -0.0 m/s              178.5 deg/s at -0.0 m/s
+gentle turn, one track at 60 %: turn rate          74.5 deg/s at 8.9 m/s                74.5 deg/s at 8.9 m/s
+up a 20 deg hill for 8 s                           57.7 m                               57.7 m
+
+traffic                                            Jolt's own                           ours on PhysX
+200 cars driving, per step, 1 thread               0.90 ms                              1.33 ms
+200 cars driving, per step, 8 threads              0.33 ms                              0.71 ms
+200 cars parked, per step, 8 threads               0.153 ms                             0.111 ms
+1 and 8 threads, and a rerun, agree                exactly                              exactly

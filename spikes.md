@@ -464,6 +464,37 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 3. Scripts keep their state in components, not in the Wasm module's own memory, so that saves and rewind capture it.
 4. Stateless physics makes rewind easy but stacks worse. We stay with PhysX, which is stateful and, as far as found, cannot save and restore its world. If rewind is needed later: restore positions and velocities, simulate the last few frames again, and let the server correct small differences.
 
+## Gaps the plan must cover (30 December 2026)
+
+**Systems no spike has touched:** character animation (blending, inverse kinematics), navigation and crowds, audio, networking, terrain and vegetation, particle effects, game UI and text, input, save games, localisation.
+
+**Tooling for agents.** A graphical editor matters less for agents than for designers, but agents still need:
+
+- every action available from the command line and MCP;
+- errors, logs and profiler results as structured data;
+- windowless screenshots and automated play tests;
+- asset import with automatic checks (scale, missing textures, triangle and memory limits);
+- documentation and examples written for agents, because no model has seen this engine before;
+- a source of art: free libraries, generators or an artist.
+
+**Scripts must pass data in batches.** For 10,000 entities per tick (spike 7), Wasm took 0.023 ms with one batched call and 0.62 ms with a call per entity.
+
+## Ideas to take into the plan (30 December 2026)
+
+**From published Frostbite and Decima (Guerrilla) talks.** Based on search summaries of the talks, not on the full recordings.
+
+- **Render graph** (Frostbite, GDC 2017): each render pass declares what it reads and writes; the engine orders the passes and reuses memory between them. It suits an 8 GB card, and agents can work on one pass at a time. Our plan does not mention one yet.
+- **Placement from rules and maps** (Horizon Zero Dawn, GDC 2017): vegetation is placed while the game runs, from data, and the same input gives the same result. It fits "save the recipe, not the result".
+- **Content database with a dependency graph** (Guerrilla tools talks): built to scale to millions of files and to package content the same way every time. Rebuild only what changed.
+- **Streaming as a core system** (Guerrilla, "Streaming the World"): design asset loading and memory around it from the start.
+
+**Building with 1 or many agents.**
+
+- Fix the main interfaces first (entity world, render graph, physics world, script interface), then let agents work behind them in separate crates.
+- Every change passes automated checks: compile, windowless tests, replay hashes, screenshot comparison and frame-time limits.
+- Speed tests need an otherwise idle machine and graphics card, so they queue. Plan test hardware, not only agents.
+
+
 ## Still unknown
 
 1. **Agent success rate.** The main selling point, and nothing tests it yet: give an AI agent real tasks through MCP and count what it completes.
