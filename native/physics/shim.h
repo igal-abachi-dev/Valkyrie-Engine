@@ -162,8 +162,19 @@ void vp_set_target(vp_scene*, int32_t handle, const vp_pose*);      // kinematic
 void vp_accelerate(vp_scene*, int32_t handle, const float acceleration[3]);  // wakes nothing
 void vp_set_weightless(vp_scene*, int32_t handle, uint32_t weightless);
 void vp_set_gravity(vp_scene*, const float gravity[3]);
-// A change of momentum (N*s) at a point of the world, on a dynamic body. Wakes it.
-void vp_impulse(vp_scene*, int32_t handle, const float impulse[3], const float at[3]);
+// A change of momentum (N*s) through the centre of mass of a dynamic body, and of turning
+// momentum (N*m*s) about it. Wakes it.
+void vp_impulse(vp_scene*, int32_t handle, const float linear[3], const float angular[3]);
+
+// A ragdoll: a tree of links PhysX solves in joint angles, so that no joint can come apart.
+// Begin one, add its links with every parent before its children, then end it. A link's handle
+// works wherever a body's does. Removing any link takes the whole tree out; the rest of its
+// handles must still be removed.
+int32_t vp_begin_ragdoll(vp_scene*);
+// `joint` is null for the first link, the root. Its first body is this link and its second the
+// parent; its kind is VP_FIXED, VP_HINGE or VP_BALL. Returns a body handle, or -1.
+int32_t vp_add_link(vp_scene*, int32_t ragdoll, const vp_body*, const vp_shape*, int32_t parent, const vp_joint* joint);
+void vp_end_ragdoll(vp_scene*, int32_t ragdoll);
 
 int32_t vp_add_joint(vp_scene*, const vp_joint*);
 void vp_remove_joint(vp_scene*, int32_t handle);

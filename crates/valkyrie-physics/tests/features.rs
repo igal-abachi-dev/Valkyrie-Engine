@@ -6,8 +6,8 @@ use common::*;
 use valkyrie_ecs::{Entity, Events, World};
 use valkyrie_engine::Engine;
 use valkyrie_physics::{
-    CapsuleShape, CollisionLayers, DistanceJoint, GravityArea, HingeJoint, HullShape, Joint, JointBroke, RigidBody,
-    SliderJoint, Surface, Velocity,
+    CapsuleShape, CollisionLayers, DistanceJoint, GravityArea, HingeJoint, HullShape, Impulse, Joint, JointBroke,
+    RigidBody, SliderJoint, Surface, Velocity,
 };
 use valkyrie_scene::Transform;
 
@@ -245,4 +245,29 @@ fn a_body_moved_by_its_transform_pushes_others() {
     }
     assert!((position(&e, hand)[0] - 2.0).abs() < 1e-6, "the hand is where it was put");
     assert!(position(&e, pushed)[0] > 2.9, "the box is at {}", position(&e, pushed)[0]);
+}
+
+#[test]
+fn an_impulse_pushes_through_the_centre_and_an_angular_one_turns() {
+    // Far from the scene's centre, where a push applied at the wrong point shows as spin.
+    let push = |impulse: Impulse| {
+        let mut e = engine(8, |w| {
+            // The first shape made sets the scene's centre.
+            w.spawn((at([0.0; 3]), cube([0.5; 3])))?;
+            w.spawn((at([30.0, 5.0, -20.0]), cube([0.5; 3]), weightless())).map(drop)
+        });
+        let it = bodies(&e)[1];
+        e.step(1).unwrap();
+        e.world_mut().insert(it, impulse).unwrap();
+        e.step(1).unwrap();
+        get::<Velocity>(&e, it)
+    };
+    let mass = 1000.0f32; // a cube of side 1 m at the default density
+    let straight = push(Impulse { linear: [mass, 0.0, 0.0], ..Impulse::default() });
+    assert!((straight.linear[0] - 1.0).abs() < 0.01, "{straight:?}");
+    assert!(straight.angular.iter().all(|w| w.abs() < 1e-4), "{straight:?}");
+    let inertia = mass / 6.0;
+    let turning = push(Impulse { angular: [0.0, inertia, 0.0], ..Impulse::default() });
+    assert!((turning.angular[1] - 1.0).abs() < 0.02, "{turning:?}");
+    assert!(turning.linear.iter().all(|v| v.abs() < 1e-4), "{turning:?}");
 }

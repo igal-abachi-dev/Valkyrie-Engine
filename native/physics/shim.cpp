@@ -155,6 +155,22 @@ struct Body {
     PxRigidActor* actor = nullptr;
     uint32_t motion = VP_STATIC;
     bool was_asleep = false;
+    // For a link of a ragdoll: which tree, and which body it hangs from.
+    int32_t tree = -1;
+    int32_t parent = -1;
+    // What the World has written since the last step. A link's pose and speed cannot be set on
+    // their own, so they are turned into joint angles for the whole tree at once.
+    bool has_pose = false, has_velocity = false;
+    PxTransform pose = PxTransform(PxIdentity);
+    PxVec3 linear = PxVec3(0.0f), angular = PxVec3(0.0f);
+    // Links take no impulses, so these are spread over the next step as forces.
+    PxVec3 push = PxVec3(0.0f), twist = PxVec3(0.0f), faster = PxVec3(0.0f), spin = PxVec3(0.0f);
+};
+
+struct Tree {
+    PxArticulationReducedCoordinate* articulation = nullptr;
+    std::vector<int32_t> links;  // parents before children
+    bool dirty = false;
 };
 
 struct Joint {
@@ -173,7 +189,7 @@ struct Character {
 struct Push final : PxUserControllerHitReport {
     float seconds = 1.0f / 60.0f;
     void onShapeHit(const PxControllerShapeHit& hit) override {
-        PxRigidDynamic* body = hit.actor->is<PxRigidDynamic>();
+        PxRigidBody* body = hit.actor->is<PxRigidBody>();
         if (!body || (body->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC)) return;
         PxVec3 along = hit.dir - hit.controller->getUpDirection() * hit.dir.dot(hit.controller->getUpDirection());
         if (along.magnitudeSquared() < 1e-6f) return;
@@ -181,7 +197,11 @@ struct Push final : PxUserControllerHitReport {
         // Up to the speed of the character, with the strength of a person (about 500 N).
         const float wanted = hit.length / seconds - body->getLinearVelocity().dot(along);
         if (wanted <= 0.0f) return;
-        body->addForce(along * PxMin(wanted * body->getMass(), 500.0f * seconds), PxForceMode::eIMPULSE);
+        const float impulse = PxMin(wanted * body->getMass(), 500.0f * seconds);
+        if (body->is<PxArticulationLink>())
+            body->addForce(along * (impulse / seconds), PxForceMode::eFORCE);  // links take no impulses
+        else
+            body->addForce(along * impulse, PxForceMode::eIMPULSE);
     }
     void onControllerHit(const PxControllersHit&) override {}
     void onObstacleHit(const PxControllerObstacleHit&) override {}
@@ -210,6 +230,8 @@ struct vp_scene {
     std::vector<uint8_t> scratch = std::vector<uint8_t>(SCRATCH + 16);
     std::vector<Body> bodies;
     std::vector<int32_t> free_bodies;
+    std::vector<Tree> trees;
+    std::vector<int32_t> free_trees;
     std::vector<Joint> joints;
     std::vector<int32_t> free_joints;
     std::vector<Character> characters;
@@ -223,7 +245,72 @@ struct vp_scene {
         if (!found) found = g_physics->createMaterial(friction, friction, restitution);
         return found;
     }
+
+    int32_t keep(const Body& body) {
+        if (free_bodies.empty()) {
+            bodies.push_back(body);
+            return int32_t(bodies.size() - 1);
+        }
+        const int32_t handle = free_bodies.back();
+        free_bodies.pop_back();
+        bodies[size_t(handle)] = body;
+        return handle;
+    }
 };
+
+namespace {
+
+// The rotation from the parent's side of a joint to the child's, as the angles PhysX counts.
+PxVec3 rotation_vector(PxQuat q) {
+    if (q.w < 0.0f) q = -q;
+    const PxVec3 v(q.x, q.y, q.z);
+    const float sine = v.magnitude();
+    if (sine < 1e-9f) return v * 2.0f;
+    return v * (2.0f * std::atan2(sine, q.w) / sine);
+}
+
+// Puts a whole ragdoll where its links are said to be, moving as they are said to move.
+void place(vp_scene* s, Tree& tree) {
+    for (int32_t handle : tree.links) {
+        Body& b = s->bodies[size_t(handle)];
+        PxArticulationLink* link = static_cast<PxArticulationLink*>(b.actor);
+        if (!b.has_pose) b.pose = link->getGlobalPose();
+        if (!b.has_velocity) b.linear = link->getLinearVelocity(), b.angular = link->getAngularVelocity();
+    }
+    for (int32_t handle : tree.links) {
+        const Body& b = s->bodies[size_t(handle)];
+        PxArticulationLink* link = static_cast<PxArticulationLink*>(b.actor);
+        if (b.parent < 0) {
+            tree.articulation->setRootGlobalPose(b.pose, false);
+            tree.articulation->setRootLinearVelocity(b.linear, false);
+            tree.articulation->setRootAngularVelocity(b.angular, false);
+            continue;
+        }
+        const Body& up = s->bodies[size_t(b.parent)];
+        PxArticulationJointReducedCoordinate* joint = link->getInboundJoint();
+        const PxTransform parent_frame = up.pose.transform(joint->getParentPose());
+        const PxTransform child_frame = b.pose.transform(joint->getChildPose());
+        const PxVec3 angles = rotation_vector(parent_frame.q.getConjugate() * child_frame.q);
+        // How fast the child turns against its parent, along the axes of its side of the joint.
+        const PxVec3 rates = child_frame.q.rotateInv(b.angular - up.angular);
+        if (joint->getJointType() == PxArticulationJointType::eSPHERICAL) {
+            const PxArticulationAxis::Enum axes[3] = {PxArticulationAxis::eTWIST, PxArticulationAxis::eSWING1,
+                                                      PxArticulationAxis::eSWING2};
+            for (int i = 0; i < 3; ++i) {
+                joint->setJointPosition(axes[i], angles[i]);
+                joint->setJointVelocity(axes[i], rates[i]);
+            }
+        } else if (joint->getJointType() != PxArticulationJointType::eFIX) {
+            joint->setJointPosition(PxArticulationAxis::eTWIST, angles.x);
+            joint->setJointVelocity(PxArticulationAxis::eTWIST, rates.x);
+        }
+    }
+    for (int32_t handle : tree.links) s->bodies[size_t(handle)].has_pose = s->bodies[size_t(handle)].has_velocity = false;
+    tree.articulation->updateKinematic(PxArticulationKinematicFlag::ePOSITION | PxArticulationKinematicFlag::eVELOCITY);
+    tree.dirty = false;
+}
+
+}  // namespace
 
 extern "C" {
 
@@ -252,8 +339,10 @@ void vp_release(vp_scene* s) {
     if (s->characters_manager) s->characters_manager->release();
     for (Joint& j : s->joints)
         if (j.joint) j.joint->release();
+    for (Tree& t : s->trees)
+        if (t.articulation) t.articulation->release();
     for (Body& b : s->bodies)
-        if (b.actor) b.actor->release();
+        if (b.actor && b.tree < 0) b.actor->release();
     for (auto& m : s->materials) m.second->release();
     s->scene->release();
     delete s;
@@ -277,20 +366,10 @@ uint32_t vp_errors(vp_scene*, char* out, uint32_t capacity) {
     return count;
 }
 
-int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
-    const PxTransform pose = transform(d->pose);
-    PxRigidActor* actor = nullptr;
-    PxRigidDynamic* body = nullptr;
-    if (d->motion == VP_STATIC) {
-        actor = g_physics->createRigidStatic(pose);
-    } else {
-        body = g_physics->createRigidDynamic(pose);
-        actor = body;
-        if (body && d->motion == VP_KINEMATIC) body->setRigidBodyFlag(PxRigidBodyFlag::eKINEMATIC, true);
-    }
-    if (!actor) return -1;
-    actor->userData = reinterpret_cast<void*>(d->key);
+namespace {
 
+// Gives an actor its shape.
+bool dress(vp_scene* s, PxRigidActor* actor, const vp_body* d, const vp_shape* shape) {
     PxMaterial* material = s->material(d->friction, d->restitution);
     const PxCookingParams cooking{g_physics->getTolerancesScale()};
     PxShape* made = nullptr;
@@ -362,10 +441,7 @@ int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
     }
     default: break;
     }
-    if (!made) {
-        actor->release();
-        return -1;
-    }
+    if (!made) return false;
     made->setLocalPose(local);
     const PxFilterData data(1u << (d->layer & 31u), d->ignores, 0, 0);
     made->setSimulationFilterData(data);
@@ -374,21 +450,47 @@ int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
         made->setFlag(PxShapeFlag::eSIMULATION_SHAPE, false);
         made->setFlag(PxShapeFlag::eTRIGGER_SHAPE, true);
     }
+    return true;
+}
 
+// Gives a body or a link its mass and settings.
+void weigh(PxRigidBody* body, const vp_body* d) {
+    if (d->mass > 0.0f)
+        PxRigidBodyExt::setMassAndUpdateInertia(*body, d->mass, nullptr, true);
+    else
+        PxRigidBodyExt::updateMassAndInertia(*body, d->density, nullptr, true);
+    if (d->inertia[0] > 0.0f && d->inertia[1] > 0.0f && d->inertia[2] > 0.0f) {
+        body->setCMassLocalPose(PxTransform(vec(d->centre)));
+        body->setMassSpaceInertiaTensor(vec(d->inertia));
+    }
+    body->setMaxDepenetrationVelocity(PUSH_APART);
+    body->setLinearDamping(d->linear_damping);
+    body->setAngularDamping(d->angular_damping);
+    if (d->flags & VP_WEIGHTLESS) body->setActorFlag(PxActorFlag::eDISABLE_GRAVITY, true);
+}
+
+}  // namespace
+
+int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
+    const PxTransform pose = transform(d->pose);
+    PxRigidActor* actor = nullptr;
+    PxRigidDynamic* body = nullptr;
+    if (d->motion == VP_STATIC) {
+        actor = g_physics->createRigidStatic(pose);
+    } else {
+        body = g_physics->createRigidDynamic(pose);
+        actor = body;
+        if (body && d->motion == VP_KINEMATIC) body->setRigidBodyFlag(PxRigidBodyFlag::eKINEMATIC, true);
+    }
+    if (!actor) return -1;
+    actor->userData = reinterpret_cast<void*>(d->key);
+    if (!dress(s, actor, d, shape)) {
+        actor->release();
+        return -1;
+    }
     if (body) {
-        if (d->mass > 0.0f)
-            PxRigidBodyExt::setMassAndUpdateInertia(*body, d->mass, nullptr, true);
-        else
-            PxRigidBodyExt::updateMassAndInertia(*body, d->density, nullptr, true);
-        if (d->inertia[0] > 0.0f && d->inertia[1] > 0.0f && d->inertia[2] > 0.0f) {
-            body->setCMassLocalPose(PxTransform(vec(d->centre)));
-            body->setMassSpaceInertiaTensor(vec(d->inertia));
-        }
+        weigh(body, d);
         body->setSolverIterationCounts(POSITION_ITERATIONS, VELOCITY_ITERATIONS);
-        body->setMaxDepenetrationVelocity(PUSH_APART);
-        body->setLinearDamping(d->linear_damping);
-        body->setAngularDamping(d->angular_damping);
-        if (d->flags & VP_WEIGHTLESS) body->setActorFlag(PxActorFlag::eDISABLE_GRAVITY, true);
         if (d->flags & VP_ALWAYS_AWAKE) body->setSleepThreshold(0.0f);
     }
     s->scene->addActor(*actor);
@@ -396,33 +498,122 @@ int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
         body->setLinearVelocity(vec(d->linear));
         body->setAngularVelocity(vec(d->angular));
     }
+    return s->keep(Body{actor, d->motion, false});
+}
 
-    int32_t handle;
-    if (s->free_bodies.empty()) {
-        handle = int32_t(s->bodies.size());
-        s->bodies.emplace_back();
-    } else {
-        handle = s->free_bodies.back();
-        s->free_bodies.pop_back();
+int32_t vp_begin_ragdoll(vp_scene* s) {
+    Tree tree;
+    tree.articulation = g_physics->createArticulationReducedCoordinate();
+    if (!tree.articulation) return -1;
+    tree.articulation->setArticulationFlag(PxArticulationFlag::eDRIVE_LIMITS_ARE_FORCES, true);
+    tree.articulation->setSolverIterationCounts(POSITION_ITERATIONS, VELOCITY_ITERATIONS);
+    if (s->free_trees.empty()) {
+        s->trees.push_back(std::move(tree));
+        return int32_t(s->trees.size() - 1);
     }
-    s->bodies[size_t(handle)] = Body{actor, d->motion, false};
+    const int32_t at = s->free_trees.back();
+    s->free_trees.pop_back();
+    s->trees[size_t(at)] = std::move(tree);
+    return at;
+}
+
+int32_t vp_add_link(vp_scene* s, int32_t ragdoll, const vp_body* d, const vp_shape* shape, int32_t parent,
+                    const vp_joint* j) {
+    Tree& tree = s->trees[size_t(ragdoll)];
+    PxArticulationLink* above =
+        parent < 0 ? nullptr : static_cast<PxArticulationLink*>(s->bodies[size_t(parent)].actor);
+    PxArticulationLink* link = tree.articulation->createLink(above, transform(d->pose));
+    if (!link) return -1;
+    link->userData = reinterpret_cast<void*>(d->key);
+    if (!dress(s, link, d, shape)) {
+        link->release();
+        return -1;
+    }
+    weigh(link, d);
+    if (d->flags & VP_ALWAYS_AWAKE) tree.articulation->setSleepThreshold(0.0f);
+    if (above && j) {
+        PxArticulationJointReducedCoordinate* joint = link->getInboundJoint();
+        joint->setParentPose(transform(j->frame_second));
+        joint->setChildPose(transform(j->frame_first));
+        const bool limited = j->lower < j->upper;
+        if (j->kind == VP_HINGE) {
+            joint->setJointType(limited ? PxArticulationJointType::eREVOLUTE
+                                        : PxArticulationJointType::eREVOLUTE_UNWRAPPED);
+            joint->setMotion(PxArticulationAxis::eTWIST,
+                             limited ? PxArticulationMotion::eLIMITED : PxArticulationMotion::eFREE);
+            if (limited) joint->setLimitParams(PxArticulationAxis::eTWIST, PxArticulationLimit(j->lower, j->upper));
+            if (j->motor_force > 0.0f) {
+                PxArticulationDrive drive(0.0f, 1.0e6f, j->motor_force, PxArticulationDriveType::eFORCE);
+                joint->setDriveParams(PxArticulationAxis::eTWIST, drive);
+                joint->setDriveVelocity(PxArticulationAxis::eTWIST, j->motor_speed);
+            }
+        } else if (j->kind == VP_BALL) {
+            joint->setJointType(PxArticulationJointType::eSPHERICAL);
+            joint->setMotion(PxArticulationAxis::eTWIST, PxArticulationMotion::eFREE);
+            const float cone = PxClamp(j->upper, 0.01f, PxPi - 0.01f);
+            for (PxArticulationAxis::Enum axis : {PxArticulationAxis::eSWING1, PxArticulationAxis::eSWING2}) {
+                joint->setMotion(axis, j->upper > 0.0f ? PxArticulationMotion::eLIMITED : PxArticulationMotion::eFREE);
+                if (j->upper > 0.0f) joint->setLimitParams(axis, PxArticulationLimit(-cone, cone));
+            }
+        } else {
+            joint->setJointType(PxArticulationJointType::eFIX);
+        }
+    }
+    Body body{link, VP_DYNAMIC, false, ragdoll, parent};
+    body.has_pose = body.has_velocity = true;
+    body.pose = transform(d->pose);
+    body.linear = vec(d->linear);
+    body.angular = vec(d->angular);
+    const int32_t handle = s->keep(body);
+    tree.links.push_back(handle);
     return handle;
+}
+
+void vp_end_ragdoll(vp_scene* s, int32_t ragdoll) {
+    Tree& tree = s->trees[size_t(ragdoll)];
+    s->scene->addArticulation(*tree.articulation);
+    place(s, tree);
 }
 
 void vp_remove_body(vp_scene* s, int32_t handle) {
     Body& b = s->bodies[size_t(handle)];
-    b.actor->release();
-    b.actor = nullptr;
+    if (b.tree >= 0 && b.actor) {
+        // The first link to go takes the tree with it.
+        const int32_t ragdoll = b.tree;
+        Tree& tree = s->trees[size_t(ragdoll)];
+        for (int32_t link : tree.links) s->bodies[size_t(link)].actor = nullptr;
+        tree.articulation->release();
+        tree = Tree{};
+        s->free_trees.push_back(ragdoll);
+    } else if (b.actor) {
+        b.actor->release();
+    }
+    b = Body{};
     s->free_bodies.push_back(handle);
 }
 
 void vp_set_pose(vp_scene* s, int32_t handle, const vp_pose* pose) {
-    s->bodies[size_t(handle)].actor->setGlobalPose(transform(*pose));
+    Body& b = s->bodies[size_t(handle)];
+    if (b.tree < 0) {
+        b.actor->setGlobalPose(transform(*pose));
+        return;
+    }
+    b.pose = transform(*pose);
+    b.has_pose = true;
+    s->trees[size_t(b.tree)].dirty = true;
 }
 
 void vp_set_velocity(vp_scene* s, int32_t handle, const float linear[3], const float angular[3]) {
-    if (s->bodies[size_t(handle)].motion != VP_DYNAMIC) return;
-    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor);
+    Body& b = s->bodies[size_t(handle)];
+    if (b.motion != VP_DYNAMIC) return;
+    if (b.tree >= 0) {
+        b.linear = vec(linear);
+        b.angular = vec(angular);
+        b.has_velocity = true;
+        s->trees[size_t(b.tree)].dirty = true;
+        return;
+    }
+    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(b.actor);
     body->setLinearVelocity(vec(linear));
     body->setAngularVelocity(vec(angular));
 }
@@ -430,11 +621,17 @@ void vp_set_velocity(vp_scene* s, int32_t handle, const float linear[3], const f
 void vp_set_sleep(vp_scene* s, int32_t handle, uint32_t asleep, float time_left, uint32_t report) {
     Body& b = s->bodies[size_t(handle)];
     if (b.motion != VP_DYNAMIC) return;
-    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(b.actor);
-    if (asleep)
-        body->putToSleep();
-    else
-        body->setWakeCounter(time_left);
+    if (b.tree >= 0) {
+        PxArticulationReducedCoordinate* tree = s->trees[size_t(b.tree)].articulation;
+        if (asleep)
+            tree->putToSleep();
+        else
+            tree->setWakeCounter(time_left);
+    } else if (asleep) {
+        static_cast<PxRigidDynamic*>(b.actor)->putToSleep();
+    } else {
+        static_cast<PxRigidDynamic*>(b.actor)->setWakeCounter(time_left);
+    }
     // A sleeping body is left out of what a step reports. When the caller's own record does not
     // yet say that it sleeps, it is reported once, so that it comes to say so.
     b.was_asleep = asleep != 0 && report == 0;
@@ -444,9 +641,19 @@ void vp_set_target(vp_scene* s, int32_t handle, const vp_pose* pose) {
     static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor)->setKinematicTarget(transform(*pose));
 }
 
+namespace {
+
+bool sleeping(const vp_scene* s, const Body& b) {
+    return b.tree >= 0 ? s->trees[size_t(b.tree)].articulation->isSleeping()
+                       : static_cast<const PxRigidDynamic*>(b.actor)->isSleeping();
+}
+
+}  // namespace
+
 void vp_accelerate(vp_scene* s, int32_t handle, const float acceleration[3]) {
-    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor);
-    if (!body->isSleeping()) body->addForce(vec(acceleration), PxForceMode::eACCELERATION, false);
+    const Body& b = s->bodies[size_t(handle)];
+    PxRigidBody* body = static_cast<PxRigidBody*>(b.actor);
+    if (!sleeping(s, b)) body->addForce(vec(acceleration), PxForceMode::eACCELERATION, false);
 }
 
 void vp_set_weightless(vp_scene* s, int32_t handle, uint32_t weightless) {
@@ -455,10 +662,17 @@ void vp_set_weightless(vp_scene* s, int32_t handle, uint32_t weightless) {
 
 void vp_set_gravity(vp_scene* s, const float gravity[3]) { s->scene->setGravity(vec(gravity)); }
 
-void vp_impulse(vp_scene* s, int32_t handle, const float impulse[3], const float at[3]) {
-    if (s->bodies[size_t(handle)].motion != VP_DYNAMIC) return;
-    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor);
-    PxRigidBodyExt::addForceAtPos(*body, vec(impulse), vec(at), PxForceMode::eIMPULSE, true);
+void vp_impulse(vp_scene* s, int32_t handle, const float linear[3], const float angular[3]) {
+    Body& b = s->bodies[size_t(handle)];
+    if (b.motion != VP_DYNAMIC) return;
+    if (b.tree >= 0) {
+        b.push += vec(linear);
+        b.twist += vec(angular);
+        return;
+    }
+    PxRigidBody* body = static_cast<PxRigidBody*>(b.actor);
+    body->addForce(vec(linear), PxForceMode::eIMPULSE);
+    body->addTorque(vec(angular), PxForceMode::eIMPULSE);
 }
 
 int32_t vp_add_joint(vp_scene* s, const vp_joint* d) {
@@ -556,12 +770,24 @@ void vp_remove_joint(vp_scene* s, int32_t handle) {
 void vp_simulate(vp_scene* s, float seconds) {
     s->events.contacts.clear();
     s->events.triggers.clear();
+    for (Tree& tree : s->trees)
+        if (tree.articulation && tree.dirty) place(s, tree);
     for (Body& b : s->bodies) {
         if (!b.actor || b.motion != VP_DYNAMIC) continue;
-        PxRigidDynamic* body = static_cast<PxRigidDynamic*>(b.actor);
+        PxRigidBody* body = static_cast<PxRigidBody*>(b.actor);
         const bool fast = body->getLinearVelocity().magnitudeSquared() > CCD_SPEED * CCD_SPEED;
-        const bool swept = body->getRigidBodyFlags() & PxRigidBodyFlag::eENABLE_CCD;
-        if (fast != swept) body->setRigidBodyFlag(PxRigidBodyFlag::eENABLE_CCD, fast);
+        // Links are not swept; for them PhysX widens contacts by their speed instead.
+        const PxRigidBodyFlag::Enum mode =
+            b.tree >= 0 ? PxRigidBodyFlag::eENABLE_SPECULATIVE_CCD : PxRigidBodyFlag::eENABLE_CCD;
+        const bool swept = body->getRigidBodyFlags() & mode;
+        if (fast != swept) body->setRigidBodyFlag(mode, fast);
+        if (b.tree < 0) continue;
+        const float per_second = 1.0f / seconds;
+        if (!b.push.isZero()) body->addForce(b.push * per_second, PxForceMode::eFORCE);
+        if (!b.twist.isZero()) body->addTorque(b.twist * per_second, PxForceMode::eFORCE);
+        if (!b.faster.isZero()) body->addForce(b.faster * per_second, PxForceMode::eACCELERATION);
+        if (!b.spin.isZero()) body->addTorque(b.spin * per_second, PxForceMode::eACCELERATION);
+        b.push = b.twist = b.faster = b.spin = PxVec3(0.0f);
     }
     void* scratch = reinterpret_cast<void*>((reinterpret_cast<uintptr_t>(s->scratch.data()) + 15) & ~uintptr_t(15));
     s->scene->simulate(seconds, nullptr, scratch, PxU32(SCRATCH));
@@ -575,8 +801,8 @@ void vp_fetch(vp_scene* s) {
     for (size_t i = 0; i < s->bodies.size(); ++i) {
         Body& b = s->bodies[i];
         if (!b.actor || b.motion != VP_DYNAMIC) continue;
-        PxRigidDynamic* body = static_cast<PxRigidDynamic*>(b.actor);
-        const bool asleep = body->isSleeping();
+        PxRigidBody* body = static_cast<PxRigidBody*>(b.actor);
+        const bool asleep = sleeping(s, b);
         if (asleep && b.was_asleep) continue;
         b.was_asleep = asleep;
         vp_state state = {};
@@ -589,7 +815,9 @@ void vp_fetch(vp_scene* s) {
         state.pose.rotation[2] = pose.q.z, state.pose.rotation[3] = pose.q.w;
         put(state.linear, body->getLinearVelocity());
         put(state.angular, body->getAngularVelocity());
-        state.time_left = asleep ? 0.0f : body->getWakeCounter();
+        if (!asleep)
+            state.time_left = b.tree >= 0 ? s->trees[size_t(b.tree)].articulation->getWakeCounter()
+                                          : static_cast<PxRigidDynamic*>(b.actor)->getWakeCounter();
         s->states.push_back(state);
     }
     std::sort(s->states.begin(), s->states.end(), [](const vp_state& a, const vp_state& b) { return a.key < b.key; });
@@ -789,7 +1017,7 @@ uint32_t vp_overlap(vp_scene* s, const vp_probe* probe, const float at[3], uint6
 void vp_motion_of(vp_scene* s, int32_t handle, vp_motion* out) {
     const PxRigidActor* actor = s->bodies[size_t(handle)].actor;
     const PxTransform pose = actor->getGlobalPose();
-    const PxRigidDynamic* body = actor->is<PxRigidDynamic>();
+    const PxRigidBody* body = actor->is<PxRigidBody>();
     const PxTransform mass_frame = body ? pose.transform(body->getCMassLocalPose()) : pose;
     *out = vp_motion{};
     put(out->centre, mass_frame.p);
@@ -798,7 +1026,7 @@ void vp_motion_of(vp_scene* s, int32_t handle, vp_motion* out) {
     put(out->linear, body->getLinearVelocity());
     put(out->angular, body->getAngularVelocity());
     if (body->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC) return;  // it moves, but takes no push
-    out->asleep = body->isSleeping() ? 1 : 0;
+    out->asleep = sleeping(s, s->bodies[size_t(handle)]) ? 1 : 0;
     out->inverse_mass = body->getInvMass();
     const PxMat33 turn(mass_frame.q);
     const PxMat33 inertia = turn * PxMat33::createDiagonal(body->getMassSpaceInvInertiaTensor()) * turn.getTranspose();
@@ -807,17 +1035,29 @@ void vp_motion_of(vp_scene* s, int32_t handle, vp_motion* out) {
 }
 
 void vp_change_velocity(vp_scene* s, int32_t handle, const float linear[3], const float angular[3]) {
-    if (s->bodies[size_t(handle)].motion != VP_DYNAMIC) return;
-    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor);
+    Body& b = s->bodies[size_t(handle)];
+    if (b.motion != VP_DYNAMIC) return;
+    if (b.tree >= 0) {
+        b.faster += vec(linear);
+        b.spin += vec(angular);
+        return;
+    }
+    PxRigidBody* body = static_cast<PxRigidBody*>(b.actor);
     body->addForce(vec(linear), PxForceMode::eVELOCITY_CHANGE);
     body->addTorque(vec(angular), PxForceMode::eVELOCITY_CHANGE);
 }
 
 void vp_shift_body(vp_scene* s, int32_t handle, const float by[3]) {
-    PxRigidActor* actor = s->bodies[size_t(handle)].actor;
-    PxTransform pose = actor->getGlobalPose();
+    Body& b = s->bodies[size_t(handle)];
+    PxTransform pose = b.actor->getGlobalPose();
     pose.p += vec(by);
-    actor->setGlobalPose(pose, false);
+    if (b.tree < 0) {
+        b.actor->setGlobalPose(pose, false);
+        return;
+    }
+    b.pose = pose;
+    b.has_pose = true;
+    s->trees[size_t(b.tree)].dirty = true;
 }
 
 void vp_cast_wheel(vp_scene* s, const vp_wheel_cast* cast, vp_ground* out) {

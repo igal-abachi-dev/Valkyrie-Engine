@@ -64,7 +64,7 @@ pub use components::{
 };
 pub use drive::{Driver, Driving, GroundHit, Motion, Sweep, SweepShape, add_driver};
 pub use events::{Contact, JointBroke, TriggerEvent};
-pub use joints::{BallJoint, DistanceJoint, HingeJoint, Joint, SliderJoint};
+pub use joints::{BallJoint, DistanceJoint, HingeJoint, Joint, Ragdoll, SliderJoint};
 pub use query::{Hit, Probe, Ray};
 
 use std::collections::BTreeMap;

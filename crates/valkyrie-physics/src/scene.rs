@@ -126,9 +126,35 @@ impl Scene {
         unsafe { ffi::vp_accelerate(self.raw(), handle, acceleration.as_ptr()) }
     }
 
-    pub fn impulse(&mut self, handle: i32, impulse: [f32; 3], at: [f32; 3]) {
+    pub fn impulse(&mut self, handle: i32, linear: [f32; 3], angular: [f32; 3]) {
         // SAFETY: a live handle; three floats each.
-        unsafe { ffi::vp_impulse(self.raw(), handle, impulse.as_ptr(), at.as_ptr()) }
+        unsafe { ffi::vp_impulse(self.raw(), handle, linear.as_ptr(), angular.as_ptr()) }
+    }
+
+    pub fn begin_ragdoll(&mut self) -> Option<i32> {
+        // SAFETY: a live scene.
+        let ragdoll = unsafe { ffi::vp_begin_ragdoll(self.raw()) };
+        (ragdoll >= 0).then_some(ragdoll)
+    }
+
+    /// `parent` and `joint` are none for the root; `ragdoll` is one not yet ended.
+    pub fn add_link(
+        &mut self,
+        ragdoll: i32,
+        body: &ffi::Body,
+        shape: &ffi::Shape,
+        parent: Option<(i32, &ffi::Joint)>,
+    ) -> Option<i32> {
+        let (parent, joint) = parent.map_or((-1, std::ptr::null()), |(p, j)| (p, std::ptr::from_ref(j)));
+        // SAFETY: as for `add_body`; `parent` is a link handle of the same ragdoll, and the joint,
+        // if any, lives through the call.
+        let handle = unsafe { ffi::vp_add_link(self.raw(), ragdoll, body, shape, parent, joint) };
+        (handle >= 0).then_some(handle)
+    }
+
+    pub fn end_ragdoll(&mut self, ragdoll: i32) {
+        // SAFETY: a ragdoll `begin_ragdoll` returned, ended once.
+        unsafe { ffi::vp_end_ragdoll(self.raw(), ragdoll) }
     }
 
     pub fn add_joint(&mut self, joint: &ffi::Joint) -> Option<i32> {

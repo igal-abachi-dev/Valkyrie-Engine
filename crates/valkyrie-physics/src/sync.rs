@@ -7,7 +7,7 @@
 use crate::components::*;
 use crate::events::{Contact, JointBroke, TriggerEvent};
 use crate::ffi;
-use crate::joints::{BallJoint, DistanceJoint, HingeJoint, Joint, SliderJoint};
+use crate::joints::{BallJoint, DistanceJoint, HingeJoint, Joint, Ragdoll, SliderJoint};
 use crate::scene::Scene;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -39,6 +39,7 @@ struct Make {
     surface: Surface,
     layers: CollisionLayers,
     trigger: bool,
+    limb: Option<Limb>,
 }
 
 /// What the World held for a body when PhysX last agreed with it.
@@ -63,6 +64,141 @@ pub(crate) struct Tracked {
     held: Held,
     /// Set while a gravity area other than the world's acts on it.
     local_gravity: Option<[f32; 3]>,
+}
+
+/// A piece of a ragdoll: which one, and what it hangs by. The root hangs by nothing.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Limb {
+    root: StableId,
+    hangs: Option<Hang>,
+}
+
+/// The joint entity a piece hangs by.
+#[derive(Clone, Copy, PartialEq)]
+struct Hang {
+    id: StableId,
+    joint: Joint,
+    hinge: Option<HingeJoint>,
+    ball: Option<BallJoint>,
+}
+
+fn not_a_ragdoll(id: StableId, message: &str, fix: &str) -> Error {
+    wrong("physics.bad_ragdoll", id, message.into(), fix)
+}
+
+/// Marks the bodies that the `Ragdoll` joints hold together as pieces of ragdolls.
+fn ragdolls(world: &mut World, wanted: &mut [Wanted]) -> Result<()> {
+    let mut joints: Vec<(Hang, bool)> = Vec::new();
+    world
+        .query_filtered::<(StableId, &Joint, Option<&HingeJoint>, Option<&BallJoint>, Option<&SliderJoint>, Option<&DistanceJoint>), With<Ragdoll>>()?
+        .for_each_page(|(ids, found, hinges, balls, sliders, distances)| {
+            for row in 0..ids.len() {
+                let hang = Hang {
+                    id: ids[row],
+                    joint: found[row],
+                    hinge: hinges.as_ref().map(|x| x[row]),
+                    ball: balls.as_ref().map(|x| x[row]),
+                };
+                joints.push((hang, sliders.is_some() || distances.is_some()));
+            }
+        });
+    joints.sort_by_key(|j| j.0.id);
+    let index = |wanted: &[Wanted], id: StableId| wanted.binary_search_by_key(&id, |w| w.id).ok();
+    // By piece: the joint it hangs by and the piece above it.
+    let mut hung: BTreeMap<StableId, (Hang, StableId)> = BTreeMap::new();
+    for (hang, other_kind) in joints {
+        let Hang { id, joint, hinge, ball } = hang;
+        if joint.broken {
+            continue;
+        }
+        if other_kind || (hinge.is_some() && ball.is_some()) {
+            let message = "a ragdoll's joint is a ball, a hinge or fixed";
+            return Err(not_a_ragdoll(id, message, "keep BallJoint or HingeJoint, or neither"));
+        }
+        if joint.break_force > 0.0 || joint.break_torque > 0.0 {
+            let message = "a ragdoll's joint cannot break";
+            return Err(not_a_ragdoll(id, message, "set break_force and break_torque to 0, or remove Ragdoll"));
+        }
+        if joint.first.is_none() || joint.second.is_none() || joint.first == joint.second {
+            let message = "a ragdoll's joint holds two different pieces";
+            return Err(not_a_ragdoll(id, message, "set Joint.first and Joint.second"));
+        }
+        let mut here = true;
+        for end in [joint.first, joint.second] {
+            if index(wanted, end).is_none() {
+                if world.entity(end).is_some() {
+                    let message = "a ragdoll's piece has no shape";
+                    return Err(not_a_ragdoll(id, message, "join entities that have a shape and a RigidBody"));
+                }
+                // A piece that no longer exists takes its joints with it.
+                here = false;
+            }
+        }
+        if here && hung.insert(joint.first, (hang, joint.second)).is_some() {
+            let message = "a piece of a ragdoll hangs by two joints";
+            return Err(not_a_ragdoll(id, message, "let each piece be `Joint.first` of one Ragdoll joint"));
+        }
+    }
+    // Up from each piece to its root.
+    let mut roots: BTreeMap<StableId, StableId> = BTreeMap::new();
+    for (&piece, (hang, _)) in &hung {
+        let (mut at, mut steps) = (piece, 0);
+        while let Some(&(_, above)) = hung.get(&at) {
+            at = above;
+            steps += 1;
+            if steps > hung.len() {
+                return Err(not_a_ragdoll(hang.id, "the joints of this ragdoll form a ring", "remove one of them"));
+            }
+        }
+        roots.insert(piece, at);
+        roots.insert(at, at);
+    }
+    // By root: how many pieces there are, and how many of them are held.
+    let mut held: BTreeMap<StableId, (usize, usize)> = BTreeMap::new();
+    for (&piece, &root) in &roots {
+        let w = &wanted[index(wanted, piece).expect("checked above")];
+        let Some(body) = w.make.body else {
+            return Err(not_a_ragdoll(piece, "a ragdoll's piece is part of the fixed world", "give it a RigidBody"));
+        };
+        let count = held.entry(root).or_default();
+        count.0 += 1;
+        count.1 += usize::from(body.kinematic);
+    }
+    for (&root, &(pieces, kinematic)) in &held {
+        if kinematic != 0 && kinematic != pieces {
+            let message = "some pieces of this ragdoll are kinematic and some are not";
+            return Err(not_a_ragdoll(root, message, "set RigidBody.kinematic the same on all of them"));
+        }
+    }
+    for (piece, root) in roots {
+        if held[&root].1 == 0 {
+            let at = index(wanted, piece).expect("checked above");
+            wanted[at].make.limb = Some(Limb { root, hangs: hung.get(&piece).map(|h| h.0) });
+        }
+    }
+    Ok(())
+}
+
+/// The pieces of the ragdoll of `root` as positions in `wanted`, every piece after the one above it.
+fn tree(wanted: &[Wanted], root: StableId) -> Vec<usize> {
+    let mut below: BTreeMap<StableId, Vec<usize>> = BTreeMap::new();
+    let mut order = Vec::new();
+    for (at, w) in wanted.iter().enumerate() {
+        match w.make.limb {
+            Some(limb) if limb.root == root => match limb.hangs {
+                Some(hang) => below.entry(hang.joint.second).or_default().push(at),
+                None => order.push(at),
+            },
+            _ => {}
+        }
+    }
+    let mut next = 0;
+    while next < order.len() {
+        let children = below.remove(&wanted[order[next]].id).unwrap_or_default();
+        order.extend(children);
+        next += 1;
+    }
+    order
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -128,13 +264,17 @@ impl Cache {
         }
     }
 
-    fn remove_body(&mut self, id: StableId) {
-        // Its joints go first: PhysX must not hold a joint to a body that is gone.
+    fn remove_joints_of(&mut self, id: StableId) {
         let joined: Vec<StableId> = (self.joints.iter())
             .filter(|(_, j)| j.make.joint.first == id || j.make.joint.second == id)
             .map(|(&j, _)| j)
             .collect();
         joined.into_iter().for_each(|j| self.remove_joint(j));
+    }
+
+    fn remove_body(&mut self, id: StableId) {
+        // Its joints go first: PhysX must not hold a joint to a body that is gone.
+        self.remove_joints_of(id);
         if let Some((area, handle)) = self.bodies.remove(&id)
             && let Some(area) = self.areas.get_mut(&area)
         {
@@ -285,6 +425,7 @@ macro_rules! gather {
                             surface: surfaces.as_ref().map_or_else(Surface::default, |s| s[row]),
                             layers: layers.as_ref().map_or_else(CollisionLayers::default, |l| l[row]),
                             trigger: triggers.is_some(),
+                            limb: None,
                         },
                         held: Held {
                             position,
@@ -358,8 +499,13 @@ pub(crate) fn world_position(origin: Origin, local: [f32; 3]) -> [f64; 3] {
     [at.x, at.y, at.z]
 }
 
-/// Adds one body to the area's scene.
-fn add(world: &World, area: &mut Area, w: &Wanted) -> Result<i32> {
+/// Calls `make` with what PhysX needs to make the body.
+fn with_body<T>(
+    world: &World,
+    origin: Origin,
+    w: &Wanted,
+    make: impl FnOnce(&ffi::Body, &ffi::Shape) -> Result<T>,
+) -> Result<T> {
     let scale = w.make.scale.map(f32::abs);
     let largest = scale[0].max(scale[1]).max(scale[2]);
     let stretch = |v: [f32; 3]| [v[0] * scale[0], v[1] * scale[1], v[2] * scale[2]];
@@ -456,7 +602,7 @@ fn add(world: &World, area: &mut Area, w: &Wanted) -> Result<i32> {
         key: w.id.get(),
         motion,
         flags,
-        pose: local_pose(area.origin, w.held.position, w.held.rotation),
+        pose: local_pose(origin, w.held.position, w.held.rotation),
         linear: w.held.velocity.linear,
         angular: w.held.velocity.angular,
         mass: rigid.mass,
@@ -470,17 +616,97 @@ fn add(world: &World, area: &mut Area, w: &Wanted) -> Result<i32> {
         centre: w.make.mass.centre,
         inertia: w.make.mass.inertia,
     };
-    area.scene.add_body(&body, &shape).ok_or_else(|| {
-        let said = area.scene.complaint().unwrap_or_else(|| "no reason given".into());
-        bad(&format!("PhysX cannot make the shape: {said}"), "see that the points do not all lie in one plane")
+    make(&body, &shape)
+}
+
+fn cannot_make(area: &mut Area, id: StableId) -> Error {
+    let said = area.scene.complaint().unwrap_or_else(|| "no reason given".into());
+    let message = format!("PhysX cannot make the shape: {said}");
+    wrong("physics.bad_shape", id, message, "see that the points do not all lie in one plane")
+}
+
+/// Adds one body to the area's scene.
+fn add(world: &World, area: &mut Area, w: &Wanted) -> Result<i32> {
+    with_body(world, area.origin, w, |body, shape| {
+        area.scene.add_body(body, shape).ok_or_else(|| cannot_make(area, w.id))
     })
+}
+
+/// Adds the pieces of one ragdoll, the root first. Returns their handles in the same order.
+fn add_ragdoll(world: &World, area: &mut Area, pieces: &[&Wanted]) -> Result<Vec<i32>> {
+    let root = pieces[0].id;
+    let Some(ragdoll) = area.scene.begin_ragdoll() else {
+        return Err(not_a_ragdoll(root, "PhysX cannot make a ragdoll", "free memory and start again"));
+    };
+    let mut handles: Vec<i32> = Vec::with_capacity(pieces.len());
+    let mut made: BTreeMap<StableId, i32> = BTreeMap::new();
+    for w in pieces {
+        let hang = w.make.limb.and_then(|l| l.hangs);
+        let joint = hang.map(|h| {
+            let mut joint = frames(&h.joint, h.joint.anchor_second.map(|x| x as f32));
+            if let Some(hinge) = h.hinge {
+                (joint.kind, joint.lower, joint.upper) = (ffi::HINGE, hinge.lower, hinge.upper);
+                (joint.motor_speed, joint.motor_force) = (hinge.motor_speed, hinge.motor_torque);
+            } else if let Some(ball) = h.ball {
+                (joint.kind, joint.upper) = (ffi::BALL, ball.cone);
+            }
+            (made[&h.joint.second], joint)
+        });
+        let handle = with_body(world, area.origin, w, |body, shape| {
+            let parent = joint.as_ref().map(|(p, j)| (*p, j));
+            area.scene.add_link(ragdoll, body, shape, parent).ok_or_else(|| cannot_make(area, w.id))
+        });
+        match handle {
+            Ok(handle) => {
+                made.insert(w.id, handle);
+                handles.push(handle);
+            }
+            Err(error) => {
+                // What was made so far goes again.
+                area.scene.end_ragdoll(ragdoll);
+                handles.iter().for_each(|&h| area.scene.remove_body(h));
+                return Err(error);
+            }
+        }
+    }
+    area.scene.end_ragdoll(ragdoll);
+    Ok(handles)
+}
+
+/// A joint's places and axes as PhysX takes them; PhysX's joints turn about their x axis.
+fn frames(joint: &Joint, second_position: [f32; 3]) -> ffi::Joint {
+    let axis = Vec3::from(joint.axis).normalize_or(Vec3::X);
+    let frame = Quat::from_rotation_arc(Vec3::X, axis);
+    let turn = frame.to_array();
+    let other_turn = (Quat::from_array(joint.rest_turn).conjugate() * frame).to_array();
+    ffi::Joint {
+        key: 0,
+        kind: ffi::FIXED,
+        first: -1,
+        second: -1,
+        frame_first: ffi::Pose { position: joint.anchor_first, rotation: turn },
+        frame_second: ffi::Pose { position: second_position, rotation: other_turn },
+        lower: 0.0,
+        upper: 0.0,
+        motor_speed: 0.0,
+        motor_force: 0.0,
+        break_force: joint.break_force,
+        break_torque: joint.break_torque,
+        contact: u32::from(!joint.no_contact),
+    }
 }
 
 /// Brings PhysX up to date with the World without stepping it.
 pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
     complete(world)?;
     let places = Places::read(world)?;
-    let wanted = wanted(world)?;
+    let mut wanted = wanted(world)?;
+    ragdolls(world, &mut wanted)?;
+    // A ragdoll is in one area, that of its root.
+    let area_of = |w: &Wanted| {
+        let root = w.make.limb.and_then(|l| wanted.binary_search_by_key(&l.root, |w| w.id).ok());
+        places.area_of(root.map_or(w.held.position, |at| wanted[at].held.position))
+    };
 
     // Areas follow what they are told to, before anything is placed in them.
     for (&key, area) in &mut cache.areas {
@@ -506,13 +732,14 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
                     next.next();
                 }
                 let tracked = cache.areas[&area].bodies[handle as usize].as_ref().expect("in step with `bodies`");
-                next.peek()
-                    .filter(|w| w.id == id)
-                    .is_none_or(|w| w.make != tracked.make || places.area_of(w.held.position) != area)
+                next.peek().filter(|w| w.id == id).is_none_or(|w| w.make != tracked.make || area_of(w) != area)
             })
             .map(|(&id, _)| id)
             .collect()
     };
+    let gone = whole_ragdolls(cache, &wanted, gone);
+    // All their joints first: PhysX takes a whole ragdoll out at once.
+    gone.iter().for_each(|&id| cache.remove_joints_of(id));
     gone.into_iter().for_each(|id| cache.remove_body(id));
 
     for area in cache.areas.values_mut() {
@@ -550,18 +777,30 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
             }
             continue;
         }
-        let key = places.area_of(w.held.position);
+        let key = area_of(w);
         let follow = places.follow.get(&key).copied().unwrap_or_default();
         let followed = world.entity(follow).and_then(|e| world.get::<Transform>(e)).map(|t| t.position);
         let area = cache.area(key, &places, world.shared_pool(), followed.unwrap_or(w.held.position))?;
-        let handle = add(world, area, w)?;
-        if area.bodies.len() <= handle as usize {
-            area.bodies.resize_with(handle as usize + 1, || None);
+        // A ragdoll's pieces are made together, when the first of them comes up.
+        let (pieces, handles): (Vec<&Wanted>, Vec<i32>) = match w.make.limb {
+            Some(limb) => {
+                let pieces: Vec<&Wanted> = tree(&wanted, limb.root).into_iter().map(|at| &wanted[at]).collect();
+                let handles = add_ragdoll(world, area, &pieces)?;
+                (pieces, handles)
+            }
+            None => (vec![w], vec![add(world, area, w)?]),
+        };
+        for (w, &handle) in pieces.iter().zip(&handles) {
+            if area.bodies.len() <= handle as usize {
+                area.bodies.resize_with(handle as usize + 1, || None);
+            }
+            area.bodies[handle as usize] =
+                Some(Tracked { id: w.id, handle, make: w.make, held: w.held, local_gravity: None });
         }
-        area.bodies[handle as usize] =
-            Some(Tracked { id: w.id, handle, make: w.make, held: w.held, local_gravity: None });
-        cache.bodies.insert(w.id, (key, handle));
-        fresh.push((key, handle));
+        for (w, handle) in pieces.into_iter().zip(handles) {
+            cache.bodies.insert(w.id, (key, handle));
+            fresh.push((key, handle));
+        }
     }
 
     joints(world, cache)?;
@@ -577,6 +816,39 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
     }
 
     Ok(places)
+}
+
+/// Adds to what is to be taken out every other piece of a ragdoll that changes: a ragdoll is
+/// made and unmade as one.
+fn whole_ragdolls(cache: &Cache, wanted: &[Wanted], gone: Vec<StableId>) -> Vec<StableId> {
+    let root_before = |id: StableId| {
+        let &(area, handle) = cache.bodies.get(&id)?;
+        cache.areas[&area].bodies[handle as usize].as_ref()?.make.limb.map(|l| l.root)
+    };
+    let root_after = |id: StableId| {
+        let at = wanted.binary_search_by_key(&id, |w| w.id).ok()?;
+        wanted[at].make.limb.map(|l| l.root)
+    };
+    // Ragdolls that lose or change a piece, or gain one.
+    let mut changing: BTreeSet<StableId> = BTreeSet::new();
+    let arriving = wanted.iter().filter(|w| !cache.bodies.contains_key(&w.id)).map(|w| w.id);
+    for id in gone.iter().copied().chain(arriving) {
+        changing.extend(root_before(id).into_iter().chain(root_after(id)));
+    }
+    let mut gone: BTreeSet<StableId> = gone.into_iter().collect();
+    loop {
+        let more: Vec<StableId> = (cache.bodies.keys().copied())
+            .filter(|id| !gone.contains(id))
+            .filter(|&id| root_before(id).into_iter().chain(root_after(id)).any(|r| changing.contains(&r)))
+            .collect();
+        if more.is_empty() {
+            return gone.into_iter().collect();
+        }
+        for id in more {
+            changing.extend(root_before(id).into_iter().chain(root_after(id)));
+            gone.insert(id);
+        }
+    }
 }
 
 /// Gravity that differs from the world's is applied body by body.
@@ -625,7 +897,7 @@ fn impulses(world: &mut World, cache: &mut Cache) -> Result<()> {
 fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
     let mut all: Vec<(StableId, JointMake)> = Vec::new();
     world
-        .query::<(StableId, &Joint, Option<&HingeJoint>, Option<&SliderJoint>, Option<&BallJoint>, Option<&DistanceJoint>)>()?
+        .query_filtered::<(StableId, &Joint, Option<&HingeJoint>, Option<&SliderJoint>, Option<&BallJoint>, Option<&DistanceJoint>), Without<Ragdoll>>()?
         .for_each_page(|(ids, joints, hinges, sliders, balls, distances)| {
             for row in 0..ids.len() {
                 let make = JointMake {
@@ -693,29 +965,11 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
             return Err(wrong("physics.bad_joint", id, message, "give one of its bodies a RigidBody"));
         }
         let scene = cache.areas.get_mut(&area).expect("a tracked body's area exists");
-        // PhysX's joints turn about their x axis.
-        let axis = Vec3::from(joint.axis).normalize_or(Vec3::X);
-        let frame = Quat::from_rotation_arc(Vec3::X, axis);
-        let turn = frame.to_array();
-        let other_turn = (Quat::from_array(joint.rest_turn).conjugate() * frame).to_array();
         let at_second = WorldPos::new(joint.anchor_second[0], joint.anchor_second[1], joint.anchor_second[2]);
         let second_position =
             if second < 0 { at_second.to_local(scene.origin) } else { joint.anchor_second.map(|x| x as f32) };
-        let mut out = ffi::Joint {
-            key: id.get(),
-            kind: ffi::FIXED,
-            first,
-            second,
-            frame_first: ffi::Pose { position: joint.anchor_first, rotation: turn },
-            frame_second: ffi::Pose { position: second_position, rotation: other_turn },
-            lower: 0.0,
-            upper: 0.0,
-            motor_speed: 0.0,
-            motor_force: 0.0,
-            break_force: joint.break_force,
-            break_torque: joint.break_torque,
-            contact: u32::from(!joint.no_contact),
-        };
+        let mut out = frames(&joint, second_position);
+        (out.key, out.first, out.second) = (id.get(), first, second);
         if let Some(h) = make.hinge {
             (out.kind, out.lower, out.upper) = (ffi::HINGE, h.lower, h.upper);
             (out.motor_speed, out.motor_force) = (h.motor_speed, h.motor_torque);
@@ -834,6 +1088,7 @@ pub(crate) fn register_components(world: &mut World) -> Result<()> {
     add::<CharacterControl>(world)?;
     add::<CharacterMotion>(world)?;
     add::<CharacterState>(world)?;
+    add::<Ragdoll>(world)?;
     add::<BoxShape>(world)?;
     add::<SphereShape>(world)?;
     add::<CapsuleShape>(world)?;

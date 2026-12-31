@@ -233,7 +233,17 @@ unsafe extern "C" {
     pub fn vp_set_weightless(scene: *mut Scene, handle: i32, weightless: u32);
     pub fn vp_set_gravity(scene: *mut Scene, gravity: *const f32);
     pub fn vp_accelerate(scene: *mut Scene, handle: i32, acceleration: *const f32);
-    pub fn vp_impulse(scene: *mut Scene, handle: i32, impulse: *const f32, at: *const f32);
+    pub fn vp_impulse(scene: *mut Scene, handle: i32, linear: *const f32, angular: *const f32);
+    pub fn vp_begin_ragdoll(scene: *mut Scene) -> i32;
+    pub fn vp_add_link(
+        scene: *mut Scene,
+        ragdoll: i32,
+        body: *const Body,
+        shape: *const Shape,
+        parent: i32,
+        joint: *const Joint,
+    ) -> i32;
+    pub fn vp_end_ragdoll(scene: *mut Scene, ragdoll: i32);
     pub fn vp_add_joint(scene: *mut Scene, joint: *const Joint) -> i32;
     pub fn vp_remove_joint(scene: *mut Scene, handle: i32);
     pub fn vp_simulate(scene: *mut Scene, seconds: f32);

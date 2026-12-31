@@ -59,6 +59,28 @@ impl Default for Joint {
     }
 }
 
+/// Makes its joint part of a ragdoll: the bodies are solved as one tree that cannot come apart,
+/// however hard it is hit (a PhysX articulation).
+///
+/// `Joint::first` is the piece further out and `Joint::second` the one it hangs from, so every
+/// piece hangs from at most one other and the pieces form no ring. With it go `BallJoint`,
+/// `HingeJoint` or no other joint component; such a joint cannot break, and neighbouring pieces
+/// do not touch. A ragdoll's pieces all move, or all are kinematic, which holds it as separate
+/// bodies until they are let go.
+///
+/// ```
+/// use valkyrie_ecs::{StableId, World};
+/// use valkyrie_physics::{BallJoint, Joint, Ragdoll};
+///
+/// let mut world = World::new(0);
+/// valkyrie_physics::register(&mut world)?;
+/// let (head, torso) = (StableId::new(2), StableId::new(1));
+/// world.spawn((Joint { first: head, second: torso, ..Joint::default() }, BallJoint { cone: 0.6 }, Ragdoll))?;
+/// # Ok::<(), valkyrie_core::Error>(())
+/// ```
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct Ragdoll;
+
 /// The joint turns around its axis, like a door or a wheel.
 #[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
 pub struct HingeJoint {
