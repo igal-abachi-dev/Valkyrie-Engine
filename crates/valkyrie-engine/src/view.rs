@@ -483,7 +483,7 @@ mod material_tests {
 
     #[test]
     fn a_lamp_aims_flickers_swells_and_turns_by_the_tick() {
-        let mut world = World::new();
+        let mut world = World::new(1);
         world.register::<GlobalTransform>().unwrap();
         world.register::<Model>().unwrap();
         world.register::<Material>().unwrap();

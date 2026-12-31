@@ -103,6 +103,8 @@ struct LampRow
     float size;
     float3 colour;
     float reach;
+    float3 aim;
+    float bias;
 };
 
 #endif
