@@ -2,7 +2,7 @@
 //! card.
 
 use crate::shader_struct;
-use valkyrie_core::Vec3;
+use valkyrie_core::{Quat, Vec3};
 
 /// The sun: far away, so it shines from one direction everywhere.
 ///
@@ -41,11 +41,91 @@ pub struct Lens {
     pub motion_blur: f32,
     /// How much of the light spreads into a glow around it, 0 (off) to 1.
     pub bloom: f32,
+    /// How far ahead things are sharp, in m, measured straight ahead from the eye. 0: everything
+    /// is.
+    pub focus: f32,
+    /// How blurred what is nearer or farther gets, 0 (not at all) to 1.
+    pub defocus: f32,
 }
 
 impl Default for Lens {
     fn default() -> Lens {
-        Lens { exposure: None, motion_blur: 0.0, bloom: 0.04 }
+        Lens { exposure: None, motion_blur: 0.0, bloom: 0.04, focus: 0.0, defocus: 0.0 }
+    }
+}
+
+/// The colour and feel a picture is given: what a film's grade and lens do to it. The default
+/// does nothing at all, and the picture is then the same as without it.
+///
+/// ```
+/// use valkyrie_render::Grade;
+///
+/// let faded = Grade { saturation: 0.6, lift: [0.02; 3], ..Grade::default() };
+/// assert!(Grade::default().is_neutral() && !faded.is_neutral());
+/// ```
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Grade {
+    /// Added to the dark and fading out towards white, each of red, green and blue, -0.5 to 0.5.
+    pub lift: [f32; 3],
+    /// Bends the middle tones: above 1 lighter, below 1 darker; 0.2 to 5.
+    pub gamma: [f32; 3],
+    /// The bright end multiplied, 0 to 4.
+    pub gain: [f32; 3],
+    /// The light of the scene multiplied before it is made into a picture, 0 to 4: white balance.
+    pub tint: [f32; 3],
+    /// 0 is grey, 1 as it is, up to 2.
+    pub saturation: f32,
+    /// How far tones are pushed from a middle grey: 1 as it is, 0 to 2.
+    pub contrast: f32,
+    /// How much the corners darken, 0 to 1.
+    pub vignette: f32,
+    /// How much the picture crawls with grain, 0 to 1.
+    pub grain: f32,
+    /// How far red and blue part towards the edges, 0 to 1.
+    pub fringe: f32,
+}
+
+impl Default for Grade {
+    fn default() -> Grade {
+        Grade {
+            lift: [0.0; 3],
+            gamma: [1.0; 3],
+            gain: [1.0; 3],
+            tint: [1.0; 3],
+            saturation: 1.0,
+            contrast: 1.0,
+            vignette: 0.0,
+            grain: 0.0,
+            fringe: 0.0,
+        }
+    }
+}
+
+impl Grade {
+    /// Whether it leaves the picture as it is.
+    ///
+    /// ```
+    /// assert!(valkyrie_render::Grade::default().is_neutral());
+    /// ```
+    pub fn is_neutral(&self) -> bool {
+        *self == Grade::default()
+    }
+
+    /// The values the card is given, each within its range: lift and vignette, gamma and grain,
+    /// gain and fringe, tint and saturation, and the contrast.
+    pub(crate) fn rows(&self) -> ([[f32; 4]; 4], f32) {
+        let within = |v: f32, low: f32, high: f32, or: f32| if v.is_finite() { v.clamp(low, high) } else { or };
+        let row = |c: [f32; 3], low, high, or, w| {
+            let [r, g, b] = c.map(|v| within(v, low, high, or));
+            [r, g, b, w]
+        };
+        let rows = [
+            row(self.lift, -0.5, 0.5, 0.0, within(self.vignette, 0.0, 1.0, 0.0)),
+            row(self.gamma, 0.2, 5.0, 1.0, within(self.grain, 0.0, 1.0, 0.0)),
+            row(self.gain, 0.0, 4.0, 1.0, within(self.fringe, 0.0, 1.0, 0.0)),
+            row(self.tint, 0.0, 4.0, 1.0, within(self.saturation, 0.0, 2.0, 1.0)),
+        ];
+        (rows, within(self.contrast, 0.0, 2.0, 1.0))
     }
 }
 
@@ -173,6 +253,89 @@ impl Default for Lamp {
     }
 }
 
+/// A box or a ball of fog, which lamps and the sun light as they light the air.
+///
+/// ```
+/// let bank = valkyrie_render::FogVolume { density: 0.2, ..Default::default() };
+/// assert!(!bank.round);
+/// ```
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct FogVolume {
+    /// Where its middle is, in m.
+    pub position: [f64; 3],
+    /// How it is turned.
+    pub rotation: Quat,
+    /// Half its width, height and depth, in m.
+    pub half: [f32; 3],
+    /// A ball squeezed to those halves instead of a box.
+    pub round: bool,
+    /// The share of light lost in each m of it, above what the air has there.
+    pub density: f32,
+    /// The share of red, green and blue light it scatters on, each 0 to 1.
+    pub colour: [f32; 3],
+    /// How far in from its edge it takes to be as thick as inside, in m.
+    pub soft: f32,
+    /// How uneven it is, 0 to 1. The unevenness drifts with [`Sky::seconds`].
+    pub churn: f32,
+    /// Which pattern of unevenness is its own.
+    pub seed: u32,
+}
+
+impl Default for FogVolume {
+    fn default() -> FogVolume {
+        FogVolume {
+            position: [0.0; 3],
+            rotation: Quat::IDENTITY,
+            half: [3.0, 1.0, 3.0],
+            round: false,
+            density: 0.1,
+            colour: [1.0; 3],
+            soft: 0.5,
+            churn: 0.0,
+            seed: 0,
+        }
+    }
+}
+
+/// The most fog volumes in one picture; of those the lit air can reach, the nearest to the eye
+/// count. 32 churning ones cost about as much as the frame has to spare for them.
+pub(crate) const FOG_VOLUMES: usize = 32;
+
+/// How far from the eye the lit air goes, in m. The shaders' `AIR_FAR`.
+pub(crate) const AIR_REACH: f64 = 128.0;
+
+impl FogVolume {
+    /// As the card reads it, measured from `eye`.
+    pub(crate) fn row(&self, eye: [f64; 3]) -> FogRow {
+        let at = |i: usize| (self.position[i] - eye[i]) as f32;
+        let axis = |unit: Vec3, half: f32| {
+            let [x, y, z] = (self.rotation * unit).to_array();
+            [x, y, z, half.max(0.01)]
+        };
+        let [r, g, b] = self.colour.map(|c| c.clamp(0.0, 1.0));
+        FogRow {
+            centre: [at(0), at(1), at(2), self.density.clamp(0.0, 10.0)],
+            across: axis(Vec3::X, self.half[0]),
+            up: axis(Vec3::Y, self.half[1]),
+            along: axis(Vec3::Z, self.half[2]),
+            colour: [r, g, b, self.soft.max(0.01)],
+            shape: [f32::from(self.round), self.churn.clamp(0.0, 1.0), (self.seed % 1024) as f32, 0.0],
+        }
+    }
+}
+
+shader_struct! {
+    /// One fog volume, as the card reads it: measured from the eye.
+    pub(crate) struct FogRow {
+        centre: [f32; 4], // w: how thick
+        across: [f32; 4], // w: half its width
+        up: [f32; 4],     // w: half its height
+        along: [f32; 4],  // w: half its depth
+        colour: [f32; 4], // w: the soft edge
+        shape: [f32; 4],  // x: 1 for a ball, y: how uneven, z: which pattern
+    }
+}
+
 shader_struct! {
     /// What the lighting passes are told beside the frame.
     pub(crate) struct Scene {
@@ -191,6 +354,14 @@ shader_struct! {
         cells: u32,
         cell_lamps: u32,
         air: u32, // the sums of the lit air, or `NO_AIR`
+        volumes: u32,      // the fog volumes
+        volume_count: u32,
+        lift: [f32; 4],  // w: vignette
+        gamma: [f32; 4], // w: grain
+        gain: [f32; 4],  // w: fringe
+        tint: [f32; 4],  // w: saturation
+        contrast: f32,
+        graded: u32, // 0: the grade changes nothing and is left out
     }
 }
 

@@ -99,6 +99,7 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `input.bad_value` | A control is pushed further than it goes. | `{"op":"input","action":"steer","value":2}` | Give -1 to 1. |
 | `input.no_such_action` | A control the binding file does not have. | `acelerate` | Use a name from `input.json`. |
 | `physics.across_areas` | A joint holds bodies of two physics areas. | A rope from one area into the next | Keep joined bodies inside one area. |
+| `physics.bad_camera` | A camera rig cannot be worked out. | A `FollowCamera` with a `Parent`, or one that follows itself | Give the camera no Parent, another as target and second, and real numbers. |
 | `physics.bad_character` | A character has a size or a number PhysX cannot use. | `Character.radius` 0 | Give real numbers and sizes above 0. |
 | `physics.bad_joint` | A joint names no first body, names an entity without a shape, or joins two fixed things. | `Joint.first` left empty | Set `first` and `second` to entities with shapes, one of them a RigidBody. |
 | `physics.bad_ragdoll` | A ragdoll's parts do not make one tree of bodies. | A part joined to nothing | See the fix in the message. |

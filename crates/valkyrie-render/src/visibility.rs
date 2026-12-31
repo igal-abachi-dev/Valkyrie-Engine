@@ -191,7 +191,11 @@ pub struct Visibility {
     placed: Option<(Buffer, usize)>,
     sized: Option<Sized>,
     /// The eye of the last frame, if the pyramid it left can be used.
-    before: Option<Camera>,
+    before: Option<(Camera, [f32; 2])>,
+    /// How far from the middles of its pixels the next frame looks, in pixels; for upscaling.
+    pub(crate) jitter: [f32; 2],
+    /// The size the light is worked out at over the size shown; 0 counts as 1.
+    pub(crate) sharper: f32,
     now: usize,
     /// Leave out what is hidden.
     pub occlusion: bool,
@@ -251,6 +255,8 @@ impl Visibility {
             placed: None,
             sized: None,
             before: None,
+            jitter: [0.0; 2],
+            sharper: 0.0,
             now: 0,
             occlusion: true,
             materials: Vec::new(),
@@ -352,10 +358,16 @@ impl Visibility {
 
         // Measured from this eye.
         let from_eye = |p: [f64; 3]| Vec3::from_array([0, 1, 2].map(|i| (p[i] - camera.position[i]) as f32));
-        let view_of = |c: &Camera| {
+        let sharper = self.sharper;
+        let view_of = |c: &Camera, jitter: [f32; 2]| {
             let (right, up, forward) = c.basis(width, height);
-            let wide = |v: Vec3| [v.x, v.y, v.z, 0.0];
-            View { eye: wide(from_eye(c.position)), right: wide(right), up: wide(up), forward: wide(forward) }
+            let with = |v: Vec3, w: f32| [v.x, v.y, v.z, w];
+            View {
+                eye: with(from_eye(c.position), sharper),
+                right: with(right, 2.0 * jitter[0] / width as f32),
+                up: with(up, -2.0 * jitter[1] / height as f32),
+                forward: with(forward, 0.0),
+            }
         };
         let (right, up, forward) = camera.basis(width, height);
         let (tan_x, tan_y) = (right.length(), up.length());
@@ -459,8 +471,8 @@ impl Visibility {
         let mut table = [[0; 4]; LEVELS];
         table[..levels.len()].copy_from_slice(&levels);
         let frame = Frame {
-            view: view_of(camera),
-            previous: view_of(self.before.as_ref().unwrap_or(camera)),
+            view: view_of(camera, self.jitter),
+            previous: self.before.map_or_else(|| view_of(camera, self.jitter), |(c, j)| view_of(&c, j)),
             planes,
             width,
             height,
@@ -485,7 +497,7 @@ impl Visibility {
             gpu.write_buffer(instance_buffer, 0, &placed)?;
         }
         gpu.write_buffer(pictures.counts, 0, &[0; 8])?;
-        self.before = Some(*camera);
+        self.before = Some((*camera, self.jitter));
 
         let ids = graph.import("visibility ids", pictures.ids);
         let depth = graph.import("visibility depth", pictures.depth);

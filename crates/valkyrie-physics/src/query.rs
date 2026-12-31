@@ -104,7 +104,7 @@ impl Probe {
 }
 
 /// One cast of every ray over every area, keeping the closest.
-fn cast(cache: &mut Cache, probe: Option<&ffi::Probe>, rays: &[Ray]) -> Vec<Option<Hit>> {
+fn cast(cache: &mut Cache, probe: Option<&ffi::Probe>, rays: &[Ray], also: StableId) -> Vec<Option<Hit>> {
     let mut found: Vec<Option<Hit>> = vec![None; rays.len()];
     for area in cache.areas.values_mut() {
         let local: Vec<ffi::Ray> = rays
@@ -119,6 +119,7 @@ fn cast(cache: &mut Cache, probe: Option<&ffi::Probe>, rays: &[Ray]) -> Vec<Opti
                     direction: Vec3::from(ray.direction).normalize_or(Vec3::new(0.0, -1.0, 0.0)).to_array(),
                     distance: if usable { ray.distance } else { 0.0 },
                     ignore: ray.ignore.get(),
+                    also: also.get(),
                     layers: if usable { ray.layers } else { 0 },
                 }
             })
@@ -147,14 +148,19 @@ fn cast(cache: &mut Cache, probe: Option<&ffi::Probe>, rays: &[Ray]) -> Vec<Opti
 }
 
 pub(crate) fn raycasts(cache: &mut Cache, rays: &[Ray]) -> Vec<Option<Hit>> {
-    cast(cache, None, rays)
+    cast(cache, None, rays, StableId::default())
 }
 
 pub(crate) fn sweeps(cache: &mut Cache, probe: Probe, rays: &[Ray]) -> Vec<Option<Hit>> {
     match probe.ffi() {
-        Some(probe) => cast(cache, Some(&probe), rays),
+        Some(probe) => cast(cache, Some(&probe), rays, StableId::default()),
         None => vec![None; rays.len()],
     }
+}
+
+/// A sweep that passes through `also` as well as what the ray ignores, as between two fighters.
+pub(crate) fn sweep_past(cache: &mut Cache, probe: Probe, ray: Ray, also: StableId) -> Option<Hit> {
+    probe.ffi().and_then(|probe| cast(cache, Some(&probe), &[ray], also)[0])
 }
 
 pub(crate) fn overlaps(cache: &mut Cache, probe: Probe, at: &[WorldPos], layers: u32) -> Vec<Vec<StableId>> {

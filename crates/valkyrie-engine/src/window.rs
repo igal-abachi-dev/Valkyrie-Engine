@@ -389,6 +389,7 @@ pub(crate) fn run(game: &mut dyn Playable, play: &Play) -> Result<Played> {
     let mut window = Window::open(play)?;
     // Declared after the window, so that it is let go of first.
     let mut screen = Screen::open(window.handle(), window.size().map(|s| s.max(1)), &Default::default())?;
+    screen.set_render_scale(play.render_scale);
     let rate = game.rate();
     let mut clock = Clock::new(rate)?;
     let step = Duration::from_secs(1) / rate;

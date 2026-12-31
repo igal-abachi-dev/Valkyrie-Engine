@@ -163,7 +163,7 @@ void shadow_temporal(uint3 id : SV_DispatchThreadID)
         float3 position = f.view.eye.xyz + ray_through(f.view, id.xy, uint2(f.width, f.height)) * distance;
         float3 normal = unpack_normal(normals[id.xy]);
         // The four pixels around where it was, each only if it showed the same surface.
-        float2 at = float2(id.xy) + motion[id.xy];
+        float2 at = float2(id.xy) + motion[id.xy] + jitter_moved(f);
         int2 base = int2(floor(at));
         float2 t = at - base;
         float4 sum = 0;
@@ -180,8 +180,22 @@ void shadow_temporal(uint3 id : SV_DispatchThreadID)
         }
         if (weight > 0.01)
         {
+            // What was gathered must agree with what the rays see now, here and all around, or a
+            // shadow would trail behind what throws it and hardly show while that moves. In the
+            // soft edge of a shadow the rays disagree among themselves, which leaves it room.
+            int2 last = int2(f.width, f.height) - 1;
+            float4 mean = 0, square = 0;
+            for (int y = -1; y <= 1; y++)
+                for (int x = -1; x <= 1; x++)
+                {
+                    float4 v = raw[clamp(int2(id.xy) + int2(x, y) * 2, int2(0, 0), last)];
+                    mean += v;
+                    square += v * v;
+                }
+            mean /= 9;
+            float4 room = sqrt(max(square / 9 - mean * mean, 0)) * 1.5 + 0.08;
             count = min(of / weight + 1, 24);
-            now = lerp(sum / weight, now, 1 / count);
+            now = lerp(clamp(sum / weight, mean - room, mean + room), now, 1 / count);
         }
     }
     history[id.xy] = now;

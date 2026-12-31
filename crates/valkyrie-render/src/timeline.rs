@@ -5,7 +5,7 @@
 //! Time is passed in and never read here.
 
 use crate::{Camera, Instance, Shape, Shapes};
-use crate::{Lamp, Lens, Material, Sky, Sun};
+use crate::{FogVolume, Grade, Lamp, Lens, Material, Sky, Sun};
 use crate::{Line, Note};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -63,6 +63,9 @@ pub struct Snapshot {
     pub tick: u64,
     /// The game's eye, if it has one.
     pub camera: Option<Camera>,
+    /// Which eye that is, such as its entity's ID. When it changes from one snapshot to the
+    /// next, the view is cut to the new one and not moved there.
+    pub eye: u64,
     /// In the order of their IDs, each ID once.
     pub things: Vec<Thing>,
     /// Lines drawn into the picture, which stand for nothing.
@@ -73,10 +76,14 @@ pub struct Snapshot {
     pub sun: Sun,
     /// The lamps, wherever they are.
     pub lamps: Vec<Lamp>,
+    /// Banks of fog, wherever they are.
+    pub fog_volumes: Vec<FogVolume>,
     /// The sky, the air and the time they move by.
     pub sky: Sky,
     /// What the eye does to the light.
     pub lens: Lens,
+    /// The colour and feel the picture is given.
+    pub grade: Grade,
 }
 
 /// What to draw in one picture.
@@ -102,10 +109,14 @@ pub struct Picture {
     pub sun: Sun,
     /// The lamps, wherever they are.
     pub lamps: Vec<Lamp>,
+    /// Banks of fog, wherever they are.
+    pub fog_volumes: Vec<FogVolume>,
     /// The sky, the air and the time they move by.
     pub sky: Sky,
     /// What the eye does to the light.
     pub lens: Lens,
+    /// The colour and feel the picture is given.
+    pub grade: Grade,
 }
 
 /// Blends two ticks into a picture and remembers where each thing was drawn, so that motion is
@@ -137,7 +148,7 @@ impl Blender {
         let alpha = alpha.clamp(0.0, 1.0);
         let between = |a: [f64; 3], b: [f64; 3]| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * f64::from(alpha));
         let mut picture = Picture {
-            camera: newer.camera.map(|to| match older.camera {
+            camera: newer.camera.map(|to| match older.camera.filter(|_| older.eye == newer.eye) {
                 Some(from) => Camera {
                     position: between(from.position, to.position),
                     forward: from.forward.lerp(to.forward, alpha).normalize_or(to.forward),
@@ -184,7 +195,9 @@ impl Blender {
         picture.sun = newer.sun;
         picture.sky = newer.sky;
         picture.lens = newer.lens;
+        picture.grade = newer.grade;
         picture.lamps.clone_from(&newer.lamps);
+        picture.fog_volumes.clone_from(&newer.fog_volumes);
         picture
     }
 
@@ -412,6 +425,20 @@ mod tests {
 
     fn steps(shown: &[(Duration, Duration)]) -> Vec<f64> {
         shown.windows(2).map(|w| w[1].1.as_secs_f64() * 1000.0 - w[0].1.as_secs_f64() * 1000.0).collect()
+    }
+
+    #[test]
+    fn a_change_of_eye_is_a_cut_and_not_a_move() {
+        let shapes = shapes();
+        let at = |x: f64, eye: u64| {
+            let camera = Camera::looking_at([x, 1.0, 0.0], [x, 1.0, -5.0], 60.0);
+            Snapshot { camera: Some(camera), eye, ..Snapshot::default() }
+        };
+        let mut blender = Blender::default();
+        let moved = blender.picture(&shapes, &at(0.0, 1), &at(100.0, 1), 0.5);
+        assert_eq!(moved.camera.expect("an eye").position[0], 50.0);
+        let cut = blender.picture(&shapes, &at(0.0, 1), &at(100.0, 2), 0.5);
+        assert_eq!(cut.camera.expect("an eye").position[0], 100.0);
     }
 
     #[test]

@@ -30,6 +30,19 @@ A solid box. Version 1.
 | `half` | Array(F32, 3) | m | 0.001 to  | Half the width, height and depth. |
 | `offset` | Array(F32, 3) | m |  | From the entity's position to the centre of the box. |
 
+## CameraShot
+
+A shot: fixed where `from` is `to`, or moving from one to the other, gently at both ends, while it looks at a point or at a thing. To cut to it, give its [`Viewpoint`] the higher priority.  ``` use valkyrie_physics::camera::CameraShot;  let gate = CameraShot { from: [0.0, 3.0, -8.0], to: [0.0, 3.0, -3.0], seconds: 4.0, ..Default::default() }; assert_eq!(gate.start, 0); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `from` | Array(F64, 3) | m |  | Where it begins. |
+| `to` | Array(F64, 3) | m |  | Where it ends. |
+| `look_at` | Array(F64, 3) | m |  | The point it looks at, unless `target` is set. |
+| `target` | Id |  |  | What it looks at, if anything. |
+| `start` | U64 | tick |  | The tick it began. |
+| `seconds` | F32 | s | 0.0 to  | How long it takes from `from` to `to`; 0 is there at once. |
+
 ## CapsuleShape
 
 An upright cylinder with round ends. Version 1.
@@ -127,6 +140,51 @@ The two anchors stay within a distance of each other, like a chain that may hang
 |---|---|---|---|---|
 | `min` | F32 | m | 0.0 to  | Smallest distance. |
 | `max` | F32 | m | 0.0 to  | Largest distance. |
+
+## FogVolume
+
+A bank of fog in a box or a ball, which the sun and lamps light. The entity's `Transform` places, turns and sizes it. Of those within 128 m of the eye, the 32 nearest are drawn. It is for show: nothing in the game feels it.  ``` let bank = valkyrie_engine::FogVolume::default(); assert_eq!((bank.round, bank.density), (false, 0.1)); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `half` | Array(F32, 3) | m | 0.0 to 1000.0 | Half its width, height and depth, before the `Transform`'s scale. |
+| `round` | Bool |  |  | A ball squeezed to those halves instead of a box. |
+| `density` | F32 | 1/m | 0.0 to 10.0 | The share of light lost in each m of it, above what the air has there. |
+| `colour` | Array(F32, 3) | 1 | 0.0 to 1.0 | The share of red, green and blue light it scatters on. |
+| `soft` | F32 | m | 0.0 to 100.0 | How far in from its edge it takes to be as thick as inside. |
+| `churn` | F32 | 1 | 0.0 to 1.0 | How uneven it is; the unevenness drifts slowly, the same way at the same tick. |
+
+## FollowCamera
+
+Follows `target`. `yaw` and `pitch` are the game's to set, from a mouse or a stick, unless `turn_with` or `second` sets the `yaw`. If the entity has a [`Viewpoint`], the rig sets how wide it sees, for a picture of 16 by 9.  ``` use valkyrie_physics::camera::FollowCamera;  assert!(!FollowCamera::default().first_person); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `target` | Id |  |  | What is followed. |
+| `yaw` | F32 | rad |  | Which way it looks, turned left from +z. |
+| `pitch` | F32 | rad | -1.55 to 1.55 | How far down it looks; negative looks up. |
+| `distance` | F32 | m | 0.0 to  | How far behind the point it looks at. |
+| `height` | F32 | m |  | How far above the target's position that point is. |
+| `radius` | F32 | m | 0.01 to  | The room it keeps from walls. |
+| `ease_out` | F32 | m/s | 0.0 to  | How fast it moves out again once a wall is past. Moving in is at once. |
+| `follow` | F32 | 1/s | 0.0 to  | How fast the point looked at catches up with the target; 0 keeps them together. |
+| `first_person` | Bool |  |  | From the point looked at, not from behind it. |
+| `field_of_view` | F32 | rad | 0.1 to 2.8 | The angle of view from top to bottom when still. |
+| `widening` | F32 | rad*s/m | 0.0 to  | How much wider the view gets for each m/s of speed, up to 0.35 rad more. |
+| `reduced_motion` | Bool |  |  | For players whom movement of the view makes unwell: no lag behind the target and no widening. |
+| `view_now` | F32 | rad |  | The angle of view now, for drawing. The camera keeps it. |
+| `length` | F32 | m |  | How far behind it is now. The camera keeps it. |
+| `looking_at` | Array(F64, 3) | m |  | The point looked at now. The camera keeps it. |
+| `last` | Array(F64, 3) | m |  | Where the target was last tick. The camera keeps it. |
+| `started` | Bool |  |  | The values it keeps are filled. The camera keeps it. |
+| `shoulder` | F32 | m |  | How far to the side of the target it stands, over its shoulder: right is positive. |
+| `turn_with` | F32 | 1/s | 0.0 to  | How fast it swings round to behind the way the target faces; 0 leaves `yaw` to the game. |
+| `heading_offset` | F32 | rad |  | What is added to the way the target faces, its +z as vehicles have it, before swinging behind it: half a turn for things whose front is -z. |
+| `second` | Id |  |  | Another to keep in view, as the other fighter: it looks at the point between the two, from the side it is already on. |
+| `apart` | F32 | 1 | 0.0 to  | How much farther back it stands for each m between the two, at least `distance`. |
+| `shake` | F32 | rad | 0.0 to 0.5 | How hard it shakes now; the game sets it and it dies away. |
+| `kick` | F32 | rad | -1.0 to 1.0 | How far up it is knocked now, as by a gun; the game sets it and it dies away. |
+| `settle` | F32 | 1/s | 0.0 to  | The share of shake and kick that dies away in a second, many times over. |
 
 ## Gearbox
 
@@ -548,11 +606,12 @@ How something moves. For a body, physics writes it after each step; write it to 
 
 ## Viewpoint
 
-The game's eye: at the entity's place, looking along its own north (-z). Of several, the one with the lowest ID counts.  ``` assert_eq!(valkyrie_engine::Viewpoint::default().fov_degrees, 74.0); ``` Version 1.
+The game's eye: at the entity's place, looking along its own north (-z). Of several, the one with the highest priority counts, and of equals the one with the lowest ID.  ``` assert_eq!(valkyrie_engine::Viewpoint::default().fov_degrees, 74.0); ``` Version 1.
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
 | `fov_degrees` | F32 | deg | 1.0 to 170.0 | The angle it sees from left to right. |
+| `priority` | I32 | 1 |  | Raise it above the other eyes to cut to this one. |
 
 ## Wander
 

@@ -40,7 +40,7 @@ fn engine(break_at: u64) -> Engine {
     let mut engine = Engine::start(Settings::default(), Arc::new(Rolling { break_at })).unwrap();
     let world = engine.world_mut();
     let eye = Transform { position: [0.0, 2.0, 10.0], ..Transform::default() };
-    world.spawn((eye, Viewpoint { fov_degrees: 90.0 })).unwrap();
+    world.spawn((eye, Viewpoint { fov_degrees: 90.0, ..Viewpoint::default() })).unwrap();
     world.spawn((Transform::default(), Model { shape: 1, size: [2.0; 3], colour: [1.0, 0.0, 0.0] })).unwrap();
     world.spawn((Transform { scale: [3.0, 1.0, 1.0], ..Transform::default() }, Model::default())).unwrap();
     engine

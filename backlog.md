@@ -1695,15 +1695,17 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-02.1 | One structure per mesh, and one for the scene, rebuilt every frame. | Critical | - | To do |
+| M6-02.1 | One structure per mesh, and one for the scene, rebuilt every frame. | Critical | - | Done |
 | M6-02.2 | Moving and skinned things: bend the mesh, then update its structure. | High | M6-02.1 | To do |
-| M6-02.3 | Limit the rebuilds per frame and keep the rest in a queue, nearest first. | High | M6-02.1 | To do |
-| M6-02.4 | Leave small things far behind the camera out of the scene. | Medium | M6-02.1 | To do |
-| M6-02.5 | Coarser meshes for rays than for the camera, where nobody can tell. | Medium | M6-02.1 | To do |
+| M6-02.3 | Limit the rebuilds per frame and keep the rest in a queue, nearest first. | High | M6-02.1 | Done |
+| M6-02.4 | Leave small things far behind the camera out of the scene. | Medium | M6-02.1 | Done |
+| M6-02.5 | Coarser meshes for rays than for the camera, where nobody can tell. | Medium | M6-02.1 | Done |
 
 **Done when:**
 
 - Updates stay under 3 ms with up to 0.5 million changed triangles per frame.
+
+**Open:** skinned meshes (M6-02.2) wait for skinning; moving things are placed anew every frame. The 3 ms limit is not measured.
 
 ### M6-03 Direct light with soft shadows
 
@@ -1719,20 +1721,29 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-03.1 | Sun and lamps found through a grid, so far lamps cost nothing. | Critical | - | To do |
-| M6-03.2 | Shadow rays to a random point on the light, for soft edges. | High | M6-03.1 | To do |
-| M6-03.3 | Smooth over time and space, with a reset where something was hidden before. | High | M6-03.2 | To do |
-| M6-03.4 | Choose which lamps to follow by their share of the light. | High | M6-03.1 | To do |
+| M6-03.1 | Sun and lamps found through a grid, so far lamps cost nothing. | Critical | - | Done |
+| M6-03.2 | Shadow rays to a random point on the light, for soft edges. | High | M6-03.1 | Done |
+| M6-03.3 | Smooth over time and space, with a reset where something was hidden before. | High | M6-03.2 | Done |
+| M6-03.4 | Choose which lamps to follow by their share of the light. | High | M6-03.1 | Done |
 
 **Done when:**
 
 - The night view matches the reference picture within tolerance at spike 9's cost (2.26 and 2.35 ms at sunset).
 
+**Open:** the night view has no accepted reference picture, and its cost is not compared with spike 9 (M6-10).
+
+**Found by a moving test (2026-12-31):** the shadow of a thing that drives was nearly invisible, 226
+on floor that reads 109 with the thing at rest and 237 in the sun: each frame counted for 1/24 and
+nothing checked the history against what the rays saw. The history is now held within the spread of
+the rays around the pixel, and the same floor reads 145. The rest is bounce light from before. Still
+pictures lose a little for it: from 45.7 to 44.0 dB at 15 h against the path traced one, and from
+38.0 to 37.0 dB at 22 h.
+
 ### M6-04 Bounce light and reflections
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | L | `valkyrie-render` | M6-03 | Automatic | - |
+| Story | High | In progress | L | `valkyrie-render` | M6-03 | Automatic | Claude |
 
 **What:** As a player, I see rooms and alleys lit by light that bounced, and wet or glass surfaces that reflect.
 
@@ -1740,14 +1751,17 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-04.1 | Bounce light at half size with rays. | High | - | To do |
-| M6-04.2 | Remove noise over time, then over space, without smearing edges. | High | M6-04.1 | To do |
-| M6-04.3 | Reflections by roughness: sharp for glass, wide for rough surfaces. | High | M6-04.1 | To do |
-| M6-04.4 | A path traced reference picture to compare with, offline only. | Medium | M6-04.1 | To do |
+| M6-04.1 | Bounce light at half size with rays. | High | - | Done |
+| M6-04.2 | Remove noise over time, then over space, without smearing edges. | High | M6-04.1 | Done |
+| M6-04.3 | Reflections by roughness: sharp for glass, wide for rough surfaces. | High | M6-04.1 | Done |
+| M6-04.4 | A path traced reference picture to compare with, offline only. | Medium | M6-04.1 | Done |
 
 **Done when:**
 
 - The likeness to the path traced reference is no worse than in spike 5.
+
+**Open:** at least 36.5 dB against the path traced picture by day and night, on a small scene of our own, not on spike 5's. Not checked by `engine-reviewer`. Bounce light
+and rough mirrors trail behind a fast bright thing for about half a second.
 
 ### M6-05 Sky, sun, fog and sea
 
@@ -1761,20 +1775,22 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-05.1 | Sky with layered moving clouds, stars and moon, updated a part per frame. | High | - | To do |
-| M6-05.2 | A sun that moves through the day, driven by the World's clock. | High | M6-05.1 | To do |
-| M6-05.3 | Fog by distance and height that takes its colour from the sky. | Medium | M6-05.1 | To do |
-| M6-05.4 | Sea surface with waves and foam at the shore, as in spike 9. | Medium | M6-05.1 | To do |
+| M6-05.1 | Sky with layered moving clouds, stars and moon, updated a part per frame. | High | - | Done |
+| M6-05.2 | A sun that moves through the day, driven by the World's clock. | High | M6-05.1 | Done |
+| M6-05.3 | Fog by distance and height that takes its colour from the sky. | Medium | M6-05.1 | Done |
+| M6-05.4 | Sea surface with waves and foam at the shore, as in spike 9. | Medium | M6-05.1 | Done |
 
 **Done when:**
 
 - Day, sunset and night match their reference pictures. Moving the sun causes no visible jump.
 
+**Open:** no reference pictures of day, sunset and night yet.
+
 ### M6-06 Exposure, bloom and motion blur
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | S | `valkyrie-render` | M6-04, M6-05 | Automatic | - |
+| Story | High | In progress | S | `valkyrie-render` | M6-04, M6-05 | Automatic | Claude |
 
 **What:** As a player, my eyes adjust when I leave a tunnel, and lights glow.
 
@@ -1782,19 +1798,21 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-06.1 | Automatic exposure with limits, and a fixed value for picture tests. | High | - | To do |
-| M6-06.2 | Bloom for very bright parts. | Medium | - | To do |
-| M6-06.3 | Motion blur from the motion vectors, with a setting to switch it off. | Medium | - | To do |
+| M6-06.1 | Automatic exposure with limits, and a fixed value for picture tests. | High | - | Done |
+| M6-06.2 | Bloom for very bright parts. | Medium | - | Done |
+| M6-06.3 | Motion blur from the motion vectors, with a setting to switch it off. | Medium | - | Done |
 
 **Done when:**
 
 - Exposure settles within a second and does not flicker.
 
+**Open:** not checked by `engine-reviewer`.
+
 ### M6-07 Upscaling that holds up in motion
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valkyrie-render` | M6-04, M6-05 | You | - |
+| Story | Critical | In progress | M | `valkyrie-render` | M6-04, M6-05 | You | Claude |
 
 **What:** As a player on the minimum card, I get 1440p from a 1080p picture without shimmer.
 
@@ -1804,14 +1822,26 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-07.1 | Temporal upscaling from 1080p to 1440p, and from 1440p or 1080p to 4K. | Critical | - | To do |
-| M6-07.2 | Moving tests: slow pan along railings, fast turn, car passing, leaves, neon at night. Compare with native frame by frame. | Critical | M6-07.1 | To do |
-| M6-07.3 | Fix ghosting and shimmer by their cause, using motion vectors and what was hidden before. | High | M6-07.2 | To do |
+| M6-07.1 | Temporal upscaling from 1080p to 1440p, and from 1440p or 1080p to 4K. | Critical | - | Done |
+| M6-07.2 | Moving tests: slow pan along railings, fast turn, car passing, leaves, neon at night. Compare with native frame by frame. | Critical | M6-07.1 | In progress |
+| M6-07.3 | Fix ghosting and shimmer by their cause, using motion vectors and what was hidden before. | High | M6-07.2 | In progress |
 | M6-07.4 | You look at it moving. | High | M6-07.3 | To do |
 
 **Done when:**
 
 - You accept it as the default.
+
+**Result so far (2026-12-31):** `set_render_scale` on `Offscreen` and `Screen`, and `--render-scale`
+for `valk play`. Off unless asked for, so no accepted picture changes by it. Still pictures at 320 x 180
+against native: 32.3 dB when only smoothed, 30.9 from three quarters, 28.8 from half. Moving, three
+quarters against native frame by frame, worst frame: slow pan 29.8 dB, fast turn 27.7, a car 29.5,
+neon at night 26.4. Leaves are not tried: they need M6-08. The pictures are softer than native.
+**Cost (2026-12-31):** RTX 2070 SUPER, 577 boxes and 72 lamps, moving eye, drawn to a hidden window
+without waiting for the screen, five runs, all passes, typical / slowest 1%, by day: 1440p in full
+9.4 / 10.2 ms, from 1080p 6.4 / 7.0 ms; 4K in full 22.0 / 23.7 ms, from 1440p 11.5 / 12.6 ms, from
+1080p 7.5 / 8.3 ms. The upscaling pass itself takes 0.4 ms at 1440p and 0.9 ms at 4K. By night each
+is within 1 ms of these. A light scene, not Tel Aviv. Timing by reading frames back gives false spikes,
+up to six times these, because the card lowers its clock while it waits.
 
 ### M6-08 Glass, leaves and fences
 
@@ -1967,20 +1997,31 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | L | `valkyrie-render` | M6-15 | Automatic | - |
+| Story | Critical | In review | L | `valkyrie-render`, `valkyrie-engine` | M6-15 | Automatic | Claude |
 
 **What:** As a player, I see beams, shafts of sun and banks of fog that lamps light and walls shadow.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-16.1 | Fog lit by the sun and lamps in a coarse grid before the view, with shadows. | Critical | - | To do |
-| M6-16.2 | Fog volumes: a box or a ball with its own density and colour. | High | M6-16.1 | To do |
-| M6-16.3 | Slow movement of the fog, from a seed and the tick. | Low | M6-16.1 | To do |
+| M6-16.1 | Fog lit by the sun and lamps in a coarse grid before the view, with shadows. | Critical | - | Done |
+| M6-16.2 | Fog volumes: a box or a ball with its own density and colour. | High | M6-16.1 | Done |
+| M6-16.3 | Slow movement of the fog, from a seed and the tick. | Low | M6-16.1 | Done |
 
 **Done when:**
 
 - A torch in fog shows its beam, and a pillar in the beam leaves a dark shaft behind it.
 - It costs at most 1.5 ms at the default setting, measured.
+
+**Result (2026-12-31):** a grid of 160 x 90 x 48 cells to 128 m, one shadow ray to the sun and one to a
+lamp for each cell, blended over frames. It runs only where the fog is over 0.001 per metre or a volume
+is in reach. Measured at 2560 x 1440 on the RTX 2070 SUPER, 72 lamps, five runs, typical / slowest 1%:
+no volumes 0.36 / 0.39-0.85 ms; 16 churning volumes 0.83 / 1.05-1.53 ms; 32 churning volumes
+1.24-1.32 / 1.74-2.04 ms, so at the cap the slowest frames pass the 1.5 ms limit. 64 cost 2.26 ms,
+which is why at most 32 are drawn.
+**Review (2026-12-31):** `engine-reviewer` found that a large bank holding the eye could be dropped
+for small ones near by, that empty volumes took places, and that fog colour was mixed without
+weighing by density. All three are fixed. Measured again after these, the air passes: 0.33 / 0.63 ms
+with no volumes, 0.80 / 1.19 ms with 16, 1.30 / 1.80 ms with 32. Done when M6-15 is.
 
 ### M6-17 Glowing surfaces and panel lamps
 
@@ -2077,19 +2118,30 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valkyrie-engine` | M5-10 | Automatic | - |
+| Story | Critical | In review | M | `valkyrie-engine`, `valkyrie-physics` | M5-10 | Automatic | Claude |
 
 **What:** As a game maker, I choose how a game is framed without writing camera code.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-22.1 | Over the shoulder and first person, with collision. | Critical | - | To do |
-| M6-22.2 | Chase, with a wider view as speed grows; side on for two fighters; from above. | High | M6-22.1 | To do |
-| M6-22.3 | Fixed and moving shots, shake and a short kick, all from the tick. | High | M6-22.1 | To do |
+| M6-22.1 | Over the shoulder and first person, with collision. | Critical | - | Done |
+| M6-22.2 | Chase, with a wider view as speed grows; side on for two fighters; from above. | High | M6-22.1 | Done |
+| M6-22.3 | Fixed and moving shots, shake and a short kick, all from the tick. | High | M6-22.1 | Done |
 
 **Done when:**
 
 - Each rig is a component, and a replay gives the same camera at every tick.
+
+**Result (2026-12-31):** `FollowCamera` follows, stands over a shoulder, chases behind its target,
+frames two from the side, shakes and kicks; `CameraShot` is a fixed or moving shot; `Viewpoint` has a
+priority to cut between eyes. They run in a new last stage, `Stage::Camera`, and `valk` games have them.
+Fixed on the way: the follow camera looked away from its target through a `Viewpoint`, and its angle of
+view never reached the picture. Two equal runs give the same state. Not tried in a window.
+**Review (2026-12-31):** `engine-reviewer` found, and these are fixed: the side view jumped into two
+fighters closer than 1 m; a target with a parent was followed at its local place; a camera that named
+itself ran away; a number that is not one spoiled it in silence; a wide rig that moved fast narrowed
+to 1 degree; a cut between eyes was drawn half way. A rig that cannot be worked out is now the error
+`physics.bad_camera`. A test compares the state at every tick on 1 and 8 threads. Done when M5-10 is.
 
 ### M6-23 Look recipes
 

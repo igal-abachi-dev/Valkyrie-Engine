@@ -148,6 +148,11 @@ impl Physics {
         self.ask(|c| query::sweeps(c, probe, rays), vec![None; rays.len()])
     }
 
+    /// As [`Physics::sweeps`] of one ray, passing through `also` too.
+    pub(crate) fn sweep_past(&self, probe: Probe, ray: Ray, also: StableId) -> Option<Hit> {
+        self.ask(|c| query::sweep_past(c, probe, ray, also), None)
+    }
+
     /// Everything the shape overlaps at each place, sorted by ID.
     ///
     /// ```

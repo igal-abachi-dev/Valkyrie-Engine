@@ -156,7 +156,10 @@ void surfaces(uint3 id : SV_DispatchThreadID)
         float2 mesh_uv = corner_uv[0] + u * (corner_uv[1] - corner_uv[0]) + v * (corner_uv[2] - corner_uv[0]);
         uv[k] = uv_of(p, at[k], mesh_uv, side, m.tile);
     }
-    float2 dx = uv[1] - uv[0], dy = uv[2] - uv[0];
+    // When upscaling, textures are read as fine as the picture that is shown: `eye.w` is the
+    // size the light is worked out at over that size.
+    float sharper = f.view.eye.w > 0 ? f.view.eye.w : 1;
+    float2 dx = (uv[1] - uv[0]) * sharper, dy = (uv[2] - uv[0]) * sharper;
 
     float3 colour = m.colour;
     float roughness = m.roughness, metal = m.metal, open_sky = 1;

@@ -203,6 +203,7 @@ pub struct Ray {
     pub direction: [f32; 3],
     pub distance: f32,
     pub ignore: u64,
+    pub also: u64,
     pub layers: u32,
 }
 

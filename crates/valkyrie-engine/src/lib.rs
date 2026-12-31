@@ -38,7 +38,7 @@ pub use live::{Live, Pace, Ticking};
 pub use play::{Play, Playable, Played};
 pub use tuning::{Tunable, TunedValue, Tuning};
 pub use valkyrie_render::{Camera, Capture, Image, Look, Snapshot};
-pub use view::{Daylight, Lens, Light, Material, Model, Viewpoint, snapshot};
+pub use view::{Daylight, FogVolume, Grade, Lens, Light, Material, Model, Viewpoint, snapshot};
 pub mod pipe;
 
 /// Runs a game in a window until it is closed, or until [`Play::ticks`] have run.
@@ -232,12 +232,21 @@ pub enum Stage {
     PostPhysics,
     /// Animation, triggers and positions of moving things.
     Animation,
+    /// Cameras follow what has moved.
+    Camera,
 }
 
 impl Stage {
     /// All stages, in the order they run.
-    pub const ALL: [Stage; 6] =
-        [Stage::Prepare, Stage::Game, Stage::PrePhysics, Stage::Physics, Stage::PostPhysics, Stage::Animation];
+    pub const ALL: [Stage; 7] = [
+        Stage::Prepare,
+        Stage::Game,
+        Stage::PrePhysics,
+        Stage::Physics,
+        Stage::PostPhysics,
+        Stage::Animation,
+        Stage::Camera,
+    ];
 
     fn marker(self) -> &'static str {
         match self {
@@ -247,6 +256,7 @@ impl Stage {
             Stage::Physics => "stage.physics",
             Stage::PostPhysics => "stage.post_physics",
             Stage::Animation => "stage.animation",
+            Stage::Camera => "stage.camera",
         }
     }
 }
@@ -356,8 +366,10 @@ impl Engine {
         world.register::<Viewpoint>().map_err(|e| vec![e])?;
         world.register::<Material>().map_err(|e| vec![e])?;
         world.register::<Light>().map_err(|e| vec![e])?;
+        world.register::<FogVolume>().map_err(|e| vec![e])?;
         world.register::<Daylight>().map_err(|e| vec![e])?;
         world.register::<Lens>().map_err(|e| vec![e])?;
+        world.register::<Grade>().map_err(|e| vec![e])?;
         game.register(&mut world).map_err(|e| vec![e])?;
         if let Some(source) = &settings.scene {
             let (scene, prefabs) = source.documents()?;

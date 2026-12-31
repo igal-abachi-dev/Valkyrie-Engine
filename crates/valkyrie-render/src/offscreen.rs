@@ -6,13 +6,46 @@ use crate::shading::{Lit, Shading};
 use crate::{Camera, Capture, Executor, Geometry, Graph, Image, Look, Meshes, Paint, Painter, Picture, Shape};
 use crate::{Material, Shapes, TextureId, TextureKind, Visibility, overlay};
 use valkyrie_core::{Error, Result};
-use valkyrie_gpu::{Gpu, Settings, State, Surface, Texture};
+use valkyrie_gpu::{Gpu, PassTime, Settings, State, Surface, Texture};
 
 /// The largest a picture may be along either side.
 const LARGEST: u32 = 8192;
 /// How often a still lit picture is drawn over itself, so that the noise of its single shadow
 /// rays averages out.
 const STILL_FRAMES: u32 = 32;
+/// The points of a pixel that upscaled frames look through in turn.
+const JITTERS: u32 = 16;
+
+/// The `number`th of points that stay spread evenly however many are taken, from 0 to 1.
+fn halton(mut number: u32, base: u32) -> f32 {
+    let (mut share, mut sum) = (1.0, 0.0);
+    while number > 0 {
+        share /= base as f32;
+        sum += share * (number % base) as f32;
+        number /= base;
+    }
+    sum
+}
+
+/// A picture of one value a pixel, stretched from one size to another by taking the nearest.
+fn stretched<T: Copy>(values: Vec<T>, from: [u32; 2], to: [u32; 2]) -> Vec<T> {
+    if from == to {
+        return values;
+    }
+    let at = |out: u32, i: usize| (u64::from(out) * u64::from(from[i]) / u64::from(to[i])) as usize;
+    let mut made = Vec::with_capacity(to[0] as usize * to[1] as usize);
+    for y in 0..to[1] {
+        for x in 0..to[0] {
+            made.push(values[at(y, 1) * from[0] as usize + at(x, 0)]);
+        }
+    }
+    made
+}
+
+/// A render scale within what upscaling can make something of; `None` is no upscaling.
+fn scale_of(scale: Option<f32>) -> Option<f32> {
+    scale.filter(|s| s.is_finite()).map(|s| s.clamp(0.25, 1.0))
+}
 /// How many frames a reference picture adds up.
 const REFERENCE_FRAMES: u32 = 4096;
 
@@ -36,6 +69,11 @@ struct Drawer {
     rays: Rays,
     /// Light is to be worked out the slow way.
     reference: bool,
+    /// The share of each side the picture is worked out at, before it is upscaled.
+    scale: Option<f32>,
+    /// Which point of the pixels the next upscaled frame looks through, and the last did.
+    jitters: u32,
+    jitter_before: Option<[f32; 2]>,
     executor: Executor,
 }
 
@@ -57,19 +95,53 @@ impl Drawer {
             shading,
             rays: Rays::new(),
             reference: false,
+            scale: None,
+            jitters: 0,
+            jitter_before: None,
             executor: Executor::new(),
         })
     }
 
     /// Records the drawing of `picture` into the open frame, and gives the painted texture.
+    /// The size a picture shown at `size` is worked out at.
+    fn worked_at(&self, size: [u32; 2], look: Look) -> [u32; 2] {
+        match self.scale.filter(|_| look == Look::Lit && !self.reference) {
+            Some(scale) => size.map(|side| ((side as f32 * scale).round() as u32).max(1)),
+            None => size,
+        }
+    }
+
+    /// Forgets the frames before, as after a jump.
+    fn forget(&mut self) {
+        self.visibility.reset_history();
+        self.shading.forget();
+        (self.jitters, self.jitter_before) = (0, None);
+    }
+
     fn record(&mut self, picture: &Picture, camera: &Camera, size: [u32; 2], look: Look) -> Result<Texture> {
+        // With upscaling the light is worked out smaller, each frame through another point of
+        // the pixels, and gathered at the size shown.
+        let upscale = self.scale.is_some() && look == Look::Lit && !self.reference;
+        let worked = self.worked_at(size, look);
+        let jitter = if upscale {
+            let number = self.jitters % JITTERS + 1;
+            self.jitters = self.jitters.wrapping_add(1);
+            [halton(number, 2) - 0.5, halton(number, 3) - 0.5]
+        } else {
+            [0.0; 2]
+        };
+        let moved = self.jitter_before.map_or([0.0; 2], |before| [before[0] - jitter[0], before[1] - jitter[1]]);
+        self.jitter_before = Some(jitter);
+        self.visibility.jitter = jitter;
+        self.visibility.sharper = worked[0] as f32 / size[0] as f32;
+
         let mut paints: Vec<Paint> = (picture.colours.iter().zip(&picture.ids))
             .map(|(&colour, &id)| Paint { colour, key: (id ^ (id >> 32)) as u32, flat: false })
             .collect();
         // Lines and words come after the things: what a pixel of theirs stands for is nothing.
         let cube = self.shapes.mesh(Shape::Box);
         let mut instances = picture.instances.clone();
-        for (instance, colour) in overlay::boxes(&picture.lines, &picture.notes, camera, size, cube) {
+        for (instance, colour) in overlay::boxes(&picture.lines, &picture.notes, camera, worked, cube) {
             let mut instance = instance;
             // A drawn colour is what the screen is to show, so the light for it is worked back.
             let colour_light = colour.map(|c| crate::material::light_of(c.clamp(0.0, 1.0)));
@@ -79,15 +151,28 @@ impl Drawer {
         }
         let mut graph = Graph::new();
         let gpu = &mut self.gpu;
-        let seen = self.visibility.draw(gpu, &mut graph, &self.geometry, camera, size, &instances)?;
+        let seen = self.visibility.draw(gpu, &mut graph, &self.geometry, camera, worked, &instances)?;
         // The picture as it is seen is lit from the materials; the others are drawn to be read.
         if look == Look::Lit {
             let coarse_below = self.visibility.coarse_below;
-            let traced = self.rays.update(gpu, &mut graph, &self.geometry, camera, size, coarse_below, &instances)?;
+            let traced = self.rays.update(gpu, &mut graph, &self.geometry, camera, worked, coarse_below, &instances)?;
             let (sun, sky, lamps) = (picture.sun, picture.sky, picture.lamps.as_slice());
             let lens = picture.lens;
-            let lit = Lit { sun, sky, lamps, lens, eye: camera.position, reference: self.reference };
-            self.shading.draw(gpu, &mut graph, seen, self.visibility.materials(), traced, &lit, size)?;
+            let grade = picture.grade;
+            let (fog_volumes, eye) = (picture.fog_volumes.as_slice(), camera.position);
+            let lit = Lit { sun, sky, lamps, fog_volumes, lens, grade, eye, reference: self.reference };
+            let materials = self.visibility.materials();
+            self.shading.draw(
+                gpu,
+                &mut graph,
+                seen,
+                materials,
+                traced,
+                &lit,
+                worked,
+                size,
+                upscale.then_some(moved),
+            )?;
             self.executor.run(gpu, graph)?;
             Ok(self.shading.picture().expect("drawn above"))
         } else {
@@ -119,10 +204,6 @@ impl Drawer {
 pub struct Offscreen(Drawer);
 
 impl Offscreen {
-    pub fn zz_times(&self) -> Vec<(String, f64)> {
-        self.0.gpu.pass_times().iter().map(|p| (p.name.clone(), p.milliseconds)).collect()
-    }
-
     /// Opens a card and compiles what drawing needs.
     ///
     /// ```no_run
@@ -158,6 +239,32 @@ impl Offscreen {
     /// ```
     pub fn add_texture(&mut self, kind: TextureKind, width: u32, height: u32, texels: &[u8]) -> Result<TextureId> {
         self.0.shading.add_texture(&mut self.0.gpu, kind, width, height, texels)
+    }
+
+    /// The time each pass took on the card, for the newest finished frame: a frame or two old,
+    /// and empty before there is one.
+    ///
+    /// ```no_run
+    /// # fn cost(offscreen: &valkyrie_render::Offscreen) {
+    /// let total: f64 = offscreen.pass_times().iter().map(|pass| pass.milliseconds).sum();
+    /// # }
+    /// ```
+    pub fn pass_times(&self) -> &[PassTime] {
+        self.0.gpu.pass_times()
+    }
+
+    /// How much of the picture to work out.
+    /// `Some(scale)` works each side out at that share, 0.25 to 1, and gathers frames into the
+    /// size shown, which also smooths edges; 0.75 gives 1440p from 1080p. `None`, the start,
+    /// works out every pixel.
+    ///
+    /// ```no_run
+    /// # fn choose(offscreen: &mut valkyrie_render::Offscreen) {
+    /// offscreen.set_render_scale(Some(0.75));
+    /// # }
+    /// ```
+    pub fn set_render_scale(&mut self, scale: Option<f32>) {
+        self.0.scale = scale_of(scale);
     }
 
     /// What the card's debug layer has said, if it was opened with one.
@@ -205,8 +312,7 @@ impl Offscreen {
             return Err(Error::new("render.bad_size", message, "ask for 1 to 8192 pixels along each side"));
         }
         // Nothing of the frame before: what was drawn last has no say in this picture.
-        self.0.visibility.reset_history();
-        self.0.shading.forget();
+        self.0.forget();
         let moving = picture;
         let still = still(picture);
         let picture = &still;
@@ -223,8 +329,33 @@ impl Offscreen {
         }
         // The last frame has the movement in it where the lens is to show it.
         let last = if moving.lens.motion_blur > 0.0 { moving } else { picture };
+        self.read_frame(last, camera, size, look)
+    }
+
+    /// Draws one more frame after the last one of this card, as a window does, and reads it
+    /// back. What moved since is followed, so a series of these shows what a player would see;
+    /// each depends on those before it. Arguments as for [`Offscreen::capture`].
+    ///
+    /// ```no_run
+    /// # fn take(offscreen: &mut valkyrie_render::Offscreen, pictures: &[valkyrie_render::Picture], camera: valkyrie_render::Camera) -> valkyrie_core::Result<()> {
+    /// for picture in pictures {
+    ///     let frame = offscreen.capture_next(picture, &camera, [1280, 720], valkyrie_render::Look::Lit)?;
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn capture_next(&mut self, picture: &Picture, camera: &Camera, size: [u32; 2], look: Look) -> Result<Capture> {
+        if size.iter().any(|&s| s == 0 || s > LARGEST) {
+            let message = format!("a picture of {} by {} pixels", size[0], size[1]);
+            return Err(Error::new("render.bad_size", message, "ask for 1 to 8192 pixels along each side"));
+        }
+        self.read_frame(picture, camera, size, look)
+    }
+
+    /// Draws a frame and reads back its colours, and what is where in it.
+    fn read_frame(&mut self, picture: &Picture, camera: &Camera, size: [u32; 2], look: Look) -> Result<Capture> {
         self.0.gpu.begin_frame()?;
-        let tickets = self.0.record(last, camera, size, look).and_then(|painted| {
+        let tickets = self.0.record(picture, camera, size, look).and_then(|painted| {
             let seen = self.0.visibility.pictures().expect("drawn above");
             let mut read = |texture| self.0.gpu.read_texture(texture);
             Ok([read(painted)?, read(seen.ids)?, read(seen.depth)?])
@@ -240,13 +371,16 @@ impl Offscreen {
         };
         let things = picture.instances.len() as u32;
         let ids = numbers(self.0.gpu.take(ids)?).into_iter().step_by(2).map(|id| if id > things { 0 } else { id });
-        let ids = ids.collect();
+        let ids: Vec<u32> = ids.collect();
         let near = camera.near;
-        let distance = numbers(self.0.gpu.take(depth)?)
+        let distance: Vec<f32> = numbers(self.0.gpu.take(depth)?)
             .into_iter()
             .map(f32::from_bits)
             .map(|depth| if depth > 0.0 { near / depth } else { 0.0 })
             .collect();
+        // What is where was found at the size worked at: each pixel shown takes the nearest.
+        let worked = self.0.worked_at(size, look);
+        let (ids, distance) = (stretched(ids, worked, size), stretched(distance, worked, size));
         Ok(Capture { image: Image { width: size[0], height: size[1], pixels }, ids, distance })
     }
 }
@@ -373,8 +507,7 @@ impl Screen {
     /// ```
     pub fn show_and_read(&mut self, picture: &Picture, camera: &Camera, look: Look) -> Result<Image> {
         // As `Offscreen::capture` draws, so that the two give the same pixels.
-        self.drawer.visibility.reset_history();
-        self.drawer.shading.forget();
+        self.drawer.forget();
         let still = still(picture);
         let frames = if look == Look::Lit { STILL_FRAMES } else { 1 };
         for _ in 1..frames {
@@ -408,6 +541,32 @@ impl Screen {
         let pixels = ticket.map(|t| self.drawer.gpu.take(t)).transpose()?;
         self.drawer.gpu.present(&mut self.surface, wait_for_screen)?;
         Ok(pixels.map(|pixels| Image { width: size[0], height: size[1], pixels }))
+    }
+
+    /// The time each pass took on the card, for the newest finished frame: a frame or two old,
+    /// and empty before there is one.
+    ///
+    /// ```no_run
+    /// # fn cost(screen: &valkyrie_render::Screen) {
+    /// let total: f64 = screen.pass_times().iter().map(|pass| pass.milliseconds).sum();
+    /// # }
+    /// ```
+    pub fn pass_times(&self) -> &[PassTime] {
+        self.drawer.gpu.pass_times()
+    }
+
+    /// How much of the picture to work out.
+    /// `Some(scale)` works each side out at that share, 0.25 to 1, and gathers frames into the
+    /// size shown, which also smooths edges; 0.75 gives 1440p from 1080p. `None`, the start,
+    /// works out every pixel.
+    ///
+    /// ```no_run
+    /// # fn choose(screen: &mut valkyrie_render::Screen) {
+    /// screen.set_render_scale(Some(0.75));
+    /// # }
+    /// ```
+    pub fn set_render_scale(&mut self, scale: Option<f32>) {
+        self.drawer.scale = scale_of(scale);
     }
 
     /// What the card's debug layer has said, if it was opened with one.

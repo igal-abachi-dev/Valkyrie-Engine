@@ -57,7 +57,7 @@ mod visibility;
 pub use camera::{Camera, Instance};
 pub use compare::{Comparison, Tolerance, compare};
 pub use image::Image;
-pub use lights::{Lamp, Lens, Sky, Sun, daylight};
+pub use lights::{FogVolume, Grade, Lamp, Lens, Sky, Sun, daylight};
 pub use material::{Material, TEXTURE_LARGEST, TextureId, TextureKind};
 pub use mesh::{CLUSTER_TRIANGLES, CLUSTER_VERTICES, Cluster, MeshId, MeshRange, Meshes, Vertex};
 pub use overlay::{Line, Note};
@@ -65,6 +65,7 @@ pub use shapes::{Shape, Shapes};
 pub use shared::{ShaderField, ShaderStruct, header};
 pub use shot::{Capture, Look};
 pub use timeline::{Blend, Blender, Picture, Snapshot, Thing, Timeline};
+pub use valkyrie_gpu::PassTime;
 
 #[cfg(windows)]
 pub use graph::{Executor, Graph, PassBuilder, PassContext, PassReport, Report, ResourceId};

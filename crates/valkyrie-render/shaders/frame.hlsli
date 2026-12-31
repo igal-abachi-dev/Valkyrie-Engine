@@ -96,6 +96,14 @@ struct Scene
     uint cells;
     uint cell_lamps;
     uint air;
+    uint volumes;
+    uint volume_count;
+    float4 lift;
+    float4 gamma;
+    float4 gain;
+    float4 tint;
+    float contrast;
+    uint graded;
 };
 
 struct LampRow
@@ -106,6 +114,16 @@ struct LampRow
     float reach;
     float3 aim;
     float bias;
+};
+
+struct FogRow
+{
+    float4 centre;
+    float4 across;
+    float4 up;
+    float4 along;
+    float4 colour;
+    float4 shape;
 };
 
 #endif

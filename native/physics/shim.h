@@ -103,6 +103,7 @@ typedef struct {
     float direction[3];  // a unit vector
     float distance;
     uint64_t ignore;     // a key, or 0
+    uint64_t also;       // a second key to pass through, or 0
     uint32_t layers;     // one bit a layer to hit
 } vp_ray;
 

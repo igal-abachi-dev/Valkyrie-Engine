@@ -66,11 +66,14 @@ impl Game for Standard {
     fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
         world.register::<Name>()?;
         valkyrie_physics::register(world)?;
+        // Camera rigs: following, chasing, two fighters, shots.
+        valkyrie_physics::camera::register(world)?;
         valkyrie_vehicle::register(world)
     }
 
     fn systems(&self, schedule: &mut Schedule) {
         valkyrie_physics::add_systems(schedule);
+        valkyrie_physics::camera::add_systems(schedule);
     }
 }
 
@@ -124,6 +127,7 @@ impl Game for Playground {
         valkyrie_physics::register(world)?;
         // Cars, motorcycles and tanks, made by `call vehicle` and driven by `VehicleInput`.
         valkyrie_vehicle::register(world)?;
+        valkyrie_physics::camera::register(world)?;
         world.register::<Wander>()?;
         world.register::<Health>()?;
         world.register::<Poison>().map(drop)
@@ -131,6 +135,7 @@ impl Game for Playground {
 
     fn systems(&self, schedule: &mut Schedule) {
         valkyrie_physics::add_systems(schedule);
+        valkyrie_physics::camera::add_systems(schedule);
         schedule.add("wander", wander).in_stage(Stage::Game);
         schedule.add("poison", poison).in_stage(Stage::Game);
         schedule.add("move", move_things).in_stage(Stage::Animation);

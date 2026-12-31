@@ -177,7 +177,7 @@ shader_struct! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lights::{LampRow, Scene};
+    use crate::lights::{FogRow, LampRow, Scene};
     use crate::material::MaterialRow;
     use crate::{Cluster, ShaderStruct, Vertex, header};
 
@@ -192,6 +192,7 @@ mod tests {
             MaterialRow::hlsl(),
             Scene::hlsl(),
             LampRow::hlsl(),
+            FogRow::hlsl(),
         ];
         let made = header("frame", &structures);
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/shaders/frame.hlsli");

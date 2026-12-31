@@ -130,7 +130,7 @@ void gather(uint2 id, uint2 pixel, int scale, float most)
         Texture2D<float4> before = ResourceDescriptorHeap[c.before];
         float3 position = f.view.eye.xyz + ray_through(f.view, pixel, uint2(f.width, f.height)) * distance;
         float3 normal = unpack_normal(normals[pixel]);
-        float2 at = float2(id) + motion[pixel] / scale;
+        float2 at = float2(id) + (motion[pixel] + jitter_moved(f)) / scale;
         int2 base = int2(floor(at));
         float2 t = at - base;
         int2 size = scale == 1 ? int2(f.width, f.height) : int2(half_size(f));

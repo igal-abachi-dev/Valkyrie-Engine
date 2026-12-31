@@ -42,7 +42,7 @@ valk <command> [--scene FILE | --connect NAME] [--json]
   mcp                           Model Context Protocol on stdin and stdout
   new DIR                       a new game: code, scene, data files, test and notes
   dev --game DIR [--name NAME]  serve a game and reload it when its files change
-  play [--size WxH] [--full-screen] [--no-vsync] [--journal OUT.json] [--ticks N]
+  play [--size WxH] [--full-screen] [--no-vsync] [--render-scale N] [--journal OUT.json] [--ticks N]
                                 play in a window; F1 flies, F11 full screen, Alt+F4 closes
 
   --game DIR (a game folder in place of the built-in playground), --seed N, --threads N,
@@ -383,6 +383,12 @@ fn play(args: &Args, ticks: Option<u64>) -> Result<End, Problem> {
     options.full_screen = args.flag("full-screen");
     options.wait_for_screen = !args.flag("no-vsync");
     options.hidden = args.flag("hidden");
+    if let Some(scale) = args.get("render-scale") {
+        let share = scale.parse().ok().filter(|s| (0.25..=1.0).contains(s));
+        options.render_scale = Some(
+            share.ok_or_else(|| format!("--render-scale takes a share from 0.25 to 1, such as 0.75; not {scale}"))?,
+        );
+    }
     if let Some(game) = &begin.game {
         let name = game.canonicalize().ok().and_then(|g| Some(g.file_name()?.to_string_lossy().into_owned()));
         options.title = name.unwrap_or(options.title);

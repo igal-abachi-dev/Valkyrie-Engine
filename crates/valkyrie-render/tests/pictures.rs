@@ -3,13 +3,13 @@
 
 use valkyrie_core::Quat;
 use valkyrie_render::{
-    Blender, Camera, Capture, Lamp, Lens, Look, Material, Offscreen, Shape, Snapshot, Sun, TextureKind, Thing,
+    Blender, Camera, Capture, Grade, Lamp, Lens, Look, Material, Offscreen, Shape, Snapshot, Sun, TextureKind, Thing,
 };
 
 const SIZE: [u32; 2] = [256, 128];
 
 /// A lens that leaves the light as it is, so that a pixel says what the surface is like.
-const PLAIN: Lens = Lens { exposure: Some(1.0), motion_blur: 0.0, bloom: 0.0 };
+const PLAIN: Lens = Lens { exposure: Some(1.0), motion_blur: 0.0, bloom: 0.0, focus: 0.0, defocus: 0.0 };
 
 fn seen() -> Snapshot {
     Snapshot { lens: PLAIN, ..Snapshot::default() }
@@ -565,5 +565,318 @@ fn thick_air_shows_a_beam_and_the_shadow_in_it() {
         at(&thick, 0.0, 1.2),
         at(&lidded, 0.0, 1.2)
     );
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn a_fog_volume_is_seen_where_it_is_and_takes_its_colour() {
+    let mut offscreen = open();
+    let torch = Lamp { position: [0.0, 4.0, 0.0], strength: 30.0, size: 0.05, colour: [1.0; 3], ..Lamp::default() };
+    let mut air = |volumes: Vec<valkyrie_render::FogVolume>| {
+        let sky = valkyrie_render::Sky { night: 1.0, clouds: 0.0, ..Default::default() };
+        let night = Sun { colour: [0.0; 3], ..Sun::default() };
+        let snapshot = Snapshot { sun: night, sky, lamps: vec![torch], fog_volumes: volumes, ..seen() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let camera = Camera::looking_at([0.0, 1.5, 10.0], [0.0, 1.5, 0.0], 60.0);
+        let mut capture = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+        for _ in 0..16 {
+            capture = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+        }
+        capture
+    };
+    // 22.2 pixels to the metre around the middle of the view.
+    let at = |c: &Capture, x: f32, y: f32| pixel(c, (128.0 + x * 22.2) as u32, (64.0 - (y - 1.5) * 22.2) as u32);
+    let green = valkyrie_render::FogVolume {
+        position: [-2.0, 1.5, 0.0],
+        half: [1.2, 1.2, 1.2],
+        density: 0.3,
+        colour: [0.1, 1.0, 0.1],
+        soft: 0.2,
+        ..Default::default()
+    };
+    let clear = air(Vec::new());
+    let banked = air(vec![green]);
+    let (inside, outside) = (at(&banked, -2.0, 1.5), at(&banked, 2.0, 1.5));
+    assert!(i32::from(inside[1]) > i32::from(at(&clear, -2.0, 1.5)[1]) + 25, "lit fog {inside:?}");
+    assert!(i32::from(inside[1]) > i32::from(inside[0]) + 20, "green fog {inside:?}");
+    let near = |a: [u8; 3], b: [u8; 3]| (0..3).all(|i| a[i].abs_diff(b[i]) < 8);
+    assert!(near(outside, at(&clear, 2.0, 1.5)), "no fog outside the box: {outside:?}");
+    // A ball of the same halves leaves the corner of the box clear.
+    let ball = air(vec![valkyrie_render::FogVolume { round: true, ..green }]);
+    let (corner, boxed) = (at(&ball, -3.0, 2.5), at(&banked, -3.0, 2.5));
+    assert!(i32::from(boxed[1]) > i32::from(corner[1]) + 10, "box {boxed:?}, ball {corner:?}");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+/// A court with thin posts, a glossy box, a lamp and the sun: what upscaling has to get right.
+fn court() -> Snapshot {
+    let mut things = floor_of(Material::default());
+    let mut red = block([1.5, 1.2, -1.0], [0.4, 2.4, 3.0]);
+    red.colour = [0.8, 0.1, 0.1];
+    let mut glossy = block([-2.5, 0.8, -1.0], [1.5, 1.6, 0.3]);
+    glossy.material = Material { roughness: 0.15, metal: 1.0, ..Material::default() };
+    things.extend([red, block([0.0, 2.2, -2.0], [5.0, 0.2, 2.0]), glossy]);
+    for i in 0..24 {
+        things.push(block([f64::from(i) * 0.25 - 3.0, 0.5, 1.0], [0.04, 1.0, 0.04]));
+    }
+    // Each its own ID, by which the frames of a moving picture are matched.
+    for (id, thing) in (1..).zip(&mut things) {
+        thing.id = id;
+    }
+    let lamp = Lamp { position: [-0.5, 1.6, -1.5], strength: 3.0, reach: 10.0, size: 0.2, ..Lamp::default() };
+    let (sun, night) = valkyrie_render::daylight(15.0);
+    let sky = valkyrie_render::Sky { night, ..Default::default() };
+    Snapshot { things, lamps: vec![lamp], sun, sky, ..seen() }
+}
+
+#[test]
+fn an_upscaled_still_picture_is_close_to_the_one_worked_out_in_full() {
+    let mut offscreen = open();
+    let snapshot = court();
+    let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+    let camera = Camera::looking_at([0.0, 3.0, 6.0], [0.0, 0.5, -1.0], 60.0);
+    let size = [320, 180];
+    let full = offscreen.capture(&picture, &camera, size, Look::Lit).expect("a picture");
+    let mut at = |scale: Option<f32>| {
+        offscreen.set_render_scale(scale);
+        offscreen.capture(&picture, &camera, size, Look::Lit).expect("a picture")
+    };
+    let (smoothed, larger, small) = (at(Some(1.0)), at(Some(0.75)), at(Some(0.5)));
+    assert_eq!(at(Some(0.75)).image.pixels, larger.image.pixels, "the same picture twice");
+    assert_eq!(at(None).image.pixels, full.image.pixels, "and as before without it");
+    let near = [&smoothed, &larger, &small].map(|c| likeness(&full, c));
+    println!(
+        "native, smoothed: {:.2} dB; from three quarters: {:.2} dB; from half: {:.2} dB",
+        near[0], near[1], near[2]
+    );
+    if let Ok(folder) = std::env::var("VALKYRIE_PICTURE_DUMP") {
+        for (name, capture) in [("full", &full), ("smoothed", &smoothed), ("larger", &larger), ("small", &small)] {
+            std::fs::write(format!("{folder}/up-{name}.png"), capture.image.to_png()).unwrap();
+        }
+    }
+    assert!(near[0] > 30.0 && near[1] > 28.0 && near[2] > 24.0, "{near:?}");
+    assert!(near[1] > near[2], "more pixels worked out, closer: {near:?}");
+    // What is where is told for every pixel shown.
+    assert_eq!((larger.ids.len(), larger.distance.len()), (320 * 180, 320 * 180));
+    assert_eq!(larger.at(160, 90).map(|a| a.0), full.at(160, 90).map(|a| a.0));
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+/// Frames of a court seen from a moving eye, with a box that drives past the posts; at night the
+/// court has three tubes of neon.
+fn passing(offscreen: &Offscreen, pan: f64, drive: f64, night: bool) -> Vec<(valkyrie_render::Picture, Camera)> {
+    let mut blender = Blender::default();
+    let at = |frame: u32| {
+        let mut snapshot = court();
+        if night {
+            let (sun, night) = valkyrie_render::daylight(23.0);
+            (snapshot.sun, snapshot.sky.night) = (sun, night);
+            for (number, glow) in [[6.0, 0.4, 3.0], [0.4, 5.0, 6.0], [6.0, 3.0, 0.3]].into_iter().enumerate() {
+                let mut tube = block([number as f64 * 1.8 - 1.8, 1.9, -0.9], [1.2, 0.06, 0.06]);
+                tube.material = Material { glow, ..Material::default() };
+                snapshot.things.push(Thing { id: 400 + number as u64, ..tube });
+            }
+        }
+        let car = block([-5.0 + drive * f64::from(frame), 0.6, 2.0], [1.2, 0.8, 0.6]);
+        snapshot.things.push(Thing { id: 500, colour: [0.1, 0.2, 0.9], ..car });
+        snapshot.tick = u64::from(frame);
+        snapshot
+    };
+    (0..48_u32)
+        .map(|frame| {
+            let picture = blender.picture(offscreen.shapes(), &at(frame.saturating_sub(1)), &at(frame), 1.0);
+            let x = pan * f64::from(frame);
+            (picture, Camera::looking_at([x, 3.0, 6.0], [x, 0.5, -1.0], 60.0))
+        })
+        .collect()
+}
+
+/// The frames a window would have shown, one after the other.
+fn played(
+    offscreen: &mut Offscreen,
+    frames: &[(valkyrie_render::Picture, Camera)],
+    size: [u32; 2],
+    scale: Option<f32>,
+) -> Vec<Capture> {
+    offscreen.set_render_scale(scale);
+    offscreen.capture(&frames[0].0, &frames[0].1, size, Look::Lit).expect("a picture");
+    let seen = frames[1..]
+        .iter()
+        .map(|(picture, camera)| offscreen.capture_next(picture, camera, size, Look::Lit).expect("a picture"))
+        .collect();
+    offscreen.set_render_scale(None);
+    seen
+}
+
+#[test]
+fn upscaled_movement_stays_close_to_native_frame_by_frame() {
+    let mut offscreen = open();
+    // A slow pan along the posts, a fast turn, a thing that drives past an eye at rest, and neon.
+    let runs = [
+        ("slow pan", 0.01, 0.0, false, 28.0),
+        ("fast pan", 0.12, 0.0, false, 26.0),
+        ("car", 0.0, 0.2, false, 28.0),
+        ("neon at night", 0.01, 0.2, true, 25.0),
+    ];
+    for (name, pan, drive, night, least) in runs {
+        let frames = passing(&offscreen, pan, drive, night);
+        let native = played(&mut offscreen, &frames, [320, 180], None);
+        let upscaled = played(&mut offscreen, &frames, [320, 180], Some(0.75));
+        let near = native.iter().zip(&upscaled).map(|(a, b)| likeness(a, b));
+        let (frame, worst) = near.enumerate().min_by(|a, b| a.1.total_cmp(&b.1)).expect("frames");
+        println!("{name}: worst {worst:.2} dB at frame {}", frame + 1);
+        if let Ok(folder) = std::env::var("VALKYRIE_PICTURE_DUMP") {
+            let name = name.replace(' ', "-");
+            std::fs::write(format!("{folder}/move-{name}.png"), upscaled[frame].image.to_png()).unwrap();
+            std::fs::write(format!("{folder}/move-{name}-native.png"), native[frame].image.to_png()).unwrap();
+        }
+        assert!(worst > least, "{name}: {worst:.2} dB at frame {}", frame + 1);
+    }
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn a_thing_that_drives_takes_its_shadow_with_it() {
+    let mut offscreen = open();
+    // The sun stands 45 degrees high in the east, and a box drives north: its shadow lies west.
+    let sun = Sun { towards: [1.0, 1.0, 0.0], softness: 0.05, ..Sun::default() };
+    let at = |z: f64| {
+        let mut things = floor_of(Material::default());
+        things.push(Thing { id: 2, ..block([1.0, 1.0, z], [0.6, 2.0, 1.2]) });
+        Snapshot { things, sun, ..seen() }
+    };
+    let mut blender = Blender::default();
+    // 0.2 m a frame: it covers a place for six frames.
+    let frames: Vec<_> = (0..24_u32)
+        .map(|n| {
+            let z = |n: u32| 3.0 - 0.2 * f64::from(n);
+            let picture = blender.picture(offscreen.shapes(), &at(z(n.saturating_sub(1))), &at(z(n)), 1.0);
+            (picture, Camera::looking_at([0.0, 9.0, 0.01], [0.0, 0.0, 0.0], 60.0))
+        })
+        .collect();
+    let moving = played(&mut offscreen, &frames, SIZE, None);
+    let (picture, camera) = &frames[15];
+    let still = offscreen.capture(picture, camera, SIZE, Look::Lit).expect("a picture");
+    // The middle of the shadow at frame 15, and floor in the sun.
+    let z = 3.0 - 0.2 * 15.0;
+    let (shaded, sunny) = (floor_at(&still, -0.2, z), floor_at(&still, -3.0, z));
+    let driving = floor_at(&moving[14], -0.2, z);
+    assert!(sunny > shaded + 60, "there is a shadow to see: {shaded} {sunny}");
+    // Nearer the shadow at rest than a third of the way to the sunlit floor. The rest of the way
+    // is light that bounced there before the box came, which is let go of over half a second.
+    let third = (sunny - shaded) / 3;
+    assert!(driving.abs_diff(shaded) < third, "as dark while driving: {driving}, at rest {shaded}, sunlit {sunny}");
+}
+
+#[test]
+fn a_bank_that_holds_the_eye_stays_when_there_is_no_room_for_all() {
+    let mut offscreen = open();
+    let torch = Lamp { position: [0.0, 4.0, 0.0], strength: 30.0, size: 0.05, colour: [1.0; 3], ..Lamp::default() };
+    let mut air = |volumes: Vec<valkyrie_render::FogVolume>| {
+        let sky = valkyrie_render::Sky { night: 1.0, clouds: 0.0, ..Default::default() };
+        let night = Sun { colour: [0.0; 3], ..Sun::default() };
+        let snapshot = Snapshot { sun: night, sky, lamps: vec![torch], fog_volumes: volumes, ..seen() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let camera = Camera::looking_at([0.0, 1.5, 10.0], [0.0, 1.5, 0.0], 60.0);
+        let capture = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+        pixel(&capture, 128, 64)
+    };
+    // A large green bank whose middle is far off and which reaches past the eye.
+    let green = valkyrie_render::FogVolume {
+        position: [0.0, 1.5, -80.0],
+        half: [100.0, 5.0, 100.0],
+        density: 0.05,
+        colour: [0.1, 1.0, 0.1],
+        ..Default::default()
+    };
+    // Forty small puffs behind the eye, each with its middle far nearer than the bank's.
+    let puffs = (0..40).map(|i| valkyrie_render::FogVolume {
+        position: [f64::from(i % 8) - 4.0, 1.5, 20.0 + f64::from(i / 8)],
+        half: [0.3; 3],
+        density: 0.1,
+        ..Default::default()
+    });
+    let alone = air(vec![green]);
+    let mut all: Vec<_> = puffs.collect();
+    all.push(green);
+    let crowded = air(all);
+    assert!(i32::from(alone[1]) > i32::from(alone[0]) + 20, "the bank is seen: {alone:?}");
+    assert!((0..3).all(|i| alone[i].abs_diff(crowded[i]) < 8), "and stays: {alone:?} {crowded:?}");
+}
+
+#[test]
+fn a_grade_changes_the_picture_as_it_is_set() {
+    let mut offscreen = open();
+    let mut take = |grade: Grade| {
+        let snapshot = Snapshot { grade, ..court() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let camera = Camera::looking_at([0.0, 3.0, 6.0], [0.0, 0.5, -1.0], 60.0);
+        offscreen.capture(&picture, &camera, [320, 180], Look::Lit).expect("a picture")
+    };
+    let plain = take(Grade::default());
+    let pixels =
+        |c: &Capture| c.image.pixels.chunks_exact(4).map(|p| [p[0], p[1], p[2]].map(i32::from)).collect::<Vec<_>>();
+    let mean = |c: &Capture| {
+        let all = pixels(c);
+        [0, 1, 2].map(|i| all.iter().map(|p| p[i]).sum::<i32>() / all.len() as i32)
+    };
+    let grey = take(Grade { saturation: 0.0, ..Grade::default() });
+    assert!(pixels(&grey).iter().all(|p| (p[0] - p[1]).abs() <= 1 && (p[1] - p[2]).abs() <= 1), "no colour is left");
+    let warm = take(Grade { tint: [1.0, 0.7, 0.4], ..Grade::default() });
+    let ([r, g, b], [wr, wg, wb]) = (mean(&plain), mean(&warm));
+    assert!(wr >= r - 2 && g - wg > 8 && b - wb > g - wg, "warmer: {:?} then {:?}", mean(&plain), mean(&warm));
+    let lifted = take(Grade { lift: [0.15; 3], ..Grade::default() });
+    let darkest = |c: &Capture| pixels(c).iter().map(|p| p[1]).min().unwrap();
+    assert!(darkest(&lifted) > darkest(&plain) + 20, "no more deep shadow");
+    assert!(mean(&take(Grade { gamma: [1.8; 3], ..Grade::default() }))[1] > mean(&plain)[1] + 3);
+    assert!(mean(&take(Grade { gain: [0.6; 3], ..Grade::default() }))[1] < mean(&plain)[1] - 20);
+    let hard = take(Grade { contrast: 1.5, ..Grade::default() });
+    let brightest = |c: &Capture| pixels(c).iter().map(|p| p[1]).max().unwrap();
+    assert!(darkest(&hard) < darkest(&plain) - 5, "deeper shadows: {} {}", darkest(&hard), darkest(&plain));
+    assert!(brightest(&hard) >= brightest(&plain), "and no duller highlights");
+    let dim = take(Grade { vignette: 0.8, ..Grade::default() });
+    let corner = |c: &Capture| pixel(c, 2, 2)[1];
+    assert!(i32::from(corner(&dim)) < i32::from(corner(&plain)) - 40, "{} {}", corner(&dim), corner(&plain));
+    assert!(pixel(&dim, 160, 90)[1].abs_diff(pixel(&plain, 160, 90)[1]) <= 1, "the middle stays");
+    let grainy = take(Grade { grain: 1.0, ..Grade::default() });
+    let rough = pixels(&grainy).iter().zip(pixels(&plain)).filter(|(a, b)| (a[1] - b[1]).abs() > 3).count();
+    assert!(rough > 320 * 180 / 4, "grain all over: {rough}");
+    assert_eq!(take(Grade { grain: 1.0, ..Grade::default() }).image.pixels, grainy.image.pixels, "the same grain");
+    let fringed = take(Grade { fringe: 1.0, ..Grade::default() });
+    let parted = |c: &Capture| {
+        let both = pixels(c).into_iter().zip(pixels(&plain));
+        both.filter(|(a, b)| ((a[0] - a[2]) - (b[0] - b[2])).abs() > 20).count()
+    };
+    assert!(parted(&fringed) > 50, "red and blue part at edges: {}", parted(&fringed));
+    assert_eq!(take(Grade::default()).image.pixels, plain.image.pixels, "and back to nothing");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn only_what_is_in_focus_stays_sharp() {
+    let mut offscreen = open();
+    let mut take = |lens: Lens| {
+        // On the left a block 3 m ahead, on the right one 15 m ahead, each seen as large.
+        let things = vec![thing(101, [-1.0, 0.0, -3.0], 0.8, [0.9; 3]), thing(102, [5.0, 0.0, -15.0], 4.0, [0.9; 3])];
+        let snapshot = Snapshot { things, lens, ..seen() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let camera = Camera::looking_at([0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 60.0);
+        offscreen.capture(&picture, &camera, [320, 180], Look::Lit).expect("a picture")
+    };
+    // How steep the steepest step along the middle row is, over one half of the picture.
+    let edge = |c: &Capture, from: u32| {
+        (from..from + 159).map(|x| i32::from(pixel(c, x + 1, 90)[1]).abs_diff(pixel(c, x, 90)[1].into())).max().unwrap()
+    };
+    let plain = take(PLAIN);
+    let near = take(Lens { focus: 3.0, defocus: 1.0, ..PLAIN });
+    let far = take(Lens { focus: 15.0, defocus: 1.0, ..PLAIN });
+    let (left, right) = (edge(&plain, 0), edge(&plain, 160));
+    assert!(left > 40 && right > 40, "both blocks stand out: {left} {right}");
+    assert!(edge(&near, 0) > left * 3 / 4, "the near block stays sharp: {} of {left}", edge(&near, 0));
+    assert!(edge(&near, 160) < right / 2, "the far one does not: {} of {right}", edge(&near, 160));
+    assert!(edge(&far, 160) > right * 3 / 4, "{} of {right}", edge(&far, 160));
+    assert!(edge(&far, 0) < left / 2, "{} of {left}", edge(&far, 0));
+    let off = take(Lens { focus: 3.0, defocus: 0.0, ..PLAIN });
+    assert_eq!(off.image.pixels, plain.image.pixels);
     assert!(offscreen.messages().unwrap().is_empty());
 }

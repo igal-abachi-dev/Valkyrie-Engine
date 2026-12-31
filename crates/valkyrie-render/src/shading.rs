@@ -1,7 +1,7 @@
 //! From the visibility buffer to the lit picture: what each pixel's surface is, then the light
 //! that falls on it from the sun, the lamps and all round.
 
-use crate::lights::{self, CELL, GRID, LampRow, Lens, Scene, Sky};
+use crate::lights::{self, AIR_REACH, CELL, FOG_VOLUMES, FogRow, FogVolume, GRID, Grade, LampRow, Lens, Scene, Sky};
 use crate::material::{self, MaterialRow};
 use crate::rays::Traced;
 use crate::{Graph, Lamp, Material, ResourceId, Seen, ShaderSet, ShaderStruct, Sun, TextureId, TextureKind};
@@ -39,15 +39,19 @@ struct Targets {
     /// This frame's mirror rays, and what has been gathered of them.
     mirror_rays: Texture,
     mirrored: [Texture; 2],
-    /// The light, before it is turned into what a screen shows, and as smeared by movement.
+    /// The light, before it is turned into what a screen shows, as blurred out of focus and as
+    /// smeared by movement.
     hdr: Texture,
     smeared: Texture,
+    focused: Texture,
     bloom: [Texture; BLOOMS],
     picture: Texture,
+    /// What upscaling has gathered, at the size shown; a pixel each without it.
+    resolved: [Texture; 2],
 }
 
 impl Targets {
-    fn all(&self) -> [Texture; 31] {
+    fn all(&self) -> [Texture; 34] {
         let [normal, distance, history] = [self.normal, self.distance, self.history];
         [
             self.colour,
@@ -75,12 +79,15 @@ impl Targets {
             self.mirrored[1],
             self.hdr,
             self.smeared,
+            self.focused,
             self.bloom[0],
             self.bloom[1],
             self.bloom[2],
             self.bloom[3],
             self.bloom[4],
             self.picture,
+            self.resolved[0],
+            self.resolved[1],
         ]
     }
 }
@@ -119,7 +126,9 @@ pub(crate) struct Lit<'a> {
     pub sun: Sun,
     pub sky: Sky,
     pub lamps: &'a [Lamp],
+    pub fog_volumes: &'a [FogVolume],
     pub lens: Lens,
+    pub grade: Grade,
     /// Light by the slow way that the fast one is checked against.
     pub reference: bool,
     /// Where the eye is, in m.
@@ -150,11 +159,13 @@ pub(crate) struct Shading {
     /// The number of the last frame that lit the air, whose cells can be blended with.
     air_frame: Option<u32>,
     tone: Pipeline,
+    upscale: Pipeline,
     meter_sum: Pipeline,
     meter_adapt: Pipeline,
     bloom_down: Pipeline,
     bloom_up: Pipeline,
     motion_blur: Pipeline,
+    focus_blur: Pipeline,
     /// The meter's sum and the eye's exposure, kept from frame to frame.
     meter: Grown,
     exposure: Grown,
@@ -163,9 +174,10 @@ pub(crate) struct Shading {
     materials: Grown,
     scene: Grown,
     lamps: Grown,
+    volumes: Grown,
     cells: Grown,
     cell_lamps: Grown,
-    targets: Option<(Targets, [u32; 2])>,
+    targets: Option<(Targets, [u32; 5])>,
     /// Frames drawn since the history was last thrown away.
     frames: u32,
 }
@@ -194,11 +206,13 @@ impl Shading {
             air_sums: Grown::default(),
             air_frame: None,
             tone: shaders.compute(gpu, "tone", "tone.hlsl", "tone")?,
+            upscale: shaders.compute(gpu, "upscale", "upscale.hlsl", "upscale")?,
             meter_sum: shaders.compute(gpu, "meter", "post.hlsl", "meter_sum")?,
             meter_adapt: shaders.compute(gpu, "eye", "post.hlsl", "meter_adapt")?,
             bloom_down: shaders.compute(gpu, "glow down", "post.hlsl", "bloom_down")?,
             bloom_up: shaders.compute(gpu, "glow up", "post.hlsl", "bloom_up")?,
             motion_blur: shaders.compute(gpu, "motion blur", "post.hlsl", "motion_blur")?,
+            focus_blur: shaders.compute(gpu, "focus blur", "post.hlsl", "focus_blur")?,
             meter: Grown::default(),
             exposure: Grown::default(),
             dome: gpu.create_texture(&TextureDesc::new("sky", DOME[0], DOME[1], Format::Rgba16Float).storage())?,
@@ -206,6 +220,7 @@ impl Shading {
             materials: Grown::default(),
             scene: Grown::default(),
             lamps: Grown::default(),
+            volumes: Grown::default(),
             cells: Grown::default(),
             cell_lamps: Grown::default(),
             targets: None,
@@ -281,9 +296,12 @@ impl Shading {
         Ok(bytes)
     }
 
-    fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2]) -> Result<Targets> {
+    /// The textures for light worked out at `size` and shown at `shown`, gathered over frames to
+    /// that size if `upscale`.
+    fn resize(&mut self, gpu: &mut Gpu, size: [u32; 2], shown: [u32; 2], upscale: bool) -> Result<Targets> {
+        let key = [size[0], size[1], shown[0], shown[1], u32::from(upscale)];
         if let Some((targets, of)) = self.targets {
-            if of == size {
+            if of == key {
                 return Ok(targets);
             }
             self.targets = None;
@@ -298,9 +316,17 @@ impl Shading {
         let half = [size[0].div_ceil(2), size[1].div_ceil(2)];
         let mut bloom = Vec::with_capacity(BLOOMS);
         for level in 0..BLOOMS {
-            let of = [(size[0] >> (level + 1)).max(1), (size[1] >> (level + 1)).max(1)];
+            let of = [(shown[0] >> (level + 1)).max(1), (shown[1] >> (level + 1)).max(1)];
             bloom.push(sized("glow", Format::Rgba16Float, of)?);
         }
+        let gathering = if upscale { shown } else { [1, 1] };
+        let resolved = [
+            sized("upscaled", Format::Rgba16Float, gathering)?,
+            sized("other upscaled", Format::Rgba16Float, gathering)?,
+        ];
+        let smeared = sized("smeared light", Format::Rgba16Float, shown)?;
+        let focused = sized("focused light", Format::Rgba16Float, shown)?;
+        let picture = sized("lit picture", Format::Rgba8, shown)?;
         let bloom: [Texture; BLOOMS] = std::array::from_fn(|i| bloom[i]);
         let light = Format::Rgba16Float;
         let rays = sized("bounced rays", light, half)?;
@@ -325,17 +351,20 @@ impl Shading {
             mirror_rays: make("mirror rays", Format::Rgba16Float)?,
             mirrored: [make("mirrors", Format::Rgba16Float)?, make("other mirrors", Format::Rgba16Float)?],
             hdr: make("light", Format::Rgba16Float)?,
-            smeared: make("smeared light", Format::Rgba16Float)?,
+            smeared,
+            focused,
             bloom,
-            picture: make("lit picture", Format::Rgba8)?,
+            picture,
+            resolved,
         };
-        self.targets = Some((targets, size));
+        self.targets = Some((targets, key));
         Ok(targets)
     }
 
     /// Adds the passes from the light to what the screen shows: the eye settles, movement
     /// smears, bright things glow, and the curve of the screen is put on.
-    fn end(&self, graph: &mut Graph<'_>, e: &Ending, lens: Lens, first: bool, size: [u32; 2]) {
+    fn end(&self, graph: &mut Graph<'_>, e: &Ending, lens: Lens, first: bool, size: [u32; 2], jitter_moved: [f32; 2]) {
+        let scene = e.scene;
         let groups = |of: [u32; 2]| [of[0].div_ceil(8), of[1].div_ceil(8), 1];
         let thousandths = |v: f32| (v.clamp(0.0, 1.0) * 1000.0) as u32;
         let fixed = lens.exposure.map_or(0, |v| v.clamp(0.01, 100.0).to_bits());
@@ -352,12 +381,27 @@ impl Shading {
         });
 
         let mut light = e.hdr;
+        if lens.focus > 0.0 && lens.defocus > 0.0 {
+            let (from, distance, into, pipeline) = (light, e.distance, e.focused, self.focus_blur);
+            let (focus, amount) = (lens.focus.to_bits(), thousandths(lens.defocus));
+            let pass = graph.pass("focus blur").reads(from, State::ShaderRead).reads(distance, State::ShaderRead);
+            pass.writes(into, State::Storage).run(move |pass| {
+                let (from, into, distance) =
+                    (pass.read_index(from)?, pass.storage_index(into)?, pass.read_index(distance)?);
+                let constants = [from, into, distance, amount, focus];
+                pass.commands.dispatch(pipeline, &constants, groups(size))
+            });
+            light = e.focused;
+        }
         if lens.motion_blur > 0.0 {
             let (from, motion, into, pipeline) = (light, e.motion, e.smeared, self.motion_blur);
             let amount = thousandths(lens.motion_blur);
             let pass = graph.pass("motion blur").reads(from, State::ShaderRead).reads(motion, State::ShaderRead);
             pass.writes(into, State::Storage).run(move |pass| {
-                let constants = [pass.read_index(from)?, pass.storage_index(into)?, pass.read_index(motion)?, amount];
+                let [across, down] = jitter_moved.map(f32::to_bits);
+                let (from, into, motion) =
+                    (pass.read_index(from)?, pass.storage_index(into)?, pass.read_index(motion)?);
+                let constants = [from, into, motion, amount, across, down];
                 pass.commands.dispatch(pipeline, &constants, groups(size))
             });
             light = e.smeared;
@@ -376,12 +420,14 @@ impl Shading {
         let (bloom, picture, pipeline) = (e.bloom[0], e.picture, self.tone);
         let share = thousandths(lens.bloom);
         let pass = graph.pass("tone").reads(light, State::ShaderRead).reads(bloom, State::ShaderRead);
-        pass.reads(exposure, State::ShaderRead).writes(picture, State::Storage).run(move |pass| {
+        let pass = pass.reads(scene, State::ShaderRead).reads(exposure, State::ShaderRead);
+        pass.writes(picture, State::Storage).run(move |pass| {
             let constants = [
                 pass.read_index(light)?,
                 pass.read_index(bloom)?,
                 pass.read_index(exposure)?,
                 share,
+                pass.read_index(scene)?,
                 pass.storage_index(picture)?,
             ];
             pass.commands.dispatch(pipeline, &constants, groups(size))
@@ -399,10 +445,12 @@ impl Shading {
         traced: Traced,
         lit: &Lit<'_>,
         size: [u32; 2],
+        shown: [u32; 2],
+        upscale: Option<[f32; 2]>,
     ) -> Result<ResourceId> {
         let rows = self.rows(gpu, materials)?;
         let table = self.materials.write(gpu, "materials", MaterialRow::BYTES, &rows)?;
-        let targets = self.resize(gpu, size)?;
+        let targets = self.resize(gpu, size, shown, upscale.is_some())?;
         let (now, before) = ((self.frames & 1) as usize, (self.frames & 1 ^ 1) as usize);
 
         let grid = lights::grid(lit.lamps, lit.eye);
@@ -413,8 +461,26 @@ impl Shading {
         let cells = self.cells.write(gpu, "lamp cells", 8, &words(grid.cells.as_flattened()))?;
         let cell_lamps = self.cell_lamps.write(gpu, "cell lamps", 4, &words(&grid.list))?;
 
+        // Banks of fog, the nearest first, as far as there is room for them. How near is how far
+        // to the bank and not to its middle, or a large one that holds the eye would give way to
+        // small ones near by.
+        let short = |v: &FogVolume| {
+            let away = (0..3).map(|i| (v.position[i] - lit.eye[i]).powi(2)).sum::<f64>().sqrt();
+            let radius = v.half.iter().map(|h| f64::from(h * h)).sum::<f64>().sqrt();
+            (away - radius).max(0.0)
+        };
+        let mut nearest: Vec<&FogVolume> =
+            lit.fog_volumes.iter().filter(|v| v.density > 0.0 && short(v) < AIR_REACH).collect();
+        // Those equally near keep the order they came in.
+        nearest.sort_by(|a, b| short(a).total_cmp(&short(b)));
+        nearest.truncate(FOG_VOLUMES);
+        let mut bytes = Vec::with_capacity(nearest.len() * FogRow::BYTES);
+        nearest.iter().for_each(|v| v.row(lit.eye).put(&mut bytes));
+        let volume_count = nearest.len() as u32;
+        let volumes = self.volumes.write(gpu, "fog volumes", FogRow::BYTES, &bytes)?;
+
         let cells_of_air = (AIR[0] * AIR[1] * AIR[2]) as usize;
-        let thick = lit.sky.fog > THICK_AIR;
+        let thick = lit.sky.fog > THICK_AIR || volume_count > 0;
         let air = match thick {
             true => Some([
                 self.air_cells[now].room(gpu, "air cells", 16, cells_of_air)?,
@@ -428,6 +494,7 @@ impl Shading {
         let sun = Vec3::from_array(lit.sun.towards).normalize_or_zero();
         let wide = |v: [f32; 3], w: f32| [v[0], v[1], v[2], w];
         let half = GRID as f32 * CELL * 0.5;
+        let ([lift, gamma, gain, tint], contrast) = lit.grade.rows();
         let constants = Scene {
             sun_towards: wide(sun.to_array(), lit.sun.softness.max(0.0)),
             sun_colour: wide(lit.sun.colour, 0.0),
@@ -447,6 +514,14 @@ impl Shading {
                 Some(air) => gpu.read_index(air[2])?,
                 None => u32::MAX,
             },
+            volumes: gpu.read_index(volumes)?,
+            volume_count,
+            lift,
+            gamma,
+            gain,
+            tint,
+            contrast,
+            graded: u32::from(!lit.grade.is_neutral()),
         };
         let mut bytes = Vec::with_capacity(Scene::BYTES);
         constants.put(&mut bytes);
@@ -466,6 +541,7 @@ impl Shading {
         let scene = graph.import("scene", scene);
         let lists = [graph.import("lamps", lamps), graph.import("lamp cells", cells)];
         let cell_lamps = graph.import("cell lamps", cell_lamps);
+        let volumes = graph.import("fog volumes", volumes);
         let air = air.map(|[cells, before, sums]| {
             [graph.import("air cells", cells), graph.import("air cells before", before), graph.import("air sums", sums)]
         });
@@ -499,6 +575,7 @@ impl Shading {
         let dome = texture("sky", self.dome);
         let picture = texture("lit picture", targets.picture);
         let smeared = texture("smeared light", targets.smeared);
+        let focused = texture("focused light", targets.focused);
         let bloom = std::array::from_fn(|i| texture("glow", targets.bloom[i]));
         let sky = self.sky;
         let rows = DOME[1].div_ceil(row_step);
@@ -507,7 +584,23 @@ impl Shading {
             pass.commands.dispatch(sky, &constants, [DOME[0].div_ceil(8), rows.div_ceil(8), 1])
         });
         let groups = [size[0].div_ceil(8), size[1].div_ceil(8), 1];
-        let ending = Ending { hdr, picture, smeared, bloom, meter, exposure, motion: seen.motion };
+        // What is shown is made from what upscaling gathers, at the size shown.
+        let resolved = upscale.map(|_| {
+            let into = graph.import("upscaled", targets.resolved[now]);
+            (into, graph.import("upscaled before", targets.resolved[before]))
+        });
+        let ending = Ending {
+            hdr: resolved.map_or(hdr, |r| r.0),
+            picture,
+            smeared,
+            focused,
+            distance,
+            bloom,
+            meter,
+            exposure,
+            motion: seen.motion,
+            scene,
+        };
         let halves = [size[0].div_ceil(2).div_ceil(8), size[1].div_ceil(2).div_ceil(8), 1];
         let mut add =
             |name: &str, pipeline: Pipeline, reads: &[ResourceId], writes: &[ResourceId], also: &[ResourceId]| {
@@ -576,7 +669,7 @@ impl Shading {
         if let Some([cells, cells_before, sums]) = air {
             let reads = [seen.frame, scene, traced.scene, cells_before];
             let groups = [AIR[0].div_ceil(8), AIR[1].div_ceil(8), AIR[2]];
-            let also = [lists[0], lists[1], cell_lamps, dome];
+            let also = [lists[0], lists[1], cell_lamps, dome, volumes];
             let has_before = [u32::from(air_has_before)];
             add_pass(graph, "air light", self.air_light, groups, &reads, &[cells], &also, &has_before);
             let groups = [AIR[0].div_ceil(8), AIR[1].div_ceil(8), 1];
@@ -590,7 +683,7 @@ impl Shading {
             add_pass(graph, "reference light", self.reference, groups, &reads, &[sum], &gathering, &[number]);
             let reads = [seen.frame, scene, distance, normal, colour, extra, glow, none, none, none, dome, sum, none];
             add_pass(graph, "reference picture", self.composite_reference, groups, &reads, &[hdr], &airy, &[]);
-            self.end(graph, &ending, lit.lens, number == 0, size);
+            self.end(graph, &ending, lit.lens, number == 0, size, [0.0; 2]);
             return Ok(picture);
         }
         add_pass(graph, "bounced rays", self.bounce, halves, &shared, &[rays], &gathering, &[]);
@@ -612,7 +705,14 @@ impl Shading {
             mirrored,
         ];
         add_pass(graph, "composite", self.composite, groups, &reads, &[hdr], &airy, &[]);
-        self.end(graph, &ending, lit.lens, number == 0, size);
+        if let Some((into, old)) = resolved {
+            let reads = [seen.frame, hdr, seen.motion, old, distance, old_distance];
+            let has_before = [u32::from(number > 0)];
+            let groups = [shown[0].div_ceil(8), shown[1].div_ceil(8), 1];
+            add_pass(graph, "upscale", self.upscale, groups, &reads, &[into], &[], &has_before);
+        }
+        let jitter_moved = upscale.unwrap_or_default();
+        self.end(graph, &ending, lit.lens, number == 0, shown, jitter_moved);
         Ok(picture)
     }
 }
@@ -621,11 +721,14 @@ impl Shading {
 struct Ending {
     hdr: ResourceId,
     smeared: ResourceId,
+    focused: ResourceId,
+    distance: ResourceId,
     bloom: [ResourceId; BLOOMS],
     meter: ResourceId,
     exposure: ResourceId,
     motion: ResourceId,
     picture: ResourceId,
+    scene: ResourceId,
 }
 
 /// A place along an axis, kept small enough to be exact on the card.

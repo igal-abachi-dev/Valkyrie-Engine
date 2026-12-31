@@ -26,6 +26,53 @@ float3 column_ray(View view, float2 uv)
     return view.forward.xyz + at.x * view.right.xyz - at.y * view.up.xyz;
 }
 
+// Numbers from 0 to 1 that change smoothly from place to place.
+float uneven(float3 p)
+{
+    float3 cell = floor(p), t = frac(p);
+    t = t * t * (3 - 2 * t);
+    float sum = 0;
+    for (uint k = 0; k < 8; k++)
+    {
+        uint3 at = uint3(int3(cell) + int3(k & 1, (k >> 1) & 1, (k >> 2) & 1));
+        uint mixed = at.x * 73856093u ^ at.y * 19349663u ^ at.z * 83492791u;
+        float corner = rnd(mixed);
+        float3 near = float3((k & 1) != 0 ? t.x : 1 - t.x, (k & 2) != 0 ? t.y : 1 - t.y, (k & 4) != 0 ? t.z : 1 - t.z);
+        sum += corner * near.x * near.y * near.z;
+    }
+    return sum;
+}
+
+// Adds the fog volumes at `position` to the air there, `thick` and `tinted` being how thick it is
+// and that times the share of each colour it scatters on.
+void add_volumes(Scene s, float3 position, inout float thick, inout float3 tinted)
+{
+    StructuredBuffer<FogRow> volumes = ResourceDescriptorHeap[s.volumes];
+    for (uint k = 0; k < s.volume_count; k++)
+    {
+        FogRow v = volumes[k];
+        float3 d = position - v.centre.xyz;
+        float3 local = float3(dot(d, v.across.xyz), dot(d, v.up.xyz), dot(d, v.along.xyz));
+        float3 half_size = float3(v.across.w, v.up.w, v.along.w);
+        float3 room = half_size - abs(local);
+        // How far inside the edge, in m.
+        float inside = v.shape.x > 0.5 ? (1 - length(local / half_size)) * min(half_size.x, min(half_size.y, half_size.z))
+                                       : min(room.x, min(room.y, room.z));
+        if (inside <= 0)
+            continue;
+        float amount = v.centre.w * saturate(inside / v.colour.w);
+        if (v.shape.y > 0)
+        {
+            float3 drift = float3(s.seconds * 0.23, s.seconds * 0.05, s.seconds * 0.11);
+            float lumps = uneven(local * 0.8 + drift + v.shape.z * 17.0) * 0.67 +
+                          uneven(local * 2.1 - drift + v.shape.z * 29.0) * 0.33;
+            amount *= max(1 + v.shape.y * (lumps * 4 - 2), 0.0);
+        }
+        thick += amount;
+        tinted += amount * v.colour.rgb;
+    }
+}
+
 // How much more goes on forwards than in every direction alike.
 float forwards(float cos_angle, float g)
 {
@@ -123,7 +170,11 @@ void air_light(uint3 id : SV_DispatchThreadID)
             source += 0.25 * all * stands_for;
     }
 
-    float4 value = float4(source, thick);
+    float3 tinted = thick;
+    add_volumes(s, position, thick, tinted);
+    // Kept as what a metre of the air sends on (rgb) and how much it stops (a), so that mixing
+    // places and frames counts thick air for more than thin, and empty air for nothing.
+    float4 value = float4(source * tinted, thick);
     float4 held;
     if (c.has_before != 0 && air_before(f, before, position, held))
         value = lerp(held, value, 0.12);
@@ -147,7 +198,7 @@ void air_sum(uint3 id : SV_DispatchThreadID)
         float to = air_depth(k + 1);
         float4 cell = cells[air_index(uint3(id.xy, k))];
         float share = exp(-cell.a * (to - from) * stretch);
-        light += through * cell.rgb * (1 - share);
+        light += through * (cell.rgb / max(cell.a, 1e-6)) * (1 - share);
         through *= share;
         from = to;
         sums[air_index(uint3(id.xy, k))] = float4(light, through);

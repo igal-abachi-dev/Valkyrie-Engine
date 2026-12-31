@@ -998,11 +998,12 @@ namespace {
 // What a query passes through: triggers, the one entity it is told to ignore, and, when asked,
 // every shape made of triangles or every shape that is not.
 struct Skip final : PxQueryFilterCallback {
-    uint64_t ignore = 0;
+    uint64_t ignore = 0, also = 0;
     PxQueryHitType::Enum kind = PxQueryHitType::eBLOCK;
     enum { ANY, TRIANGLES, SOLIDS } only = ANY;
     PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape* shape, const PxRigidActor* actor, PxHitFlags&) override {
-        if ((shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE) || (ignore && key_of(actor) == ignore)) return PxQueryHitType::eNONE;
+        if ((shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE) || (ignore && key_of(actor) == ignore) || (also && key_of(actor) == also))
+            return PxQueryHitType::eNONE;
         if (only != ANY) {
             const PxGeometryType::Enum type = shape->getGeometry().getType();
             const bool triangles = type == PxGeometryType::eTRIANGLEMESH || type == PxGeometryType::eHEIGHTFIELD;
@@ -1087,6 +1088,7 @@ void vp_raycasts(vp_scene* s, const vp_ray* rays, uint32_t count, vp_hit* hits) 
         out = vp_hit{};
         Skip skip;
         skip.ignore = ray.ignore;
+        skip.also = ray.also;
         PxQueryFilterData data(PxFilterData(ray.layers, 0, 0, 0), EVERYTHING);
         PxRaycastBuffer closest;
         if (ray.layers == 0 || !s->scene->raycast(vec(ray.from), vec(ray.direction), ray.distance, closest,
@@ -1111,6 +1113,7 @@ void vp_sweeps(vp_scene* s, const vp_probe* probe, const vp_ray* rays, uint32_t 
         out = vp_hit{};
         Skip skip;
         skip.ignore = ray.ignore;
+        skip.also = ray.also;
         PxQueryFilterData data(PxFilterData(ray.layers, 0, 0, 0), EVERYTHING);
         const PxTransform from(vec(ray.from), turn);
         PxSweepBuffer closest;

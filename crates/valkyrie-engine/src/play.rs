@@ -51,6 +51,9 @@ pub struct Play {
     pub wait_for_screen: bool,
     /// What to show.
     pub look: Look,
+    /// The share of each side that is worked out and then upscaled over frames, 0.25 to 1:
+    /// 0.75 makes 1440p from 1080p. None works out every pixel.
+    pub render_scale: Option<f32>,
     /// Never show the window, for checks.
     pub hidden: bool,
     /// Stop after this many ticks. None: run until the window is closed.
@@ -65,6 +68,7 @@ impl Default for Play {
             full_screen: false,
             wait_for_screen: true,
             look: Look::Lit,
+            render_scale: None,
             hidden: false,
             ticks: None,
         }

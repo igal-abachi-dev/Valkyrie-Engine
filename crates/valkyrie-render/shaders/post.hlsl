@@ -8,8 +8,9 @@ struct Constants
     uint source;
     uint into;
     uint other;  // the meter's sum, or the motion of each pixel
-    uint amount; // bloom level count, blur length in thousandths, or a fixed exposure
-    uint jump;   // the eye takes the new exposure at once
+    uint amount; // bloom level count, blur length or strength in thousandths, or a fixed exposure
+    uint jump;   // the eye takes the new exposure at once; or, for blur, how the two frames'
+    uint more;   // jitters differ, across and down; or the distance in focus
 };
 ConstantBuffer<Constants> c : register(b0);
 SamplerState smooth_edge : register(s1);
@@ -110,7 +111,12 @@ void motion_blur(uint3 id : SV_DispatchThreadID)
     if (any(id.xy >= size))
         return;
     float4 centre = source[id.xy];
-    float2 way = motion[id.xy] * (c.amount / 1000.0);
+    // The motion may be of a smaller picture, and then holds the jitter of both frames.
+    uint2 of;
+    motion.GetDimensions(of.x, of.y);
+    float2 shift = float2(asfloat(c.jump), asfloat(c.more));
+    float2 moved = motion[uint2((float2(id.xy) + 0.5) / float2(size) * float2(of))] + shift;
+    float2 way = moved * (float2(size) / float2(of)) * (c.amount / 1000.0);
     float length_of = length(way);
     // Long smears are no use and cost taps; drawn lines stay sharp.
     if (length_of < 0.75 || centre.a > 0.5)
@@ -126,6 +132,58 @@ void motion_blur(uint3 id : SV_DispatchThreadID)
         float2 at = float2(id.xy) + 0.5 + way * (k / 8.0);
         float4 seen = source.SampleLevel(smooth_edge, at / float2(size), 0);
         sum += seen.rgb;
+        taps += 1;
+    }
+    into[id.xy] = float4(sum / taps, centre.a);
+}
+
+// The radius, in pixels, over which a point `depth` metres ahead is spread. 0 metres: nothing
+// was hit, and the sky is as far as can be.
+float spread_over(float depth, float focus, float most)
+{
+    return most * (depth <= 0 ? 1 : min(abs(depth - focus) / depth, 1));
+}
+
+// What is nearer or farther than the distance in focus is gathered from around it, over a spiral
+// of points. A thing behind spreads no wider than the pixel it falls on is blurred itself, so a
+// sharp thing keeps its outline; a thing in front spreads over what is behind it.
+[numthreads(8, 8, 1)]
+void focus_blur(uint3 id : SV_DispatchThreadID)
+{
+    Texture2D<float4> source = ResourceDescriptorHeap[c.source];
+    Texture2D<float> distance = ResourceDescriptorHeap[c.other];
+    RWTexture2D<float4> into = ResourceDescriptorHeap[c.into];
+    uint2 size, of;
+    into.GetDimensions(size.x, size.y);
+    distance.GetDimensions(of.x, of.y);
+    if (any(id.xy >= size))
+        return;
+    float4 centre = source[id.xy];
+    // What is shown as it is, such as a drawn line, stays sharp.
+    if (centre.a > 0.5)
+    {
+        into[id.xy] = centre;
+        return;
+    }
+    // The strength is in thousandths; at full strength the widest spread is a 45th of the height.
+    float focus = asfloat(c.jump), most = c.amount / 1000.0 * size.y / 45.0;
+    float2 middle = float2(id.xy) + 0.5;
+    float ahead = distance[uint2(middle / float2(size) * float2(of))];
+    float mine = spread_over(ahead, focus, most);
+    float3 sum = centre.rgb;
+    float taps = 1;
+    for (int k = 1; k <= 48; k++)
+    {
+        // The golden angle between one point and the next, spread evenly over the disc.
+        float out_to = most * sqrt(k / 48.0), turn = k * 2.39996323;
+        float2 at = clamp(middle + float2(cos(turn), sin(turn)) * out_to, 0.5, float2(size) - 0.5);
+        float3 seen = source.SampleLevel(smooth_edge, at / float2(size), 0).rgb;
+        float depth = distance[uint2(at / float2(size) * float2(of))];
+        float theirs = spread_over(depth, focus, most);
+        bool behind = depth <= 0 || (ahead > 0 && depth > ahead);
+        if (behind)
+            theirs = min(theirs, mine);
+        sum += lerp(sum / taps, seen, smoothstep(out_to - 0.5, out_to + 0.5, theirs));
         taps += 1;
     }
     into[id.xy] = float4(sum / taps, centre.a);
