@@ -220,6 +220,9 @@ fn from(d: &VehicleDesc) -> Design {
             steer_fade: d.handling.steer_fade,
             self_steer: d.handling.self_steer,
             skid_marks: d.handling.skid_marks,
+            traction: d.handling.traction,
+            stability: d.handling.stability,
+            abs: d.handling.abs,
             by_pedal: d.handling.by_pedal,
         },
         lean: LeanControl {

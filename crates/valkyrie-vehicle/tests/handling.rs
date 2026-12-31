@@ -175,3 +175,72 @@ fn a_sliding_tyre_leaves_rubber_behind() {
     r.drive(1.0, VehicleInput::default());
     assert!(marks(&r).len() >= left.len());
 }
+
+/// The car with its driving helps set.
+fn helped(design: Design, traction: f32, stability: f32, abs: bool) -> Design {
+    Design { handling: Handling { traction, stability, abs, ..design.handling }, ..design }
+}
+
+/// The slowest any wheel turned, as a part of the car's speed, and the metres to stop.
+fn braked(design: &Design) -> (f32, f32) {
+    let mut r = settled(0.0, design, 0.62);
+    r.accelerate(30.0).expect("fast enough");
+    let start = r.state(0).position;
+    let mut slowest = f32::MAX;
+    while r.state(0).speed() > 8.0 {
+        r.drive(DT, VehicleInput { brake: 1.0, ..VehicleInput::default() });
+        let speed = r.state(0).speed();
+        slowest = slowest.min(r.wheel_speed(0) * 0.324 / speed);
+    }
+    (slowest, (r.state(0).position - start).length())
+}
+
+#[test]
+fn anti_lock_brakes_keep_the_wheels_turning() {
+    let (locked, long) = braked(&helped(Design::hot_hatch(), 0.0, 0.0, false));
+    let (turning, short) = braked(&helped(Design::hot_hatch(), 0.0, 0.0, true));
+    println!("abs: {turning:.2} of the road speed against {locked:.2}; {short:.1} m against {long:.1} m");
+    assert!(locked < 0.1 && turning > 0.6, "locked {locked}, with anti-lock {turning}");
+    assert!(short < long * 1.02, "{short} m against {long} m");
+}
+
+/// The most a coupe slides with the wheel hard over and the pedal down, and its wheels' spin.
+fn thrown_about(design: &Design) -> (f32, f32) {
+    let mut r = settled(0.0, design, 0.62);
+    r.accelerate(12.0).expect("fast enough");
+    let (mut slid, mut spun) = (0.0f32, 0.0f32);
+    for _ in 0..180 {
+        r.drive(DT, VehicleInput { throttle: 1.0, steer: 1.0, ..VehicleInput::default() });
+        slid = slid.max(drift(&r.state(0)));
+        spun = spun.max(r.wheel_speed(2) * 0.315 - r.state(0).velocity.length());
+    }
+    (slid, spun)
+}
+
+#[test]
+fn traction_and_stability_control_keep_a_coupe_from_spinning() {
+    let (slid_free, spun_free) = thrown_about(&helped(Design::sport_coupe(), 0.0, 0.0, true));
+    let (slid, spun) = thrown_about(&helped(Design::sport_coupe(), 1.0, 1.0, true));
+    println!("helps: slides {slid:.0} against {slid_free:.0} degrees, spin {spun:.1} against {spun_free:.1} m/s");
+    assert!(spun < spun_free * 0.6, "wheel spin {spun} against {spun_free} m/s");
+    assert!(slid < 30.0 && slid < slid_free * 0.6, "slides {slid} against {slid_free} degrees");
+}
+
+#[test]
+fn braking_into_a_turn_still_loosens_each_road_car() {
+    for (name, design, least) in [
+        ("hot hatch", Design::hot_hatch(), 5.0),
+        ("sport coupe", Design::sport_coupe(), 12.0),
+        ("electric sedan", Design::electric_sedan(), 4.0),
+    ] {
+        let mut r = settled(0.0, &design, 0.62);
+        r.accelerate(25.0).expect("fast enough");
+        let mut most = 0.0f32;
+        for _ in 0..90 {
+            r.drive(DT, VehicleInput { brake: 0.4, steer: 0.45, ..VehicleInput::default() });
+            most = most.max(drift(&r.state(0)));
+        }
+        println!("{name}: {most:.1} degrees braked into a turn");
+        assert!(most > least && most < 40.0, "{name}: {most} degrees");
+    }
+}

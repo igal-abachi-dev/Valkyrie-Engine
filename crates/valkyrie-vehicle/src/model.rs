@@ -339,6 +339,7 @@ impl Vehicle {
         }
 
         self.air_and_rolling(&mut body, up, gravity.length(), dt);
+        self.keep_straight(&mut body, up, dt);
         // The engine will add the world's gravity during its own step, so take that off the result.
         body.velocity += gravity * dt;
         self.build_rows(&body, &grounds, dt);
@@ -442,6 +443,27 @@ impl Vehicle {
             if pace > 0.0 {
                 body.velocity -= level * ((h.rolling * gravity * dt).min(pace) / pace);
             }
+        }
+    }
+
+    /// Stability control: while the car slides and is turning further out of line, the turning
+    /// is damped. The handbrake, pulled to slide on purpose, switches it off.
+    fn keep_straight(&self, body: &mut Body, up: Vec3, dt: f32) {
+        let help = self.desc.handling.stability;
+        if help <= 0.0 || self.input.handbrake > 0.0 || self.wheels.iter().all(|w| w.contact.is_none()) {
+            return;
+        }
+        let ahead = body.velocity.dot(body.rotation * Vec3::Z);
+        let across = body.velocity.dot(body.rotation * Vec3::X);
+        if ahead < 5.0 {
+            return;
+        }
+        let slide = (across / ahead).atan();
+        let turning = body.angular.dot(up);
+        // Sliding to one side while the nose swings the other way.
+        if turning * slide < 0.0 {
+            let over = ((slide.abs() - 0.1) / 0.15).clamp(0.0, 1.0);
+            body.angular -= up * turning * (help * over * 6.0 * dt).min(1.0);
         }
     }
 
@@ -673,7 +695,10 @@ impl Vehicle {
         let engine = self.desc.engine;
 
         let by_ground = self.ground_friction;
-        for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
+        let driven_by = &self.desc.differentials[..self.desc.n_differentials as usize];
+        // How much faster a driven tyre runs over the ground than the car does, in m/s.
+        let mut spin = 0.0f32;
+        for (i, (w, d)) in self.wheels.iter_mut().zip(&self.desc.wheels).enumerate() {
             w.angular_velocity *= (1.0 - d.angular_damping * dt).max(0.0);
             w.angle = (w.angle + w.angular_velocity * dt) % std::f32::consts::TAU;
             if let Some(c) = w.contact {
@@ -685,6 +710,9 @@ impl Vehicle {
                 let speed = relative.length();
                 let slip_angle = if speed < 1.0e-3 { 0.0 } else { acos(along.abs() / speed) };
                 w.lateral_slip = slip_angle;
+                if driven_by.iter().any(|d| d.left == i as i32 || d.right == i as i32) {
+                    spin = spin.max((w.angular_velocity * d.radius).abs() - along.abs() * 1.08);
+                }
                 // Below the slip where the tyre grips most, it can give its most: the slip is
                 // then what holding the wheel costs, not a limit on holding it. Taking the
                 // limit from last tick's slip, as Jolt does, leaves a wheel that just rolled
@@ -701,6 +729,11 @@ impl Vehicle {
         let mut throttle = self.input.forward.abs();
         if self.desc.transmission.automatic != 0 {
             throttle *= self.transmission.clutch;
+        }
+        // Traction control eases the pedal while a driven tyre spins.
+        let traction = self.desc.handling.traction;
+        if traction > 0.0 {
+            throttle *= 1.0 - traction * ((spin - 0.5) / 1.5).clamp(0.0, 1.0);
         }
         self.rpm = (self.rpm * (1.0 - engine.angular_damping * dt).max(0.0)).clamp(engine.min_rpm, engine.max_rpm);
         let engine_torque = throttle * engine.max_torque * engine.torque.value(self.rpm / engine.max_rpm);
@@ -787,7 +820,7 @@ impl Vehicle {
                 a[i * size + i] += 1.0;
                 a[i * size + last] = -k;
                 let mut impulse = 0.0;
-                let brake = self.input.brake * d.brake_torque + self.input.handbrake * d.handbrake_torque;
+                let brake = self.braking(w, d, dt);
                 if brake > 0.0 {
                     let direction = if w.angular_velocity != 0.0 { sign(w.angular_velocity) } else { sign(ratio) };
                     impulse = direction * dt * brake;
@@ -844,9 +877,10 @@ impl Vehicle {
             self.rpm += (asked - self.rpm) * (dt / 0.05).min(1.0);
         }
 
-        for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
+        for i in 0..self.wheels.len() {
+            let brake = self.braking(&self.wheels[i], &self.desc.wheels[i], dt);
+            let (w, d) = (&mut self.wheels[i], &self.desc.wheels[i]);
             w.brake_impulse = 0.0;
-            let brake = self.input.brake * d.brake_torque + self.input.handbrake * d.handbrake_torque;
             if brake > 0.0 {
                 let to_lock = w.angular_velocity.abs() * d.inertia / dt;
                 if brake > to_lock {
@@ -857,6 +891,17 @@ impl Vehicle {
                 }
             }
         }
+    }
+
+    /// The torque of the brakes on a wheel. Anti-lock brakes hold the pedal's part under what
+    /// the tyre can pass to the road, so that the wheel keeps turning; the handbrake still locks.
+    fn braking(&self, w: &Wheel, d: &WheelDesc, dt: f32) -> f32 {
+        let mut pedal = self.input.brake * d.brake_torque;
+        let road = w.angular_velocity.abs() * d.radius;
+        if self.desc.handling.abs && w.contact.is_some() && road > 2.0 {
+            pedal = pedal.min(0.95 * w.friction_long * w.suspension_impulse / dt * d.radius);
+        }
+        pedal + self.input.handbrake * d.handbrake_torque
     }
 
     /// `fall` is the speed gravity gives in one step.

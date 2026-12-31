@@ -533,6 +533,15 @@ pub struct Handling {
     /// steering wheel does: 0 not at all, 1 all the way. It catches a tail that has come round.
     #[field(units = "1", min = 0.0, max = 1.0)]
     pub self_steer: f32,
+    /// Traction control: how much of the pedal is taken back while a driven tyre spins.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub traction: f32,
+    /// Stability control: how strongly the turning is damped while the car slides further out of
+    /// line. The handbrake switches it off.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub stability: f32,
+    /// Anti-lock brakes: the brake pedal does not lock a wheel. The handbrake still does.
+    pub abs: bool,
     /// A sliding tyre leaves a dark mark on the road, which stays 20 s. Only for show.
     pub skid_marks: bool,
     /// The automatic gearbox changes up early under a light foot, holds a gear to the top

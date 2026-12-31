@@ -274,6 +274,12 @@ pub struct HandlingDesc {
     pub steer_fade: f32,
     /// How far the front wheels follow where the car is going, as a loose steering wheel does.
     pub self_steer: f32,
+    /// Eases the pedal while a driven tyre spins, 0 to 1.
+    pub traction: f32,
+    /// Damps the turning while the car slides further out of line, 0 to 1.
+    pub stability: f32,
+    /// The pedal does not lock a wheel.
+    pub abs: bool,
     /// A sliding tyre leaves a mark on the road. Only for show.
     pub skid_marks: bool,
     /// The automatic gearbox shifts by how hard the pedal is pressed.

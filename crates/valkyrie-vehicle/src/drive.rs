@@ -432,6 +432,9 @@ fn described(v: &Read, wheels: &[ReadWheel]) -> VehicleDesc {
         steer_fade: h.steer_fade,
         self_steer: h.self_steer,
         skid_marks: h.skid_marks,
+        traction: h.traction,
+        stability: h.stability,
+        abs: h.abs,
         by_pedal: h.by_pedal,
     };
     let bars = &v.anti_roll;

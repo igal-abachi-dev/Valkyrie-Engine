@@ -8,7 +8,7 @@ use valkyrie_ecs::{Entity, Schedule, World};
 use valkyrie_engine::{Engine, Game, Settings};
 use valkyrie_physics::{BoxShape, GravityArea, RigidBody, Surface, Velocity};
 use valkyrie_scene::Transform;
-use valkyrie_vehicle::{Design, VehicleInput, VehicleState, spawn};
+use valkyrie_vehicle::{Design, VehicleInput, VehicleState, Wheel, WheelState, spawn};
 
 pub const G: f32 = 9.81;
 pub const DT: f32 = 1.0 / 60.0;
@@ -135,6 +135,20 @@ impl Rig {
 
     pub fn rpm(&self, car: usize) -> f32 {
         self.engine.world().get::<VehicleState>(self.cars[car]).expect("a vehicle").rpm
+    }
+
+    /// How fast a wheel spins, in rad/s, by its number.
+    pub fn wheel_speed(&mut self, number: u32) -> f32 {
+        let mut found = 0.0;
+        let mut wheels = self.engine.world_mut().query::<(&Wheel, &WheelState)>().expect("the wheels");
+        wheels.for_each_page(|(all, states)| {
+            for (wheel, state) in all.iter().zip(states) {
+                if wheel.number == number {
+                    found = state.angular_velocity;
+                }
+            }
+        });
+        found
     }
 
     /// Full throttle until `target`; seconds taken, or the speed reached after 60 s.
