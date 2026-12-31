@@ -33,8 +33,8 @@ simulator: for a drifting game lower `stability` and `traction`, for an easy one
 
 ## Limits worth knowing
 
-- There is no tyre or brake temperature, tyre wear or damage yet. A wet road looks wet and grips as a
-  dry one.
+- There is no tyre or brake temperature, tyre wear or damage yet.
+- Rain that is only drawn takes no grip: set a `RoadWetness` as well. At 1 a tyre keeps 0.7 of its grip.
 - The cars and the motorcycle brake less hard from low speeds, in low gears, than from high ones.
 - The motorcycle falls when braked fully while it steers at speed: ease `brake`, or steer straight first.
 - With anti-roll bars the car leans less, and slides out at full steer and full throttle at speed.
