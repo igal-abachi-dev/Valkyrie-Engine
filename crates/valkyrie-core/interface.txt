@@ -4,7 +4,7 @@ call math::vec::common!(Vec3, 3, x, y, z)
 call math::vec::common!(Vec4, 4, x, y, z, w)
 const abi::VERSION: u32 = 2
 enum abi::Scalar { Bool, U8, U16, U32, U64, I8, I16, I32, I64, F32, F64, Id } derives(Clone, Copy, PartialEq, Eq, Debug)
-enum draw::Mark { Line { from: [f64; 3], to: [f64; 3] }, Box { centre: [f64; 3], half: [f32; 3], turn: [f32; 4] }, Sphere { centre: [f64; 3], radius: f32 }, Text { at: [f64; 3], text: String } } derives(Clone, PartialEq, Debug)
+enum draw::Mark { Line { from: [f64; 3], to: [f64; 3] }, Box { centre: [f64; 3], half: [f32; 3], turn: [f32; 4] }, Sphere { centre: [f64; 3], radius: f32 }, Patch { from: [f64; 3], to: [f64; 3], normal: [f32; 3], width: f32 }, Text { at: [f64; 3], text: String } } derives(Clone, PartialEq, Debug)
 enum math::quat::EulerRot { YXZ, XYZ, XZY, YZX, ZXY, ZYX } derives(Clone, Copy, PartialEq, Eq, Default, Debug)
 hash::fn canonical_f32(value: f32) -> u32
 hash::fn canonical_f64(value: f64) -> u64

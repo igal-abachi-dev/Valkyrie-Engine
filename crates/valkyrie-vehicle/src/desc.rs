@@ -260,6 +260,8 @@ pub const CAST_CYLINDER: i32 = 2;
 /// What makes a car behave like a road car. All zero leaves the model as the spike had it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HandlingDesc {
+    /// How wet the road is, 0 to 1.
+    pub wet: f32,
     /// How much the grip spent driving or braking is taken from turning, 0 to 1.
     pub combined: f32,
     /// Part of its grip per newton a tyre loses when it carries twice its share of the weight.

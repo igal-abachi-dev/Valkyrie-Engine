@@ -9,5 +9,5 @@
   "midday": { "docs": "Midday.", "keys": ["1"] },
   "sunset": { "docs": "Sunset.", "keys": ["2"] },
   "night": { "docs": "Night.", "keys": ["3"] },
-  "rain": { "docs": "Wet streets with puddles, and dry again.", "keys": ["4"], "pad": ["RightShoulder"] }
+  "rain": { "docs": "Wet streets with puddles, and dry again.", "keys": ["4"], "pad": ["RB"] }
 }

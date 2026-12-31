@@ -2622,13 +2622,13 @@ and each car behaves like its kind. Asked for after driving the demo (2026-12-31
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M8-12.1 | Tyres share one budget of grip between driving, braking and turning, and grip less per newton when more heavily loaded. | High | - | In progress |
-| M8-12.2 | Air drag, downforce and rolling resistance. | High | - | To do |
-| M8-12.3 | An automatic gearbox that shifts by how hard the pedal is pressed, quickly, and blips on the way down. | High | - | To do |
-| M8-12.4 | Cars made from published figures of real ones, one front, one rear and one all wheel driven, checked against their measured times. | High | M8-12.1, M8-12.2, M8-12.3 | To do |
-| M8-12.5 | Skid marks and, later with particles, tyre smoke. Only for show, outside the World's hash. | High | M8-12.1 | To do |
-| M8-12.6 | A car that looks like a car. | Medium | - | To do |
-| M8-12.7 | Anti-lock brakes, traction and stability control, each switchable. | Medium | M8-12.1 | To do |
+| M8-12.1 | Tyres share one budget of grip between driving, braking and turning, and grip less per newton when more heavily loaded. | High | - | Done |
+| M8-12.2 | Air drag, downforce and rolling resistance. | High | - | Done |
+| M8-12.3 | An automatic gearbox that shifts by how hard the pedal is pressed, quickly, and blips on the way down. | High | - | Done |
+| M8-12.4 | Cars made from published figures of real ones, one front, one rear and one all wheel driven, checked against their measured times. | High | M8-12.1, M8-12.2, M8-12.3 | Done |
+| M8-12.5 | Skid marks and, later with particles, tyre smoke. Only for show, outside the World's hash. | High | M8-12.1 | Done |
+| M8-12.6 | A car that looks like a car. | Medium | - | Done |
+| M8-12.7 | Anti-lock brakes, traction and stability control, each switchable. | Medium | M8-12.1 | Done |
 | M8-12.8 | Wet and loose ground take grip. | Medium | M8-12.1 | To do |
 
 **Done when:**
@@ -2636,6 +2636,19 @@ and each car behaves like its kind. Asked for after driving the demo (2026-12-31
 - A rear driven car braked into a turn swings its tail and can be caught.
 - Every car's 0 to 100 km/h and 100 to 0 distance is within 10% of its source's.
 - The spike's vehicles, which ask for none of this, give the numbers they gave before.
+
+**Aim (2026-12-31):** between an arcade racer and a simulator, light enough for a city full of cars,
+for games such as the Tel Aviv slice. Tyre temperature and wear, brake fade, steering wheels and force
+feedback are a simulator's concerns and are not planned.
+
+**Result:** 0 to 100 km/h: hatch 5.9 s (maker 5.4), coupe 6.6 s (about 6.3), electric 3.1 s (3.1). 100 to
+0: 35.3, 37.5 and 35.6 m; a figure to hold it to was found for the hatch alone (34 m, an estimate).
+Each road car braked into a turn swings its tail (13, 35 and 12 degrees) and the coupe is straight again
+within 3 s. Traction and stability control cut a coupe's slide under full throttle and lock from 179
+degrees to 17. Skid marks are drawings (`Mark::Patch`), so they are not hashed; tyre smoke waits for
+particles (M9-06). Tyre grip, inertias and the electric car's reduction are estimates, tuned to the
+times. `car`, the motorcycle and the tank give the figures they gave before. 12.8 is open, and the cost
+of 200 road cars against 200 plain ones is not measured. How it feels by hand is the person's to say.
 
 ## M9. Game systems
 

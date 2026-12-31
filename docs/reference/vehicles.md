@@ -20,7 +20,8 @@ Written by the test `valkyrie-vehicle/tests/presets.rs`: the figures are measure
 a game about driving should start from one of them. `car` and the others follow the samples the driving
 model came with.
 
-The three carry a `Handling` component, which the others lack and you can add to them or change: braking
+Every vehicle carries a `Handling` component. In the three it is set; in the others it is all zero, and
+you can change it: braking
 and cornering share the tyre's grip (`combined`), a loaded tyre grips less for its load
 (`load_sensitivity`), air and road slow it (`drag_area`, `rolling`), air presses it down
 (`downforce_area`), the wheels turn less at speed (`steer_fade`) and follow a slide (`self_steer`), the

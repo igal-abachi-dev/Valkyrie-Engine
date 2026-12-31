@@ -267,6 +267,7 @@ pub fn hot_hatch() -> VehicleDesc {
         grip: [[1.65, 1.5], [1.25, 1.1]],
         shift_time: 0.08,
         handling: HandlingDesc {
+            wet: 0.0,
             combined: 0.8,
             load_sensitivity: 0.12,
             drag_area: 0.72,
@@ -308,6 +309,7 @@ pub fn sport_coupe() -> VehicleDesc {
         grip: [[1.45, 1.3], [1.18, 1.0]],
         shift_time: 0.12,
         handling: HandlingDesc {
+            wet: 0.0,
             combined: 0.85,
             load_sensitivity: 0.12,
             drag_area: 0.56,
@@ -349,6 +351,7 @@ pub fn electric_sedan() -> VehicleDesc {
         grip: [[1.65, 1.5], [1.28, 1.15]],
         shift_time: 0.05,
         handling: HandlingDesc {
+            wet: 0.0,
             combined: 0.7,
             load_sensitivity: 0.1,
             drag_area: 0.49,

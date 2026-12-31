@@ -398,8 +398,8 @@ pub(crate) fn add_drawings(snapshot: &mut Snapshot, drawings: &[Drawing]) -> u64
             }
         }
     }
-    // Drawing tells things apart by walking two snapshots in the order of their names. Those of
-    // entities are sorted already and are the lower ones.
+    // Drawing tells things apart by walking two snapshots in the order of their names, and the
+    // names of patches fall anywhere among those of entities.
     snapshot.things.sort_unstable_by_key(|t| t.id);
     snapshot.things.dedup_by_key(|t| t.id);
     left_out
@@ -480,8 +480,8 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
 }
 
 /// A patch is drawn as a sheet a few millimetres thick, just off the surface it lies on. Its
-/// name is made from where it lies, so it keeps it from tick to tick, and has the top bit set,
-/// which no `StableId` that counts up reaches.
+/// name is made from where it lies, so it keeps it from tick to tick. Like the IDs of entities
+/// it is one of 2^64, so that the two meeting is not to be expected.
 fn patch(from: [f64; 3], to: [f64; 3], normal: Vec3, width: f32, colour: [f32; 3]) -> Option<Thing> {
     let along = Vec3::from_array([0, 1, 2].map(|i| (to[i] - from[i]) as f32));
     let up = normal.try_normalize()?;
@@ -492,7 +492,7 @@ fn patch(from: [f64; 3], to: [f64; 3], normal: Vec3, width: f32, colour: [f32; 3
     from.iter().chain(&to).for_each(|v| name.write_u64(v.to_bits()));
     let lift = f64::from(PATCH_LIFT);
     Some(Thing {
-        id: name.finish() | 1 << 63,
+        id: name.finish(),
         shape: Shape::Box,
         position: std::array::from_fn(|i| (from[i] + to[i]) / 2.0 + f64::from(up[i]) * lift),
         rotation: Quat::from_mat3(Mat3::from_cols(right, up, ahead)),

@@ -252,6 +252,7 @@ fn text_nothing_points_to_is_freed_as_the_engine_runs() {
 #[cfg(windows)]
 #[test]
 fn a_picture_is_taken_of_the_world_as_it_is() {
+    use valkyrie_core::{Drawing, Mark};
     use valkyrie_engine::{Model, Shot};
     use valkyrie_scene::Transform;
 
@@ -277,4 +278,13 @@ fn a_picture_is_taken_of_the_world_as_it_is() {
     let posts = photo.capture.ids.iter().filter(|&&i| i != 0 && photo.things[i as usize - 1].1[1] == 1.0).count();
     assert!(posts > 20 && instance < 2, "{posts}");
     assert!(photo.things.len() == 2 && engine.world().get::<Model>(post).is_some());
+
+    // A patch across the floor is in the picture and is no thing of the World.
+    let mark = Mark::Patch { from: [-4.0, 0.1, 3.0], to: [4.0, 0.1, 3.0], normal: [0.0, 1.0, 0.0], width: 2.0 };
+    engine.world_mut().draw(Drawing { mark, colour: [0.0; 3], ticks: 60 });
+    let marked = engine.capture(&Shot { size: [320, 180], ..Shot::default() }).unwrap();
+    assert_eq!(marked.things, photo.things);
+    let named = |ids: &[u32]| ids.iter().filter(|&&i| i != 0).count();
+    assert!(marked.capture.ids.iter().all(|&i| i <= 2));
+    assert!(named(&marked.capture.ids) + 100 < named(&photo.capture.ids));
 }

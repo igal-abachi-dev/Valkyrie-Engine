@@ -44,7 +44,7 @@ pub enum Mark {
         to: [f64; 3],
         /// Which way the surface faces there, of any length above 0.
         normal: [f32; 3],
-        /// How wide, in m.
+        /// How wide, in m: drawn between 0.01 and 5.
         width: f32,
     },
     /// Words facing the eye, ten pixels high.

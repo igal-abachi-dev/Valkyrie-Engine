@@ -244,6 +244,25 @@ The gravity of the world, or of a part of it. Without any, gravity is 9.81 m/s2 
 | `acceleration` | Array(F32, 3) | m/s2 |  | How fast a free body speeds up. |
 | `radius` | F32 | m | 0.0 to  | How far from the entity's position it reaches; 0 for everywhere. |
 
+## Handling
+
+What makes a car behave like a road car: how its tyres share their grip, what the air and the road take from it, and how its gearbox and steering treat the driver. All zero, as here, leaves them as the plain model has them.  ``` use valkyrie_vehicle::Handling;  assert_eq!(Handling::default().combined, 0.0); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `combined` | F32 | 1 | 0.0 to 1.0 | How much the grip spent driving or braking is taken from turning: 0 none, 1 all of it. With it, braking or powering hard in a turn lets an end slide. |
+| `load_sensitivity` | F32 | 1 | 0.0 to 0.5 | Part of its grip per newton a tyre loses when it carries twice its share of the weight. |
+| `drag_area` | F32 | m2 | 0.0 to  | Drag coefficient times frontal area; it sets the top speed. |
+| `downforce_area` | F32 | m2 | 0.0 to  | Lift coefficient times area, pushing down. |
+| `rolling` | F32 | 1 | 0.0 to 1.0 | Rolling resistance as a part of the weight; 0.012 on a road. |
+| `steer_fade` | F32 | m/s | 0.0 to  | The speed at which full lock turns the wheels half as far; 0: the same at any speed. |
+| `self_steer` | F32 | 1 | 0.0 to 1.0 | How far the front wheels swing towards where the car is going when it slides, as a loose steering wheel does: 0 not at all, 1 all the way. It catches a tail that has come round. |
+| `traction` | F32 | 1 | 0.0 to 1.0 | Traction control: how much of the pedal is taken back while a driven tyre spins. |
+| `stability` | F32 | 1 | 0.0 to 1.0 | Stability control: how strongly the turning is damped while the car slides further out of line. The handbrake switches it off. |
+| `abs` | Bool |  |  | Anti-lock brakes: the brake pedal does not lock a wheel. The handbrake still does. |
+| `skid_marks` | Bool |  |  | A sliding tyre leaves a dark mark on the road, which stays 20 s. Only for show. |
+| `by_pedal` | Bool |  |  | The automatic gearbox changes up early under a light foot, holds a gear to the top under a heavy one, drops a gear when the pedal is floored and matches the revs. |
+
 ## Health
 
 How much harm something can take. Version 1.

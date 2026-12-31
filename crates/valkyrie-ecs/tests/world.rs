@@ -511,3 +511,21 @@ fn reading_events_before_they_are_sent_is_refused() {
     late.add("send", send);
     late.build(&mut world).unwrap();
 }
+
+#[test]
+fn skid_marks_never_crowd_out_other_drawings() {
+    use valkyrie_core::{Drawing, Mark};
+    let mut world = World::new(0);
+    let line = Mark::Line { from: [0.0; 3], to: [1.0, 0.0, 0.0] };
+    world.draw(Drawing { mark: line.clone(), colour: [1.0; 3], ticks: 60 });
+    for i in 0..30_000 {
+        let at = f64::from(i);
+        let mark = Mark::Patch { from: [at, 0.0, 0.0], to: [at + 1.0, 0.0, 0.0], normal: [0.0, 1.0, 0.0], width: 0.2 };
+        world.draw(Drawing { mark, colour: [0.0; 3], ticks: 60 });
+    }
+    let drawn = world.drawings();
+    assert!(drawn.items().len() > 6_000 && drawn.items().len() < 6_400, "{}", drawn.items().len());
+    assert_eq!(drawn.items()[0].mark, line);
+    assert!(matches!(drawn.items().last().expect("kept").mark, Mark::Patch { from: [29_999.0, ..], .. }));
+    assert_eq!(drawn.dropped(), 0);
+}

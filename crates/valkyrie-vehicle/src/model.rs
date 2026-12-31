@@ -694,7 +694,7 @@ impl Vehicle {
         let old_rpm = self.rpm;
         let engine = self.desc.engine;
 
-        let by_ground = self.ground_friction;
+        let (by_ground, wet) = (self.ground_friction, self.desc.handling.wet);
         let driven_by = &self.desc.differentials[..self.desc.n_differentials as usize];
         // How much faster a driven tyre runs over the ground than the car does, in m/s.
         let mut spin = 0.0f32;
@@ -720,7 +720,7 @@ impl Vehicle {
                 // never finds it both quiet and speeding up.
                 let held = w.longitudinal_slip.max(d.longitudinal.peak_at());
                 let (long, lat) = (d.longitudinal.value(held), d.lateral.value(slip_angle.to_degrees()));
-                (w.friction_long, w.friction_lat) = friction(by_ground, long, lat, c.friction);
+                (w.friction_long, w.friction_lat) = wetted(friction(by_ground, long, lat, c.friction), wet);
             } else {
                 (w.longitudinal_slip, w.lateral_slip, w.friction_long, w.friction_lat) = (0.0, 0.0, 0.0, 0.0);
             }
@@ -880,17 +880,20 @@ impl Vehicle {
         for i in 0..self.wheels.len() {
             let brake = self.braking(body, &self.wheels[i], &self.desc.wheels[i], dt);
             let rolling = self.anti_lock(body, &self.wheels[i], &self.desc.wheels[i]);
+            let pedals_only = self.input.forward == 0.0;
             let (w, d) = (&mut self.wheels[i], &self.desc.wheels[i]);
             w.brake_impulse = 0.0;
-            if brake > 0.0
-                && let Some(along) = rolling
-            {
-                // The wheel rolls on, and the road takes the whole of the brake.
-                w.angular_velocity = along / d.radius;
-                w.brake_impulse = brake * dt / d.radius;
-            } else if brake > 0.0 {
+            if brake > 0.0 {
                 let to_lock = w.angular_velocity.abs() * d.inertia / dt;
-                if brake > to_lock {
+                if let Some(along) = rolling
+                    && (pedals_only || brake > to_lock)
+                {
+                    // The wheel rolls on, and the road takes the whole of the brake. With the
+                    // engine pulling too, only a brake that would stop the wheel does this, so
+                    // that a touch of brake does not throw the drive away.
+                    w.angular_velocity = along / d.radius;
+                    w.brake_impulse = brake * dt / d.radius;
+                } else if brake > to_lock {
                     w.angular_velocity = 0.0;
                     w.brake_impulse = (brake - to_lock) * dt / d.radius;
                 } else {
@@ -936,8 +939,14 @@ impl Vehicle {
             // A tyre gives less per newton the more it is loaded.
             let over = if share > 0.0 { carried / share - 1.0 } else { 0.0 };
             let loaded = (1.0 - handling.load_sensitivity * over).clamp(0.6, 1.2);
-            let grip = self.grip * loaded * carried;
-            let (max, max_lateral) = (grip * w.friction_long, grip * w.friction_lat);
+            // Two orders of the same product. The model is so touchy that the last bit of this
+            // moves a launch by tenths of a second, so plain vehicles and road cars each keep
+            // the order their results were recorded with.
+            let most = |friction: f32| match handling.load_sensitivity > 0.0 {
+                true => self.grip * loaded * carried * friction,
+                false => self.grip * friction * carried,
+            };
+            let (max, max_lateral) = (most(w.friction_long), most(w.friction_lat));
             let along = (body.point_velocity(c.point) - c.ground_velocity).dot(c.longitudinal);
             if w.brake_impulse != 0.0 {
                 let brake = w.brake_impulse.min(max);
@@ -986,7 +995,7 @@ impl Vehicle {
         }
         let engine = self.desc.engine;
         let tracks = self.desc.tracks;
-        let by_ground = self.ground_friction;
+        let (by_ground, wet) = (self.ground_friction, self.desc.handling.wet);
         for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
             w.angular_velocity = self.track_velocity[w.track]
                 * self.desc.wheels[tracks[w.track].driven_wheel as usize].radius
@@ -994,7 +1003,7 @@ impl Vehicle {
             w.angle = (w.angle + w.angular_velocity * dt) % std::f32::consts::TAU;
             w.brake_impulse = 0.0;
             (w.friction_long, w.friction_lat) = match w.contact {
-                Some(c) => friction(by_ground, d.track_longitudinal, d.track_lateral, c.friction),
+                Some(c) => wetted(friction(by_ground, d.track_longitudinal, d.track_lateral, c.friction), wet),
                 None => (0.0, 0.0),
             };
         }
@@ -1110,6 +1119,15 @@ impl Vehicle {
 /// The most forward and sideways friction of a wheel, from the tyre's and the ground's.
 fn friction(by_ground: bool, long: f32, lat: f32, ground: f32) -> (f32, f32) {
     if by_ground { ((long * ground).sqrt(), (lat * ground).sqrt()) } else { (long, lat) }
+}
+
+/// A road wet through takes this much of a tyre's grip.
+const WET_LOSS: f32 = 0.3;
+
+/// What is left of the grip on a road this wet. Dry, the same bits as before.
+fn wetted((long, lat): (f32, f32), wet: f32) -> (f32, f32) {
+    let left = 1.0 - WET_LOSS * wet;
+    (long * left, lat * left)
 }
 
 fn force_at(body: &Body, d: &WheelDesc, c: &Contact) -> Vec3 {

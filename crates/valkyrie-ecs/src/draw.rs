@@ -52,7 +52,14 @@ impl DrawBuffer {
     }
 }
 
-/// What is drawn over the World just now. Not part of the state hash.
+/// The most patches kept, apart from the other drawings: of more, the oldest go first. Trimmed a
+/// few hundred at a time.
+const PATCHES: usize = 6_000;
+const PATCH_SLACK: usize = 256;
+
+/// What is drawn over the World just now. Patches, such as skid marks, have room of their own, so
+/// that they never crowd out lines and words: the newest 6,000 are kept. Not part of the state
+/// hash.
 ///
 /// ```
 /// let world = valkyrie_ecs::World::new(0);
@@ -61,15 +68,36 @@ impl DrawBuffer {
 #[derive(Clone, Default)]
 pub struct Drawings {
     items: Vec<Drawing>,
+    patches: usize,
     dropped: u64,
+}
+
+fn is_patch(drawing: &Drawing) -> bool {
+    matches!(drawing.mark, Mark::Patch { .. })
 }
 
 impl Drawings {
     /// Takes what one system drew.
     pub(crate) fn take(&mut self, drawn: DrawBuffer) {
-        let room = DRAWINGS - self.items.len();
-        self.dropped += drawn.dropped + drawn.items.len().saturating_sub(room) as u64;
-        self.items.extend(drawn.items.into_iter().take(room));
+        self.dropped += drawn.dropped;
+        for drawing in drawn.items {
+            if is_patch(&drawing) {
+                self.patches += 1;
+            } else if self.items.len() - self.patches >= DRAWINGS {
+                self.dropped += 1;
+                continue;
+            }
+            self.items.push(drawing);
+        }
+        if self.patches > PATCHES + PATCH_SLACK {
+            let mut old = self.patches - PATCHES;
+            self.items.retain(|d| {
+                let go = old > 0 && is_patch(d);
+                old -= usize::from(go);
+                !go
+            });
+            self.patches = PATCHES;
+        }
     }
 }
 
@@ -96,6 +124,7 @@ impl Resource for Drawings {
             d.ticks -= 1;
             d.ticks > 0
         });
+        self.patches = self.items.iter().filter(|d| is_patch(d)).count();
     }
 }
 

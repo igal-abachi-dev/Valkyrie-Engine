@@ -24,6 +24,7 @@ struct Read {
     input: VehicleInput,
     state: VehicleState,
     handling: Handling,
+    wet: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -208,12 +209,17 @@ fn read(world: &mut World) -> Result<(Vec<Read>, Vec<ReadWheel>)> {
                     input: input[row],
                     state: state[row],
                     handling: Handling::default(),
+                    wet: 0.0,
                 });
             }
         });
     vehicles.sort_by_key(|v| v.id);
+    // The wettest there is, so that no order of rows can matter.
+    let mut wet = 0.0f32;
+    world.query::<&RoadWetness>()?.for_each_page(|all| all.iter().for_each(|w| wet = wet.max(w.amount)));
     // Apart from the rest: a query takes no more parts than it already has.
     for v in &mut vehicles {
+        v.wet = wet.clamp(0.0, 1.0);
         let handling = world.entity(v.id).and_then(|e| world.get::<Handling>(e));
         v.handling = handling.copied().unwrap_or_default();
     }
@@ -281,6 +287,13 @@ fn check(v: &Read, wheels: &[ReadWheel]) -> Result<()> {
     };
     if !wheels.iter().all(sound) {
         return bad("a wheel needs a radius and an inertia above 0 and at most 4 points in a curve", "see Wheel");
+    }
+    // A scene file is held to these ranges; game code and `Design` are not.
+    let h = &v.handling;
+    let parts = [h.combined, h.load_sensitivity * 2.0, h.rolling, h.self_steer, h.traction, h.stability];
+    let sizes = [h.drag_area, h.downforce_area, h.steer_fade];
+    if !parts.iter().all(|x| (0.0..=1.0).contains(x)) || !sizes.iter().all(|x| x.is_finite() && *x >= 0.0) {
+        return bad("Handling has a value outside its range", "see the fields of Handling; 0 leaves an effect out");
     }
     Ok(())
 }
@@ -436,6 +449,7 @@ fn described(v: &Read, wheels: &[ReadWheel]) -> VehicleDesc {
         stability: h.stability,
         abs: h.abs,
         by_pedal: h.by_pedal,
+        wet: v.wet,
     };
     let bars = &v.anti_roll;
     d.n_anti_roll = bars.count as i32;

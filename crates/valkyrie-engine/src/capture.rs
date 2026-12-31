@@ -179,12 +179,21 @@ impl Engine {
         }
         left_out += crate::view::add_drawings(&mut snapshot, &drawings);
         let tick = snapshot.tick;
-        // Patches are drawn after the entities and are not one: a pixel of one names nothing.
-        let entities = snapshot.things.iter().take_while(|t| t.id >> 63 == 0);
-        let things: Vec<_> = entities.map(|t| (StableId::new(t.id), t.position)).collect();
+        // A patch is drawn among the things and is no entity: a pixel of one names nothing. A
+        // picture numbers what it draws from 1, so the entities are numbered again without them.
+        let mut things = Vec::new();
+        let mut numbers = vec![0u32];
+        for thing in &snapshot.things {
+            let id = StableId::new(thing.id);
+            if self.world().entity(id).is_some() {
+                things.push((id, thing.position));
+                numbers.push(things.len() as u32);
+            } else {
+                numbers.push(0);
+            }
+        }
         let mut capture = self.take(snapshot, camera, shot.size, shot.look)?;
-        let named = things.len() as u32;
-        capture.ids.iter_mut().filter(|id| **id > named).for_each(|id| *id = 0);
+        capture.ids.iter_mut().for_each(|id| *id = numbers.get(*id as usize).copied().unwrap_or(0));
         Ok(Photo { capture, camera, tick, things, left_out })
     }
 

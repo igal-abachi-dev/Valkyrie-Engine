@@ -13532,6 +13532,10 @@ entity 76656869636c0001
 
   Driven.number = 0
 
+  Driven.stability = 0.5
+
+  Driven.traction = 0.5
+
   Gearbox.automatic = true
 
   Gearbox.clutch_release_time = 0.08
@@ -13554,6 +13558,8 @@ entity 76656869636c0001
 
   Gearbox.switch_time = 0.08
 
+  Handling.abs = true
+
   Handling.by_pedal = true
 
   Handling.combined = 0.8
@@ -13570,7 +13576,11 @@ entity 76656869636c0001
 
   Handling.skid_marks = true
 
+  Handling.stability = 0.5
+
   Handling.steer_fade = 16.0
+
+  Handling.traction = 0.5
 
   LeanControl.damping = 1000.0
 
@@ -13716,6 +13726,10 @@ entity 76656869636c0002
 
   Driven.number = 1
 
+  Driven.stability = 0.2
+
+  Driven.traction = 0.3
+
   Gearbox.automatic = true
 
   Gearbox.clutch_release_time = 0.12
@@ -13738,6 +13752,8 @@ entity 76656869636c0002
 
   Gearbox.switch_time = 0.12
 
+  Handling.abs = true
+
   Handling.by_pedal = true
 
   Handling.combined = 0.85
@@ -13754,7 +13770,11 @@ entity 76656869636c0002
 
   Handling.skid_marks = true
 
+  Handling.stability = 0.2
+
   Handling.steer_fade = 18.0
+
+  Handling.traction = 0.3
 
   LeanControl.damping = 1000.0
 
@@ -13900,6 +13920,10 @@ entity 76656869636c0003
 
   Driven.number = 2
 
+  Driven.stability = 0.7
+
+  Driven.traction = 0.9
+
   Gearbox.automatic = true
 
   Gearbox.clutch_release_time = 0.05
@@ -13922,6 +13946,8 @@ entity 76656869636c0003
 
   Gearbox.switch_time = 0.05
 
+  Handling.abs = true
+
   Handling.by_pedal = false
 
   Handling.combined = 0.7
@@ -13938,7 +13964,11 @@ entity 76656869636c0003
 
   Handling.skid_marks = true
 
+  Handling.stability = 0.7
+
   Handling.steer_fade = 16.0
+
+  Handling.traction = 0.9
 
   LeanControl.damping = 1000.0
 

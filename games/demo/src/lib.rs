@@ -35,6 +35,12 @@ struct Day {
     rain: f32,
 }
 
+/// The part of the engine's `RoadWetness` this game sets: rain takes the tyres' grip.
+#[component(engine = "RoadWetness")]
+struct Roads {
+    amount: f32,
+}
+
 /// The part of the engine's `FollowCamera` this game sets.
 #[component(engine = "FollowCamera")]
 struct Follow {
@@ -76,6 +82,7 @@ struct Driven {
     /// The car's own traction and stability control, to put back after they were off.
     #[field(units = "1")]
     traction: f32,
+    /// The car's own stability control.
     #[field(units = "1")]
     stability: f32,
     /// Where R puts it back.
@@ -144,8 +151,8 @@ fn swap(cars: Query<&mut Driven>, cameras: Query<&mut Follow>, actions: Actions)
 
 /// 1, 2 and 3 set the hour; 4 wets the streets and dries them again.
 #[system]
-fn hours(days: Query<&mut Day>, actions: Actions) {
-    for day in days {
+fn hours(days: Query<(&mut Day, &mut Roads)>, actions: Actions) {
+    for (day, roads) in days {
         if actions.pressed("midday") {
             day.hour = 12.5;
         }
@@ -158,6 +165,7 @@ fn hours(days: Query<&mut Day>, actions: Actions) {
         if actions.pressed("rain") {
             let wet = if day.wetness > 0.0 { 0.0 } else { 1.0 };
             (day.wetness, day.puddles, day.rain) = (wet, wet * 0.55, wet);
+            roads.amount = wet;
         }
     }
 }

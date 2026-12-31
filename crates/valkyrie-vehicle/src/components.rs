@@ -508,6 +508,8 @@ pub struct VehicleInput {
 ///
 /// assert_eq!(Handling::default().combined, 0.0);
 /// ```
+/// Motorcycles use all of it but `steer_fade` and `self_steer`. Tracked vehicles use only the air,
+/// `rolling`, `stability` and `skid_marks`.
 #[derive(Component, Clone, Copy, PartialEq, Default, Debug)]
 pub struct Handling {
     /// How much the grip spent driving or braking is taken from turning: 0 none, 1 all of it.
@@ -678,4 +680,20 @@ pub struct WheelState {
     /// Angle between where the wheel points and where it moves.
     #[field(units = "rad")]
     pub lateral_slip: f32,
+}
+
+/// How wet the roads are. Wet ground grips less, for every vehicle: put one on any entity, such as
+/// the one that sets the weather. Of several, the wettest counts; with none the roads are dry.
+///
+/// ```
+/// use valkyrie_vehicle::RoadWetness;
+///
+/// assert_eq!(RoadWetness::default().amount, 0.0);
+/// ```
+#[derive(Component, Clone, Copy, PartialEq, Default, Debug)]
+pub struct RoadWetness {
+    /// 0 is dry. 1 is wet through, where a tyre has about 0.7 of its grip: an estimate for road
+    /// tyres on wet asphalt.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub amount: f32,
 }

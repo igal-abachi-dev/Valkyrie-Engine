@@ -28,8 +28,8 @@ mod presets;
 mod views;
 
 pub use components::{
-    AntiRollBars, Differentials, Gearbox, Handling, LeanControl, Tracks, Vehicle, VehicleEngine, VehicleInput,
-    VehicleState, Wheel, WheelState,
+    AntiRollBars, Differentials, Gearbox, Handling, LeanControl, RoadWetness, Tracks, Vehicle, VehicleEngine,
+    VehicleInput, VehicleState, Wheel, WheelState,
 };
 pub use design::{Design, spawn};
 
@@ -57,6 +57,7 @@ pub fn register(world: &mut World) -> Result<()> {
     world.register::<VehicleInput>()?;
     world.register::<VehicleState>()?;
     world.register::<Handling>()?;
+    world.register::<RoadWetness>()?;
     world.register::<Wheel>()?;
     world.register::<WheelState>()?;
     valkyrie_physics::add_driver(world, "vehicle", drive::drive)

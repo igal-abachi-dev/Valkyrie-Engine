@@ -483,7 +483,7 @@ fn an_agent_can_make_and_drive_every_vehicle() {
     let ground = json!({"op": "spawn", "components": {
         "Transform": {"position": [0.0, -1.0, 500.0]}, "BoxShape": {"half": [200.0, 1.0, 200.0]}}});
     assert_eq!(mcp.tool("edit", json!({"commands": [ground]}))["isError"], false);
-    let kinds = ["car", "car_with_anti_roll_bars", "motorcycle", "tank"];
+    let kinds = ["car", "car_with_anti_roll_bars", "motorcycle", "tank", "hot_hatch", "sport_coupe", "electric_sedan"];
     let calls: Vec<Json> = (kinds.iter().zip(0..))
         .map(|(kind, i)| {
             let args = json!({"kind": kind, "x": i * 20, "y": 0.7, "z": 400, "heading": 0});

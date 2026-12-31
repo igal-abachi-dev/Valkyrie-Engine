@@ -5,7 +5,7 @@ mod common;
 
 use common::*;
 use valkyrie_core::Mark;
-use valkyrie_vehicle::{Design, Handling, VehicleInput};
+use valkyrie_vehicle::{Design, Handling, RoadWetness, VehicleInput};
 
 /// The angle between where the car points and where it goes, in degrees.
 fn drift(s: &State) -> f32 {
@@ -226,6 +226,18 @@ fn traction_and_stability_control_keep_a_coupe_from_spinning() {
     assert!(slid < 30.0 && slid < slid_free * 0.6, "slides {slid} against {slid_free} degrees");
 }
 
+/// The furthest a road car slides sideways in a turn from 90 km/h with this much brake.
+fn slid_in_a_turn(design: &Design, brake: f32) -> f32 {
+    let mut r = settled(0.0, design, 0.62);
+    r.accelerate(25.0).expect("fast enough");
+    let mut most = 0.0f32;
+    for _ in 0..90 {
+        r.drive(DT, VehicleInput { brake, steer: 0.45, ..VehicleInput::default() });
+        most = most.max(drift(&r.state(0)));
+    }
+    most
+}
+
 #[test]
 fn braking_into_a_turn_still_loosens_each_road_car() {
     for (name, design, least) in [
@@ -233,14 +245,71 @@ fn braking_into_a_turn_still_loosens_each_road_car() {
         ("sport coupe", Design::sport_coupe(), 12.0),
         ("electric sedan", Design::electric_sedan(), 4.0),
     ] {
-        let mut r = settled(0.0, &design, 0.62);
-        r.accelerate(25.0).expect("fast enough");
-        let mut most = 0.0f32;
-        for _ in 0..90 {
-            r.drive(DT, VehicleInput { brake: 0.4, steer: 0.45, ..VehicleInput::default() });
-            most = most.max(drift(&r.state(0)));
-        }
-        println!("{name}: {most:.1} degrees braked into a turn");
-        assert!(most > least && most < 40.0, "{name}: {most} degrees");
+        let (rolling, braked) = (slid_in_a_turn(&design, 0.0), slid_in_a_turn(&design, 0.4));
+        println!("{name}: {braked:.1} degrees braked into a turn, {rolling:.1} without the brake");
+        assert!(braked > least && braked < 40.0, "{name}: {braked} degrees");
+        assert!(braked > rolling, "{name}: the brake swings it: {braked} against {rolling} degrees");
     }
+}
+
+#[test]
+fn a_touch_of_brake_does_not_take_the_drive_away() {
+    let mut r = settled(0.0, &Design::hot_hatch(), 0.62);
+    r.accelerate(10.0).expect("fast enough");
+    r.drive(1.5, VehicleInput { throttle: 1.0, brake: 0.01, ..VehicleInput::default() });
+    assert!(r.state(0).speed() > 14.0, "it still pulls: {} m/s", r.state(0).speed());
+}
+
+#[test]
+fn handling_out_of_its_range_is_refused_and_nothing_crashes() {
+    for handling in [
+        Handling { combined: 1.5, ..Handling::default() },
+        Handling { load_sensitivity: f32::NAN, ..Handling::default() },
+        Handling { drag_area: -1.0, ..Handling::default() },
+    ] {
+        let mut r = Rig::new(0.0, 1);
+        r.car(&Design { handling, ..Design::sport_coupe() }, valkyrie_core::Vec3::new(0.0, 0.62, 0.0));
+        let error = (0..3).find_map(|_| r.engine.tick().err()).expect("refused");
+        assert_eq!(error.code(), "vehicle.bad_setup", "{handling:?}: {}", error.message());
+    }
+}
+
+/// The three road cars braking and turning side by side, with marks on the road.
+fn road_traffic(threads: usize) -> u64 {
+    let mut r = Rig::new(0.0, threads);
+    let designs = [Design::hot_hatch(), Design::sport_coupe(), Design::electric_sedan()];
+    for (x, design) in (0..).zip(&designs) {
+        r.car(design, valkyrie_core::Vec3::new(x as f32 * 30.0, 0.62, 0.0));
+    }
+    for tick in 0..420 {
+        for car in 0..designs.len() {
+            let brake = if tick > 300 { 0.5 } else { 0.0 };
+            let steer = if tick > 300 { 0.4 } else { 0.0 };
+            r.input(car, VehicleInput { throttle: 1.0 - brake, brake, steer, ..VehicleInput::default() });
+        }
+        r.step();
+    }
+    r.engine.world().state_hash()
+}
+
+#[test]
+fn road_cars_end_up_the_same_on_one_and_eight_threads() {
+    assert_eq!(road_traffic(1), road_traffic(8));
+}
+
+/// The metres a hot hatch needs from 100 km/h on roads this wet.
+fn stops_within(amount: f32) -> f32 {
+    let mut r = settled(0.0, &Design::hot_hatch(), 0.62);
+    r.world().spawn((RoadWetness { amount },)).expect("the weather");
+    r.accelerate(27.78).expect("it gets there");
+    r.stop().0
+}
+
+#[test]
+fn wet_roads_take_grip() {
+    let (dry, damp, wet) = (stops_within(0.0), stops_within(0.5), stops_within(1.0));
+    println!("wet: stops in {dry:.1} m dry, {damp:.1} m damp, {wet:.1} m wet through");
+    assert!(damp > dry * 1.08 && wet > damp * 1.1, "{dry} {damp} {wet}");
+    // By hand: 0.7 of the grip, so 1.43 times the metres, less what the air and road give.
+    assert!(wet / dry > 1.3 && wet / dry < 1.5, "{wet} against {dry} m");
 }
