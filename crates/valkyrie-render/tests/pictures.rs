@@ -857,7 +857,7 @@ fn only_what_is_in_focus_stays_sharp() {
     let mut offscreen = open();
     let mut take = |lens: Lens| {
         // On the left a block 3 m ahead, on the right one 15 m ahead, each seen as large.
-        let things = vec![thing(101, [-1.0, 0.0, -3.0], 0.8, [0.9; 3]), thing(102, [5.0, 0.0, -15.0], 4.0, [0.9; 3])];
+        let things = vec![thing(101, [-1.0, 0.0, -3.0], 0.8, [0.02; 3]), thing(102, [5.0, 0.0, -15.0], 4.0, [0.02; 3])];
         let snapshot = Snapshot { things, lens, ..seen() };
         let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
         let camera = Camera::looking_at([0.0, 0.0, 0.0], [0.0, 0.0, -1.0], 60.0);
