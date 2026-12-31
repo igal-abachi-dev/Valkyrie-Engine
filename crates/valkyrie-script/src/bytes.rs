@@ -21,6 +21,11 @@ pub(crate) fn input(system: &SystemDef, run: &DynRun<'_, '_>) -> Vec<u8> {
         random.state().iter().for_each(|&word| writer.u64(word));
     }
     let mut ids = Vec::new();
+    // Room for all the columns at once: growing on the way copies what is there again and again.
+    let bytes_of = |columns: &[valkyrie_core::abi::ColumnDef]| {
+        columns.iter().flat_map(|c| &c.fields).map(|(_, kind)| kind.size()).sum::<usize>() + size_of::<u64>()
+    };
+    writer.0.reserve(system.queries.iter().zip(&run.queries).map(|(q, p)| p.len() * bytes_of(&q.columns) + 4).sum());
     for (query, pages) in system.queries.iter().zip(&run.queries) {
         ids.clear();
         pages.ids(&mut ids);

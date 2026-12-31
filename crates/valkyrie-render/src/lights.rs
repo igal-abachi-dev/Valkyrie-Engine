@@ -26,6 +26,29 @@ impl Default for Sun {
     }
 }
 
+/// How the picture is taken: what an eye or a lens does to the light.
+///
+/// ```
+/// let lens = valkyrie_render::Lens::default();
+/// assert_eq!((lens.exposure, lens.motion_blur), (None, 0.0));
+/// ```
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Lens {
+    /// What the light is multiplied by. `None`: it follows how bright the place is, between 0.45
+    /// and 4.
+    pub exposure: Option<f32>,
+    /// How much of a frame's movement a moving thing smears over, 0 (off) to 1.
+    pub motion_blur: f32,
+    /// How much of the light spreads into a glow around it, 0 (off) to 1.
+    pub bloom: f32,
+}
+
+impl Default for Lens {
+    fn default() -> Lens {
+        Lens { exposure: None, motion_blur: 0.0, bloom: 0.04 }
+    }
+}
+
 /// What the sky is like, beside where the sun stands.
 ///
 /// ```
@@ -92,7 +115,7 @@ pub fn daylight(hour: f32) -> (Sun, f32) {
     (Sun { towards, colour, softness }, night)
 }
 
-/// A small light that shines all round, such as a street lamp.
+/// A small light: a street lamp that shines all round, or a torch that shines in a cone.
 ///
 /// ```
 /// let lamp = valkyrie_render::Lamp { position: [0.0, 4.0, 0.0], strength: 16.0, ..Default::default() };
@@ -111,11 +134,42 @@ pub struct Lamp {
     pub reach: f32,
     /// Its radius in m: larger makes softer shadows.
     pub size: f32,
+    /// Where its cone points; of any length. It matters only when `cone` is under 360.
+    pub aim: [f32; 3],
+    /// The width of its cone from edge to edge, in degrees, 1 to 360: 360 shines all round.
+    pub cone: f32,
+    /// How much of the cone's half width fades out towards the edge, 0 to 1.
+    pub soft: f32,
+}
+
+impl Lamp {
+    /// The two numbers the card shapes the cone with: the light towards a direction `d` of
+    /// length 1 is `clamp(dot(d, aim) + bias, 0, 1)` squared.
+    fn shaped(&self) -> ([f32; 3], f32) {
+        if self.cone >= 360.0 {
+            return ([0.0; 3], 1.0);
+        }
+        let half = self.cone.max(1.0).to_radians() * 0.5;
+        let edge = half.cos();
+        let full = (half * (1.0 - self.soft.clamp(0.0, 1.0))).cos();
+        let scale = 1.0 / (full - edge).max(1e-4);
+        let aim = Vec3::from_array(self.aim).normalize_or(Vec3::NEG_Z);
+        ((aim * scale).to_array(), -edge * scale)
+    }
 }
 
 impl Default for Lamp {
     fn default() -> Lamp {
-        Lamp { position: [0.0; 3], colour: [1.0, 0.85, 0.6], strength: 10.0, reach: 15.0, size: 0.15 }
+        Lamp {
+            position: [0.0; 3],
+            colour: [1.0, 0.85, 0.6],
+            strength: 10.0,
+            reach: 15.0,
+            size: 0.15,
+            aim: [0.0, -1.0, 0.0],
+            cone: 360.0,
+            soft: 0.2,
+        }
     }
 }
 
@@ -124,7 +178,6 @@ shader_struct! {
     pub(crate) struct Scene {
         sun_towards: [f32; 4], // w: the angle it covers
         sun_colour: [f32; 4],
-        around: [f32; 4], // light from all round, until light bounces
         grid: [f32; 4],   // the grid's north west corner seen from the eye, its cell and its cells a side
         frame_index: u32,
         has_history: u32,
@@ -147,6 +200,8 @@ shader_struct! {
         size: f32,
         colour: [f32; 3],
         reach: f32,
+        aim: [f32; 3],
+        bias: f32,
     }
 }
 
@@ -182,11 +237,14 @@ pub(crate) fn grid(lamps: &[Lamp], eye: [f64; 3]) -> LampGrid {
             continue;
         }
         let number = rows.len() as u32;
+        let (aim, bias) = lamp.shaped();
         rows.push(LampRow {
             position: from_eye.to_array(),
             size: lamp.size.max(0.0),
             colour: lamp.colour.map(|c| c.max(0.0) * lamp.strength),
             reach,
+            aim,
+            bias,
         });
         let cell = |v: f32| (((v + half) / CELL).floor().max(0.0) as u32).min(GRID - 1);
         for z in cell(from_eye.z - reach)..=cell(from_eye.z + reach) {

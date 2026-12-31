@@ -49,11 +49,12 @@ impl Session: fn journal(&self) -> Journal
 impl Session: fn new(settings: Settings, game: Arc<dyn Game>, actions: Vec<Action>) -> std::result::Result<Self, Vec<Error>>
 impl Session: fn questions(&self) -> &[Question]
 impl Session: fn queue(&mut self, caller: &Caller, commands: Vec<Command>) -> Result<u64>
-impl Session: fn redo(&mut self, caller: &Caller) -> std::result::Result<(String, Outcome), Vec<Error>>
+impl Session: fn redo(&mut self, caller: &Caller, force: bool) -> std::result::Result<(String, Outcome), Vec<Error>>
 impl Session: fn reload(&mut self, caller: &Caller, next: Reload) -> std::result::Result<Vec<String>, Vec<Error>>
 impl Session: fn remove_rule(&mut self, caller: &Caller, name: &str) -> Result<()>
 impl Session: fn replay(&self, journal: &str) -> std::result::Result<ReplayReport, Vec<Error>>
 impl Session: fn replay_with(&self, journal: &str, progress: Progress<'_>) -> std::result::Result<ReplayReport, Vec<Error>>
+impl Session: fn restore(&mut self, caller: &Caller, tick: u64, force: bool) -> std::result::Result<(), Vec<Error>>
 impl Session: fn rollback(&mut self, caller: &Caller, number: u64) -> Result<()>
 impl Session: fn rules(&self) -> &[Rule]
 impl Session: fn set_checkpoint_every(&mut self, ticks: u64)
@@ -61,7 +62,7 @@ impl Session: fn set_limits(&mut self, limits: Limits)
 impl Session: fn stage(&mut self, caller: &Caller, number: u64, commands: &[Command],) -> std::result::Result<Outcome, Vec<Error>>
 impl Session: fn submit(&mut self, caller: &Caller, label: &str, commands: &[Command],) -> std::result::Result<Outcome, Vec<Error>>
 impl Session: fn tick(&self) -> u64
-impl Session: fn undo(&mut self, caller: &Caller) -> std::result::Result<(String, Outcome), Vec<Error>>
+impl Session: fn undo(&mut self, caller: &Caller, force: bool) -> std::result::Result<(String, Outcome), Vec<Error>>
 impl Session: fn undo_labels(&self) ->(Vec<&str>, Vec<&str>)
 impl Session: fn verify(&self, from: u64) -> Result<ReplayReport>
 impl Session: fn verify_with(&self, from: u64, progress: Progress<'_>) -> Result<ReplayReport>

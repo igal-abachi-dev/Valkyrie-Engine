@@ -130,6 +130,29 @@ pub struct BallJoint {
     pub cone: f32,
 }
 
+/// Makes a [`DistanceJoint`] give: past its distances it pulls back like a spring instead of
+/// holding firm. With `min` equal to `max` that distance is the spring's length.
+///
+/// PhysX can report a small [`Velocity`](crate::Velocity) (under 0.1 m/s in our test) for a
+/// weight that hangs still on a spring. Judge rest by its place, not its speed.
+///
+/// ```
+/// use valkyrie_physics::JointSpring;
+///
+/// // A 10 kg weight stretches this one 98 mm.
+/// let spring = JointSpring { stiffness: 1000.0, damping: 100.0 };
+/// assert!(spring.stiffness > 0.0);
+/// ```
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct JointSpring {
+    /// Pull for each metre past the distance; 0 holds firm as without a spring.
+    #[field(units = "N/m", min = 0.0)]
+    pub stiffness: f32,
+    /// Pull against each metre a second.
+    #[field(units = "N*s/m", min = 0.0)]
+    pub damping: f32,
+}
+
 /// The two anchors stay within a distance of each other, like a chain that may hang slack.
 #[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
 pub struct DistanceJoint {

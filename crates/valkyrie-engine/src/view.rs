@@ -2,7 +2,8 @@
 //! drawing. Real meshes and materials replace [`Model`] with the asset tools of milestone 7.
 
 use std::collections::BTreeMap;
-use valkyrie_core::{Drawing, Mark, Quat, Result, StableId, Vec3};
+use std::f32::consts::TAU;
+use valkyrie_core::{Drawing, Hasher64, Mark, Quat, Result, StableId, Vec3};
 use valkyrie_ecs::{Component, DRAWN_LINES, World};
 use valkyrie_render::{self as render, Camera, Lamp, Line, Note, Shape, Sky, Snapshot, Sun, Thing};
 use valkyrie_scene::GlobalTransform;
@@ -65,7 +66,8 @@ impl Default for Material {
     }
 }
 
-/// A lamp: light that shines from the entity's place in every direction.
+/// A lamp: light that shines from the entity's place, all round or in a cone along the entity's
+/// own north (-z). A torch that is a child of a hand or a camera follows it.
 ///
 /// ```
 /// let lamp = valkyrie_engine::Light::default();
@@ -85,11 +87,37 @@ pub struct Light {
     /// The radius of what glows: larger makes softer shadows.
     #[field(units = "m", min = 0.0, max = 5.0)]
     pub size: f32,
+    /// The width of its cone from edge to edge: 360 shines all round.
+    #[field(units = "deg", min = 1.0, max = 360.0)]
+    pub cone: f32,
+    /// How much of the cone's half width fades out towards the edge.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub soft: f32,
+    /// How much of its light it can lose at a moment, changing twelve times a second, as a bad
+    /// tube or a flame does. The same tick gives the same light.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub flicker: f32,
+    /// The seconds of one slow swell from full to dark and back. 0: steady.
+    #[field(units = "s", min = 0.0, max = 600.0)]
+    pub pulse: f32,
+    /// The seconds of one full turn of the cone about the upright line. 0: it stands still.
+    #[field(units = "s", min = 0.0, max = 600.0)]
+    pub sweep: f32,
 }
 
 impl Default for Light {
     fn default() -> Self {
-        Light { colour: [1.0, 0.83, 0.6], strength: 8.0, reach: 15.0, size: 0.1 }
+        Light {
+            colour: [1.0, 0.83, 0.6],
+            strength: 8.0,
+            reach: 15.0,
+            size: 0.1,
+            cone: 360.0,
+            soft: 0.2,
+            flicker: 0.0,
+            pulse: 0.0,
+            sweep: 0.0,
+        }
     }
 }
 
@@ -119,6 +147,31 @@ pub struct Daylight {
 impl Default for Daylight {
     fn default() -> Self {
         Daylight { hour: 10.0, day_minutes: 0.0, clouds: 0.3, fog: 0.0002 }
+    }
+}
+
+/// What the eye or the camera does to the light. Of several, the one with the lowest ID counts.
+///
+/// ```
+/// let lens = valkyrie_engine::Lens::default();
+/// assert_eq!((lens.exposure, lens.motion_blur), (0.0, 0.0));
+/// ```
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub struct Lens {
+    /// What the light is multiplied by. 0: it follows how bright the place is.
+    #[field(units = "1", min = 0.0, max = 100.0)]
+    pub exposure: f32,
+    /// How much of a frame's movement a moving thing smears over. 0: nothing smears.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub motion_blur: f32,
+    /// How much of the light spreads into a glow around bright things. 0: none does.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub bloom: f32,
+}
+
+impl Default for Lens {
+    fn default() -> Self {
+        Lens { exposure: 0.0, motion_blur: 0.0, bloom: 0.04 }
     }
 }
 
@@ -271,7 +324,8 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
     let lamps = lamps(world)?;
     let (sun, sky) = heavens(world)?;
     let tick = world.clock().tick().0;
-    let mut snapshot = Snapshot { tick, camera, things, sun, sky, lamps, ..Snapshot::default() };
+    let lens = lens(world)?;
+    let mut snapshot = Snapshot { tick, camera, things, sun, sky, lamps, lens, ..Snapshot::default() };
     let left_out = world.drawings().dropped() + add_drawings(&mut snapshot, world.drawings().items());
     Ok((snapshot, left_out))
 }
@@ -281,17 +335,64 @@ fn within(v: f32, low: f32, high: f32) -> f32 {
     if v.is_finite() { v.clamp(low, high) } else { low }
 }
 
+/// What the World says about the camera, or what a camera does when it says nothing.
+fn lens(world: &mut World) -> Result<render::Lens> {
+    let mut found: Option<(StableId, Lens)> = None;
+    world.query::<(StableId, &Lens)>()?.for_each_page(|(ids, lenses)| {
+        for (id, lens) in ids.iter().zip(lenses) {
+            if found.is_none_or(|(first, _)| *id < first) {
+                found = Some((*id, *lens));
+            }
+        }
+    });
+    let lens = found.map_or_else(Lens::default, |(_, lens)| lens);
+    let share = |value| within(value, 0.0, 1.0);
+    let exposure = within(lens.exposure, 0.0, 100.0);
+    let exposure = (exposure > 0.0).then_some(exposure);
+    Ok(render::Lens { exposure, motion_blur: share(lens.motion_blur), bloom: share(lens.bloom) })
+}
+
+/// How often a flickering lamp changes, in changes a second.
+const FLICKERS: f64 = 12.0;
+
+/// How much of its light a flickering lamp keeps at one moment: a different amount for each lamp
+/// and each moment, mostly near all of it.
+fn flickered(id: StableId, moment: u64, depth: f32) -> f32 {
+    let mut hash = Hasher64::new();
+    hash.write_u64(id.get());
+    hash.write_u64(moment);
+    let share = (hash.finish() >> 40) as f32 / (1u32 << 24) as f32;
+    1.0 - depth * share * share
+}
+
 /// The lamps of the World, in the order of their IDs.
 fn lamps(world: &mut World) -> Result<Vec<Lamp>> {
+    let seconds = world.clock().tick().0 as f64 * f64::from(world.clock().step_seconds());
     let mut lamps = Vec::new();
     world.query::<(StableId, &GlobalTransform, &Light)>()?.for_each_page(|(ids, places, lights)| {
         for ((id, place), light) in ids.iter().zip(places).zip(lights) {
+            let mut strength = within(light.strength, 0.0, 10_000.0);
+            let flicker = within(light.flicker, 0.0, 1.0);
+            if flicker > 0.0 {
+                strength *= flickered(*id, (seconds * FLICKERS) as u64, flicker);
+            }
+            // The share of a turn or a swell that has passed, in f64 so that it stays smooth.
+            let round = |period: f32| {
+                let period = f64::from(within(period, 0.0, 600.0));
+                if period > 0.0 { (seconds / period).fract() as f32 } else { 0.0 }
+            };
+            strength *= 0.5 + 0.5 * (round(light.pulse) * TAU).cos();
+            let turn = Quat::from_rotation_y(round(light.sweep) * TAU);
+            let aim = turn * (Quat::from_array(place.rotation) * Vec3::NEG_Z);
             let lamp = Lamp {
                 position: place.position,
                 colour: light.colour.map(|c| within(c, 0.0, 1.0)),
-                strength: within(light.strength, 0.0, 10_000.0),
+                strength,
                 reach: within(light.reach, 0.1, 100.0),
                 size: within(light.size, 0.0, 5.0),
+                aim: aim.to_array(),
+                cone: if light.cone.is_finite() { light.cone.clamp(1.0, 360.0) } else { 360.0 },
+                soft: within(light.soft, 0.0, 1.0),
             };
             lamps.push((*id, lamp));
         }
@@ -356,6 +457,7 @@ mod material_tests {
         world.register::<Viewpoint>().unwrap();
         world.register::<Light>().unwrap();
         world.register::<Daylight>().unwrap();
+        world.register::<Lens>().unwrap();
         let bare = snapshot(&mut world).unwrap();
         assert!(bare.lamps.is_empty() && bare.sun.towards[0] > 0.0 && bare.sky.night == 0.0);
 
@@ -366,11 +468,54 @@ mod material_tests {
         let noon = snapshot(&mut world).unwrap();
         assert_eq!((noon.lamps.len(), noon.lamps[0].position, noon.lamps[0].reach), (1, [3.0, 4.0, 5.0], 100.0));
         assert_eq!(noon.sky.night, 0.0);
+        // A lens that says nothing follows the place; 0 also means that.
+        assert_eq!((noon.lens.exposure, noon.lens.motion_blur), (None, 0.0));
+        world.spawn((Lens { exposure: 2.0, motion_blur: 7.0, bloom: f32::NAN },)).unwrap();
+        let set = snapshot(&mut world).unwrap().lens;
+        assert_eq!((set.exposure, set.motion_blur, set.bloom), (Some(2.0), 1.0, 0.0));
         for _ in 0..30 * world.clock().rate() {
             world.clock_mut().complete_tick();
         }
         let midnight = snapshot(&mut world).unwrap();
         assert_eq!(midnight.sky.night, 1.0);
         assert!((midnight.sky.seconds - 30.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_lamp_aims_flickers_swells_and_turns_by_the_tick() {
+        let mut world = World::new();
+        world.register::<GlobalTransform>().unwrap();
+        world.register::<Model>().unwrap();
+        world.register::<Material>().unwrap();
+        world.register::<Viewpoint>().unwrap();
+        world.register::<Light>().unwrap();
+        world.register::<Daylight>().unwrap();
+        world.register::<Lens>().unwrap();
+        // Turned a quarter to the left, so that its north is the world's west.
+        let turned = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2).to_array();
+        let place = GlobalTransform { rotation: turned, ..GlobalTransform::default() };
+        let torch = Light { cone: 40.0, flicker: 0.8, ..Light::default() };
+        world.spawn((place, torch)).unwrap();
+        world.spawn((place, Light { pulse: 2.0, ..Light::default() })).unwrap();
+        world.spawn((place, Light { sweep: 4.0, cone: 40.0, ..Light::default() })).unwrap();
+
+        let first = snapshot(&mut world).unwrap().lamps;
+        assert_eq!((first[0].cone, first[0].soft), (40.0, 0.2));
+        assert!((Vec3::from_array(first[0].aim) - Vec3::NEG_X).length() < 1e-5, "{:?}", first[0].aim);
+        assert_eq!(first[1].strength, 8.0, "a swell starts full");
+        assert_eq!(snapshot(&mut world).unwrap().lamps, first, "the same tick, the same light");
+
+        let mut flickered = Vec::new();
+        for _ in 0..world.clock().rate() {
+            world.clock_mut().complete_tick();
+            flickered.push(snapshot(&mut world).unwrap().lamps[0].strength);
+        }
+        assert!(flickered.iter().all(|s| (1.5..=8.0).contains(s)), "{flickered:?}");
+        assert!(flickered.iter().any(|&s| s < 6.0) && flickered.iter().any(|&s| s > 7.0), "{flickered:?}");
+
+        // After one second, half a swell and a quarter of a turn.
+        let later = snapshot(&mut world).unwrap().lamps;
+        assert!(later[1].strength < 0.01, "{}", later[1].strength);
+        assert!((Vec3::from_array(later[2].aim) - Vec3::Z).length() < 1e-3, "{:?}", later[2].aim);
     }
 }

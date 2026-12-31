@@ -126,10 +126,19 @@ const TOOLS: &[Def] = &[
             arg("seconds", Kind::Number, "simulated seconds; must be a whole number of ticks"),
         ],
         purpose: "Run the simulation. Stops early when a rule breaks." },
-    Def { name: "undo", right: Right::Write, core: true, paged: false, args: &[],
+    Def { name: "undo", right: Right::Write, core: true, paged: false,
+        args: &[arg("force", Kind::Bool, "also when the change is another caller's")],
         purpose: "Take back the newest change." },
-    Def { name: "redo", right: Right::Write, core: false, paged: false, args: &[],
+    Def { name: "redo", right: Right::Write, core: false, paged: false,
+        args: &[arg("force", Kind::Bool, "also when the change is another caller's")],
         purpose: "Make the last undone change again." },
+    Def { name: "restore", right: Right::Write, core: false, paged: false,
+        args: &[
+            need("tick", Kind::Int, "a tick that has run"),
+            arg("force", Kind::Bool, "also when another caller changed something after that tick"),
+        ],
+        purpose: "Go back to how it was at a tick and forget what came after; save the journal first to keep it. \
+                  The way on after a system panicked." },
     Def { name: "begin", right: Right::Write, core: false, paged: false,
         args: &[arg("label", Kind::Text, "what the changes are for")],
         purpose: "Start a transaction: changes you can look at before others see them." },
@@ -643,10 +652,16 @@ fn run(
             out
         }
         "undo" | "redo" => {
-            let turned = if name == "undo" { session.undo(caller)? } else { session.redo(caller)? };
+            let force = args["force"].as_bool().unwrap_or(false);
+            let turned = if name == "undo" { session.undo(caller, force)? } else { session.redo(caller, force)? };
             let mut out = outcome(&turned.1);
             out["label"] = json!(turned.0);
             out
+        }
+        "restore" => {
+            let tick = number("tick").unwrap_or(0);
+            session.restore(caller, tick, args["force"].as_bool().unwrap_or(false))?;
+            json!({"tick": session.tick(), "hash": format!("{:016x}", session.world().state_hash())})
         }
         "begin" => {
             let label = args["label"].as_str().unwrap_or("transaction");

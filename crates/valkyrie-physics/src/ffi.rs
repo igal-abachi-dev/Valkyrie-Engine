@@ -34,6 +34,7 @@ pub const MESH: u32 = 4;
 pub const HEIGHT_FIELD: u32 = 5;
 
 #[repr(C)]
+#[derive(Clone, Copy)]
 pub struct Shape {
     pub kind: u32,
     pub half: [f32; 3],
@@ -48,6 +49,18 @@ pub struct Shape {
     pub columns: u32,
     pub rows: u32,
     pub spacing: f32,
+}
+
+/// One more shape of a body, with its own surface and layers.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Part {
+    pub shape: Shape,
+    pub pose: Pose,
+    pub friction: f32,
+    pub restitution: f32,
+    pub layer: u32,
+    pub ignores: u32,
 }
 
 pub const STATIC: u32 = 0;
@@ -74,6 +87,7 @@ pub struct Body {
     pub restitution: f32,
     pub layer: u32,
     pub ignores: u32,
+    pub locks: u32,
     pub centre: [f32; 3],
     pub inertia: [f32; 3],
 }
@@ -138,6 +152,8 @@ pub struct Joint {
     pub upper: f32,
     pub motor_speed: f32,
     pub motor_force: f32,
+    pub stiffness: f32,
+    pub damping: f32,
     pub break_force: f32,
     pub break_torque: f32,
     pub contact: u32,
@@ -237,7 +253,13 @@ unsafe extern "C" {
     #[cfg(test)]
     pub fn vp_say(scene: *mut Scene, severity: u32, text: *const c_char);
     pub fn vp_errors(scene: *mut Scene, out: *mut c_char, capacity: u32, key: *mut u64) -> u32;
-    pub fn vp_add_body(scene: *mut Scene, body: *const Body, shape: *const Shape) -> i32;
+    pub fn vp_add_body(
+        scene: *mut Scene,
+        body: *const Body,
+        shape: *const Shape,
+        parts: *const Part,
+        part_count: u32,
+    ) -> i32;
     pub fn vp_remove_body(scene: *mut Scene, handle: i32);
     pub fn vp_set_pose(scene: *mut Scene, handle: i32, pose: *const Pose);
     pub fn vp_set_velocity(scene: *mut Scene, handle: i32, linear: *const f32, angular: *const f32);
@@ -253,6 +275,8 @@ unsafe extern "C" {
         ragdoll: i32,
         body: *const Body,
         shape: *const Shape,
+        parts: *const Part,
+        part_count: u32,
         parent: i32,
         joint: *const Joint,
     ) -> i32;

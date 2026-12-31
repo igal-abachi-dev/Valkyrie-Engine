@@ -36,8 +36,10 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `api.not_there` | A component is named that the entity does not have. | `remove` `Health` from a lamp | See its components with `get`. |
 | `api.nothing_there` | There is nothing to undo or redo. | `undo` in a new session | Make a change first. |
 | `api.other_game` | A journal is of another game. | Replaying with the wrong game | Use the game that recorded it. |
+| `api.others_change` | The change to take back or forget is another caller's. | `undo` after someone else's edit | Ask them, or pass `force: true`. |
 | `api.parent_loop` | A reparent would make an entity its own ancestor. | Parenting a car to its wheel | Choose a parent outside its subtree. |
 | `api.queue_full` | A caller has too many commands waiting. | Flooding a running session | Wait for a tick. |
+| `api.restored` | Commands that were waiting were dropped by a restore. | `restore` with a full queue | Give them again if still wanted. |
 | `api.stale` | `expect` of a `set` is not what the field holds. | `expect` 5 while it is 6 | Read again and decide anew. |
 | `api.too_fast` | A caller sends more commands per second than allowed. | A loop without pause | Send fewer, in batches. |
 | `api.too_large` | The commands of one request are too large. | Megabytes of spawns | Split the request. |
@@ -102,6 +104,7 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `physics.bad_ragdoll` | A ragdoll's parts do not make one tree of bodies. | A part joined to nothing | See the fix in the message. |
 | `physics.bad_shape` | A shape has no size, too few points, or points PhysX cannot use. | `SphereShape.radius` 0 | See the fix in the message. |
 | `physics.mesh_moves` | A mesh or a height field has a RigidBody. | A moving `MeshShape` | Use a box or a hull for what moves. |
+| `physics.no_shape` | A body has parts and no shape of its own. | A `RigidBody` with shapes only on its children | Give the body a shape, or move a child's shape to it. |
 | `physics.no_start` | PhysX could not make a scene. | No memory left | Free memory and start again. |
 | `physics.not_finite` | A position, speed or impulse is not a number. | `Velocity.linear` of nan | Write real numbers. |
 | `physics.not_registered` | A game added the physics systems without registering physics. | A bug in the game | Call `valkyrie_physics::register`. |
@@ -165,9 +168,11 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `gpu.unsupported_card` | The card or driver cannot do what the engine needs. | A card without mesh shaders | Use a DirectX 12 Ultimate card with 6 GB and a current driver. |
 | `gpu.upload_full` | A frame uploads more than its upload space. | Loading a city inside a frame | Use `upload` before the frame. |
 | `gpu.wrong_state` | A texture is drawn into that was not prepared for it. | A pass that declares no write | Declare it in the render graph. |
+| `render.bad_material` | A material that cannot be drawn, or that names a texture the renderer does not have. | A roughness of 2 | Keep each value in its range and use the IDs `add_texture` gave. |
 | `render.bad_mesh` | A mesh cannot be drawn, or an instance names one that is not loaded. | An index past the last vertex | Give three indices a triangle, each naming a vertex with real numbers. |
 | `render.bad_picture` | A picture could not be read. | A PNG that this engine did not write | Read only pictures the engine wrote. |
 | `render.bad_size` | A picture of an impossible size was asked for. | A width of 0 | Ask for 1 to 8192 pixels a side. |
+| `render.bad_texture` | A picture to be laid on a material does not fit what was said of it. | Fewer bytes than the width and height need | Give 4 bytes a texel, with sides of 1 to 2048. |
 | `render.bad_use` | A pass declares or asks for a resource in a way that cannot be. | Writing in the ShaderRead state | See the fix in the message. |
 | `render.never_written` | A pass reads what no earlier pass wrote. | Passes declared in the wrong order | Declare the writer first. |
 | `render.undeclared` | A pass asks for a resource it did not declare. | A forgotten `reads` | Declare it with `reads` or `writes`. |

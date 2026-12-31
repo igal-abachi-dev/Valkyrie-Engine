@@ -3,6 +3,7 @@
 use crate::device::{Gpu, failed};
 use crate::resource::Texture;
 use crate::{Category, Format, State, TextureDesc};
+use std::sync::{Mutex, PoisonError};
 use valkyrie_core::{Error, Result};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND};
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_SAMPLE_DESC};
@@ -153,6 +154,10 @@ impl Gpu {
             ..Default::default()
         };
         let refused = |e| failed("the window's swap chain", e);
+        // One at a time in the whole program: DXGI has crashed with a null pointer when several
+        // threads made swap chains at once, as the window tests of the engine do.
+        static MAKING: Mutex<()> = Mutex::new(());
+        let making = MAKING.lock().unwrap_or_else(PoisonError::into_inner);
         // SAFETY: the description lives through the call, and the queue outlives the chain.
         let chain: IDXGISwapChain3 = unsafe { factory.CreateSwapChainForHwnd(&self.queue, window, &desc, None, None) }
             .map_err(refused)?
@@ -161,6 +166,7 @@ impl Gpu {
         // Full screen is a window that covers the screen; DirectX's own switch stays off.
         // SAFETY: a plain setting for this window.
         unsafe { factory.MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER) }.map_err(refused)?;
+        drop(making);
         // SAFETY: the chain was made waitable.
         let ready = unsafe {
             chain.SetMaximumFrameLatency(1).map_err(refused)?;

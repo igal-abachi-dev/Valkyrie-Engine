@@ -7,6 +7,11 @@
 //!
 //! # Example
 //!
+//! A thing of several shapes is one body with a shape of its own, and child entities that have a
+//! shape and no `RigidBody`: each is one more shape of the body, with its own `Surface` and
+//! `CollisionLayers` if it says so. Contacts, triggers and queries name the body. A child with a
+//! `Trigger` is a sensor of its own that rides along.
+//!
 //! ```
 //! use std::sync::Arc;
 //! use valkyrie_engine::{Engine, Game, Settings};
@@ -62,12 +67,12 @@ mod views;
 
 pub use components::{
     BoxShape, CapsuleShape, Character, CharacterControl, CharacterMotion, CharacterState, CollisionLayers, GravityArea,
-    HeightFieldShape, HullShape, Impulse, MassProperties, MeshShape, PhysicsArea, RigidBody, Sleep, SphereShape,
-    Surface, Trigger, Velocity,
+    HeightFieldShape, HullShape, Impulse, LockedAxes, MassProperties, MeshShape, PhysicsArea, RigidBody, Sleep,
+    SphereShape, Surface, Trigger, Velocity,
 };
 pub use drive::{Driver, Driving, GroundHit, Motion, Sweep, SweepShape, add_driver};
 pub use events::{Contact, JointBroke, TriggerEvent};
-pub use joints::{BallJoint, DistanceJoint, HingeJoint, Joint, Ragdoll, SliderJoint};
+pub use joints::{BallJoint, DistanceJoint, HingeJoint, Joint, JointSpring, Ragdoll, SliderJoint};
 pub use probe::RayProbe;
 pub use query::{Hit, Probe, Ray};
 

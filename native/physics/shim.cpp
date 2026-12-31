@@ -124,45 +124,70 @@ struct Events final : PxSimulationEventCallback {
     std::vector<vp_contact> contacts;
     std::vector<vp_trigger> triggers;
     std::vector<vp_pair> parted;  // contacts that ended
+    // How many pairs of shapes hold each trigger and what is in it, so that a body of several
+    // shapes enters with its first and leaves with its last.
+    std::map<std::pair<uint64_t, uint64_t>, uint32_t> inside;
+
+    // Forgets a body that is taken out. Given back under the same key it enters anew.
+    void forget(uint64_t key) {
+        for (auto it = inside.begin(); it != inside.end();)
+            it = it->first.first == key || it->first.second == key ? inside.erase(it) : std::next(it);
+    }
 
     void onContact(const PxContactPairHeader& header, const PxContactPair* pairs, PxU32 count) override {
         if (header.flags & (PxContactPairHeaderFlag::eREMOVED_ACTOR_0 | PxContactPairHeaderFlag::eREMOVED_ACTOR_1)) return;
+        // PhysX speaks of each pair of shapes; the engine of each pair of bodies, once.
+        bool first_touch = false;
+        PxVec3 at(0.0f), normal(0.0f);
+        float impulse = 0.0f;
+        PxU32 touching = 0;
         for (PxU32 i = 0; i < count; ++i) {
-            if (pairs[i].events & PxPairFlag::eNOTIFY_TOUCH_LOST) {
+            if (pairs[i].flags & PxContactPairFlag::eACTOR_PAIR_LOST_TOUCH) {
                 const uint64_t first = key_of(header.actors[0]), second = key_of(header.actors[1]);
                 parted.push_back({std::min(first, second), std::max(first, second)});
             }
             if (!(pairs[i].events & PxPairFlag::eNOTIFY_TOUCH_FOUND)) continue;
+            first_touch = first_touch || (pairs[i].flags & PxContactPairFlag::eACTOR_PAIR_HAS_FIRST_TOUCH);
             PxContactPairPoint points[8];
             const PxU32 n = pairs[i].extractContacts(points, 8);
-            if (n == 0) continue;
-            vp_contact c = {};
-            PxVec3 at(0.0f), normal(0.0f);
             for (PxU32 p = 0; p < n; ++p) {
                 at += points[p].position;
                 normal += points[p].normal;
-                c.impulse += points[p].impulse.magnitude();
+                impulse += points[p].impulse.magnitude();
             }
-            at *= 1.0f / float(n);
-            normal.normalizeSafe();
-            c.a = key_of(header.actors[0]);
-            c.b = key_of(header.actors[1]);
-            // PhysX's normal points from the second shape to the first.
-            if (c.b < c.a) {
-                std::swap(c.a, c.b);
-                normal = -normal;
-            }
-            put(c.position, at);
-            put(c.normal, normal);
-            contacts.push_back(c);
+            touching += n;
         }
+        if (!first_touch || touching == 0) return;
+        vp_contact c = {};
+        at *= 1.0f / float(touching);
+        normal.normalizeSafe();
+        c.impulse = impulse;
+        c.a = key_of(header.actors[0]);
+        c.b = key_of(header.actors[1]);
+        // PhysX's normal points from the second shape to the first.
+        if (c.b < c.a) {
+            std::swap(c.a, c.b);
+            normal = -normal;
+        }
+        put(c.position, at);
+        put(c.normal, normal);
+        contacts.push_back(c);
     }
 
     void onTrigger(PxTriggerPair* pairs, PxU32 count) override {
         for (PxU32 i = 0; i < count; ++i) {
+            // A removed body was forgotten when it was taken out.
             if (pairs[i].flags & (PxTriggerPairFlag::eREMOVED_SHAPE_TRIGGER | PxTriggerPairFlag::eREMOVED_SHAPE_OTHER)) continue;
-            triggers.push_back({key_of(pairs[i].triggerActor), key_of(pairs[i].otherActor),
-                                pairs[i].status == PxPairFlag::eNOTIFY_TOUCH_FOUND ? 1u : 0u});
+            const uint64_t trigger = key_of(pairs[i].triggerActor), other = key_of(pairs[i].otherActor);
+            if (pairs[i].status == PxPairFlag::eNOTIFY_TOUCH_FOUND) {
+                if (inside[{trigger, other}]++ == 0) triggers.push_back({trigger, other, 1u});
+                continue;
+            }
+            const auto held = inside.find({trigger, other});
+            if (held != inside.end() && --held->second == 0) {
+                inside.erase(held);
+                triggers.push_back({trigger, other, 0u});
+            }
         }
     }
 
@@ -421,7 +446,7 @@ uint32_t vp_errors(vp_scene* s, char* out, uint32_t capacity, uint64_t* key) {
 namespace {
 
 // Gives an actor its shape.
-bool dress(vp_scene* s, PxRigidActor* actor, const vp_body* d, const vp_shape* shape) {
+bool dress(vp_scene* s, PxRigidActor* actor, const vp_body* d, const vp_shape* shape, const PxTransform& on_body) {
     PxMaterial* material = s->material(d->friction, d->restitution);
     const PxCookingParams cooking{g_physics->getTolerancesScale()};
     PxShape* made = nullptr;
@@ -494,13 +519,28 @@ bool dress(vp_scene* s, PxRigidActor* actor, const vp_body* d, const vp_shape* s
     default: break;
     }
     if (!made) return false;
-    made->setLocalPose(local);
+    made->setLocalPose(on_body * local);
     const PxFilterData data(1u << (d->layer & 31u), d->ignores, 0, 0);
     made->setSimulationFilterData(data);
     made->setQueryFilterData(data);
     if (d->flags & VP_TRIGGER) {
         made->setFlag(PxShapeFlag::eSIMULATION_SHAPE, false);
         made->setFlag(PxShapeFlag::eTRIGGER_SHAPE, true);
+    }
+    return true;
+}
+
+// Gives an actor all its shapes, each part with its own surface and layers.
+bool dress_all(vp_scene* s, PxRigidActor* actor, const vp_body* d, const vp_shape* shape, const vp_part* parts,
+               uint32_t part_count) {
+    if (!dress(s, actor, d, shape, PxTransform(PxIdentity))) return false;
+    for (uint32_t i = 0; i < part_count; ++i) {
+        vp_body own = *d;
+        own.friction = parts[i].friction;
+        own.restitution = parts[i].restitution;
+        own.layer = parts[i].layer;
+        own.ignores = parts[i].ignores;
+        if (!dress(s, actor, &own, &parts[i].shape, transform(parts[i].pose))) return false;
     }
     return true;
 }
@@ -523,7 +563,8 @@ void weigh(PxRigidBody* body, const vp_body* d) {
 
 }  // namespace
 
-int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
+int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape, const vp_part* parts,
+                    uint32_t part_count) {
     const Working working(s, d->key);
     const PxTransform pose = transform(d->pose);
     PxRigidActor* actor = nullptr;
@@ -537,7 +578,7 @@ int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
     }
     if (!actor) return -1;
     actor->userData = reinterpret_cast<void*>(d->key);
-    if (!dress(s, actor, d, shape)) {
+    if (!dress_all(s, actor, d, shape, parts, part_count)) {
         actor->release();
         return -1;
     }
@@ -545,6 +586,7 @@ int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
         weigh(body, d);
         body->setSolverIterationCounts(POSITION_ITERATIONS, VELOCITY_ITERATIONS);
         if (d->flags & VP_ALWAYS_AWAKE) body->setSleepThreshold(0.0f);
+        if (d->locks) body->setRigidDynamicLockFlags(PxRigidDynamicLockFlags(PxU8(d->locks)));
     }
     s->scene->addActor(*actor);
     if (body && d->motion == VP_DYNAMIC) {
@@ -570,8 +612,8 @@ int32_t vp_begin_ragdoll(vp_scene* s) {
     return at;
 }
 
-int32_t vp_add_link(vp_scene* s, int32_t ragdoll, const vp_body* d, const vp_shape* shape, int32_t parent,
-                    const vp_joint* j) {
+int32_t vp_add_link(vp_scene* s, int32_t ragdoll, const vp_body* d, const vp_shape* shape, const vp_part* parts,
+                    uint32_t part_count, int32_t parent, const vp_joint* j) {
     const Working working(s, d->key);
     Tree& tree = s->trees[size_t(ragdoll)];
     PxArticulationLink* above =
@@ -579,7 +621,7 @@ int32_t vp_add_link(vp_scene* s, int32_t ragdoll, const vp_body* d, const vp_sha
     PxArticulationLink* link = tree.articulation->createLink(above, transform(d->pose));
     if (!link) return -1;
     link->userData = reinterpret_cast<void*>(d->key);
-    if (!dress(s, link, d, shape)) {
+    if (!dress_all(s, link, d, shape, parts, part_count)) {
         link->release();
         return -1;
     }
@@ -643,11 +685,16 @@ void vp_remove_body(vp_scene* s, int32_t handle) {
         // The first link to go takes the tree with it.
         const int32_t ragdoll = b.tree;
         Tree& tree = s->trees[size_t(ragdoll)];
-        for (int32_t link : tree.links) s->bodies[size_t(link)].actor = nullptr;
+        for (int32_t link : tree.links) {
+            PxRigidActor*& actor = s->bodies[size_t(link)].actor;
+            if (actor) s->events.forget(key_of(actor));
+            actor = nullptr;
+        }
         tree.articulation->release();
         tree = Tree{};
         s->free_trees.push_back(ragdoll);
     } else if (b.actor) {
+        s->events.forget(key_of(b.actor));
         b.actor->release();
     }
     b = Body{};
@@ -803,6 +850,12 @@ int32_t vp_add_joint(vp_scene* s, const vp_joint* d) {
         rope->setMinDistance(d->lower);
         rope->setDistanceJointFlag(PxDistanceJointFlag::eMAX_DISTANCE_ENABLED, true);
         rope->setDistanceJointFlag(PxDistanceJointFlag::eMIN_DISTANCE_ENABLED, d->lower > 0.0f);
+        if (d->stiffness > 0.0f) {
+            rope->setStiffness(d->stiffness);
+            rope->setDamping(d->damping);
+            rope->setTolerance(0.0f);  // else the spring starts a little past its length
+            rope->setDistanceJointFlag(PxDistanceJointFlag::eSPRING_ENABLED, true);
+        }
         joint = rope;
         break;
     }

@@ -153,6 +153,17 @@ pub(crate) trait Column: Send + Sync {
     fn mark(&self, marks: &mut Marks);
     fn read_bytes(&self, field: usize, out: &mut Vec<u8>);
     fn write_bytes(&mut self, row: usize, field: usize, bytes: &[u8]) -> bool;
+    /// Stores the field of every row whose bytes in `new` differ from those in `old`, both laid
+    /// out as [`Column::read_bytes`] gives them. False when some are no value of the field.
+    fn write_rows(&mut self, field: usize, size: usize, new: &[u8], old: &[u8]) -> bool {
+        let mut fine = true;
+        for (row, (new, old)) in new.chunks_exact(size).zip(old.chunks_exact(size)).enumerate() {
+            if new != old {
+                fine &= self.write_bytes(row, field, new);
+            }
+        }
+        fine
+    }
 }
 
 pub(crate) fn typed<C: Component>(column: &dyn Column) -> &Vec<C> {

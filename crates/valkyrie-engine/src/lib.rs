@@ -38,7 +38,7 @@ pub use live::{Live, Pace, Ticking};
 pub use play::{Play, Playable, Played};
 pub use tuning::{Tunable, TunedValue, Tuning};
 pub use valkyrie_render::{Camera, Capture, Image, Look, Snapshot};
-pub use view::{Daylight, Light, Material, Model, Viewpoint, snapshot};
+pub use view::{Daylight, Lens, Light, Material, Model, Viewpoint, snapshot};
 pub mod pipe;
 
 /// Runs a game in a window until it is closed, or until [`Play::ticks`] have run.
@@ -357,6 +357,7 @@ impl Engine {
         world.register::<Material>().map_err(|e| vec![e])?;
         world.register::<Light>().map_err(|e| vec![e])?;
         world.register::<Daylight>().map_err(|e| vec![e])?;
+        world.register::<Lens>().map_err(|e| vec![e])?;
         game.register(&mut world).map_err(|e| vec![e])?;
         if let Some(source) = &settings.scene {
             let (scene, prefabs) = source.documents()?;
@@ -428,7 +429,7 @@ impl Engine {
     /// on a half-applied state.
     pub fn tick(&mut self) -> Result<()> {
         if let Some(first) = &self.failed {
-            let fix = "start again, or go back to a checkpoint from before the failure";
+            let fix = "restore to a tick before the failure, or start again";
             let message = format!("the engine stopped after: {}", first.message());
             return Err(Error::new("engine.stopped", message, fix));
         }
@@ -453,7 +454,7 @@ impl Engine {
         .unwrap_or_else(|panic| {
             let said = panic.downcast_ref::<&str>().map(|s| (*s).to_string());
             let said = said.or_else(|| panic.downcast_ref::<String>().cloned()).unwrap_or_default();
-            let fix = "fix the system; go on from a checkpoint before this tick";
+            let fix = "fix the system, then restore to a tick before this one";
             Err(Error::new("engine.system_panicked", format!("a system panicked: {said}"), fix))
         });
         // A tick that failed is half done, and readers never see one.

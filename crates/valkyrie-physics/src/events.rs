@@ -21,7 +21,8 @@ pub(crate) struct Remembered {
     /// Those of them that PhysX has not reported since a side was made: it will not report
     /// their end either, so they are watched until one of them is awake.
     pub(crate) unseen: BTreeSet<Pair>,
-    pub(crate) resting: BTreeMap<StableId, Pose>,
+    /// With a number for their shape, so that one whose shape is changed is woken too.
+    pub(crate) resting: BTreeMap<StableId, (Pose, u64)>,
 }
 
 impl Resource for Remembered {
@@ -37,8 +38,9 @@ impl Resource for Remembered {
             }
         }
         hasher.write_u64(self.resting.len() as u64);
-        for (id, (position, rotation)) in &self.resting {
+        for (id, ((position, rotation), shape)) in &self.resting {
             hasher.write_u64(id.get());
+            hasher.write_u64(*shape);
             position.iter().for_each(|x| hasher.write_u64(x.to_bits()));
             rotation.iter().for_each(|x| hasher.write_u64(u64::from(x.to_bits())));
         }

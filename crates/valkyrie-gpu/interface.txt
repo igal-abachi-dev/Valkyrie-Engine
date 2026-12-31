@@ -96,7 +96,7 @@ struct frame::PassTime { name: String, milliseconds: f64 } derives(Clone, Partia
 struct frame::Ticket { .. } derives(Clone, Copy, PartialEq, Eq, Debug)
 struct pipeline::Pipeline { .. } derives(Clone, Copy, PartialEq, Eq, Debug)
 struct resource::AccelInstance { shape: Accel, transform: [[f32; 4]; 3], id: u32, mask: u8 } derives(Clone, Copy, PartialEq, Debug)
-struct resource::Triangles { vertices: Buffer, vertex_count: u32, stride: u32, indices: Buffer, index_count: u32 } derives(Clone, Copy, PartialEq, Eq, Debug)
+struct resource::Triangles { vertices: Buffer, vertex_count: u32, stride: u32, indices: Buffer, index_count: u32, first_index: u32 } derives(Clone, Copy, PartialEq, Eq, Debug)
 struct shader::ShaderError { file: String, line: u32, column: u32, message: String } derives(Clone, PartialEq, Eq, Debug)
 struct shader::Shaders { .. } derives(Clone, Debug)
 struct surface::Surface { .. }

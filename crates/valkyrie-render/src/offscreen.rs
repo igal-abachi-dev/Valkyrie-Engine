@@ -13,6 +13,8 @@ const LARGEST: u32 = 8192;
 /// How often a still lit picture is drawn over itself, so that the noise of its single shadow
 /// rays averages out.
 const STILL_FRAMES: u32 = 32;
+/// How many frames a reference picture adds up.
+const REFERENCE_FRAMES: u32 = 4096;
 
 /// `picture` with nothing moving in it.
 fn still(picture: &Picture) -> Picture {
@@ -32,6 +34,8 @@ struct Drawer {
     painter: Painter,
     shading: Shading,
     rays: Rays,
+    /// Light is to be worked out the slow way.
+    reference: bool,
     executor: Executor,
 }
 
@@ -44,7 +48,17 @@ impl Drawer {
         let visibility = Visibility::new(&mut gpu, Visibility::SHADERS)?;
         let painter = Painter::new(&mut gpu, Visibility::SHADERS)?;
         let shading = Shading::new(&mut gpu, Visibility::SHADERS)?;
-        Ok(Drawer { gpu, shapes, geometry, visibility, painter, shading, rays: Rays::new(), executor: Executor::new() })
+        Ok(Drawer {
+            gpu,
+            shapes,
+            geometry,
+            visibility,
+            painter,
+            shading,
+            rays: Rays::new(),
+            reference: false,
+            executor: Executor::new(),
+        })
     }
 
     /// Records the drawing of `picture` into the open frame, and gives the painted texture.
@@ -70,7 +84,9 @@ impl Drawer {
         if look == Look::Lit {
             let coarse_below = self.visibility.coarse_below;
             let traced = self.rays.update(gpu, &mut graph, &self.geometry, camera, size, coarse_below, &instances)?;
-            let lit = Lit { sun: picture.sun, sky: picture.sky, lamps: &picture.lamps, eye: camera.position };
+            let (sun, sky, lamps) = (picture.sun, picture.sky, picture.lamps.as_slice());
+            let lens = picture.lens;
+            let lit = Lit { sun, sky, lamps, lens, eye: camera.position, reference: self.reference };
             self.shading.draw(gpu, &mut graph, seen, self.visibility.materials(), traced, &lit, size)?;
             self.executor.run(gpu, graph)?;
             Ok(self.shading.picture().expect("drawn above"))
@@ -152,6 +168,24 @@ impl Offscreen {
         self.0.messages()
     }
 
+    /// The lit picture worked out the slow way: every lamp asked whether it can be seen, nothing
+    /// smoothed, added up over many frames. It takes the same short cuts in what light does as
+    /// [`Offscreen::capture`], so the difference between the two is what smoothing and sampling
+    /// cost. For checks; a large picture takes long.
+    ///
+    /// ```no_run
+    /// # fn check(offscreen: &mut valkyrie_render::Offscreen, picture: &valkyrie_render::Picture, camera: valkyrie_render::Camera) -> valkyrie_core::Result<()> {
+    /// let truth = offscreen.capture_reference(picture, &camera, [256, 128])?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn capture_reference(&mut self, picture: &Picture, camera: &Camera, size: [u32; 2]) -> Result<Capture> {
+        self.0.reference = true;
+        let taken = self.capture(picture, camera, size, Look::Lit);
+        self.0.reference = false;
+        taken
+    }
+
     /// Draws `picture` as `camera` sees it, `size` pixels wide and high (1 to 8192). The same
     /// arguments give the same result, whatever was drawn before.
     ///
@@ -169,17 +203,24 @@ impl Offscreen {
         // Nothing of the frame before: what was drawn last has no say in this picture.
         self.0.visibility.reset_history();
         self.0.shading.forget();
+        let moving = picture;
         let still = still(picture);
         let picture = &still;
-        let frames = if look == Look::Lit { STILL_FRAMES } else { 1 };
+        let frames = match (look, self.0.reference) {
+            (Look::Lit, true) => REFERENCE_FRAMES,
+            (Look::Lit, false) => STILL_FRAMES,
+            _ => 1,
+        };
         for _ in 1..frames {
             self.0.gpu.begin_frame()?;
             let drawn = self.0.record(picture, camera, size, look);
             self.0.gpu.end_frame()?;
             drawn?;
         }
+        // The last frame has the movement in it where the lens is to show it.
+        let last = if moving.lens.motion_blur > 0.0 { moving } else { picture };
         self.0.gpu.begin_frame()?;
-        let tickets = self.0.record(picture, camera, size, look).and_then(|painted| {
+        let tickets = self.0.record(last, camera, size, look).and_then(|painted| {
             let seen = self.0.visibility.pictures().expect("drawn above");
             let mut read = |texture| self.0.gpu.read_texture(texture);
             Ok([read(painted)?, read(seen.ids)?, read(seen.depth)?])
@@ -375,5 +416,61 @@ impl Screen {
     /// ```
     pub fn messages(&mut self) -> Result<Vec<String>> {
         self.drawer.messages()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Blender, Lens, Shape, Snapshot, Thing, daylight};
+    use valkyrie_core::{Quat, Vec3};
+
+    /// One frame after what was drawn before, as on a screen, and how bright it is.
+    fn next(offscreen: &mut Offscreen, picture: &Picture, camera: &Camera) -> u64 {
+        offscreen.0.gpu.begin_frame().unwrap();
+        let painted = offscreen.0.record(picture, camera, [128, 64], Look::Lit).unwrap();
+        let ticket = offscreen.0.gpu.read_texture(painted).unwrap();
+        offscreen.0.gpu.end_frame().unwrap();
+        let pixels = offscreen.0.gpu.take(ticket).unwrap();
+        let (pixels, _) = pixels.as_chunks::<4>();
+        pixels.iter().map(|p| u64::from(p[0]) + u64::from(p[1]) + u64::from(p[2])).sum::<u64>() / pixels.len() as u64
+    }
+
+    #[test]
+    fn the_eye_is_settled_a_second_after_the_light_changes() {
+        let mut offscreen = Offscreen::open(&Default::default()).expect("a graphics card");
+        let floor = Thing {
+            id: 1,
+            shape: Shape::Box,
+            position: [0.0, -0.5, 0.0],
+            rotation: Quat::IDENTITY,
+            scale: Vec3::new(60.0, 1.0, 60.0),
+            colour: [0.5, 0.5, 0.5],
+            material: Default::default(),
+        };
+        let at = |offscreen: &Offscreen, hour: f32| {
+            let (sun, night) = daylight(hour);
+            let sky = crate::Sky { night, ..Default::default() };
+            let lens = Lens::default();
+            let snapshot = Snapshot { things: vec![floor], sun, sky, lens, ..Snapshot::default() };
+            Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0)
+        };
+        let camera = Camera::looking_at([0.0, 4.0, 6.0], [0.0, 0.5, -1.0], 60.0);
+        let (night, noon) = (at(&offscreen, 23.0), at(&offscreen, 12.0));
+        let of_noon = |offscreen: &mut Offscreen| {
+            let captured = offscreen.capture(&noon, &camera, [128, 64], Look::Lit).unwrap();
+            let (pixels, _) = captured.image.pixels.as_chunks::<4>();
+            pixels.iter().map(|p| u64::from(p[0]) + u64::from(p[1]) + u64::from(p[2])).sum::<u64>()
+                / pixels.len() as u64
+        };
+        let settled = of_noon(&mut offscreen);
+        // Out of the dark into the day, as out of a tunnel.
+        offscreen.capture(&night, &camera, [128, 64], Look::Lit).unwrap();
+        let after: Vec<u64> = (0..90).map(|_| next(&mut offscreen, &noon, &camera)).collect();
+        assert!(after[0] > settled + 15, "dazzled at first: {} then {settled}", after[0]);
+        assert!(after[59].abs_diff(settled) <= 6, "after a second: {} against {settled}", after[59]);
+        // From then on it holds still.
+        let steady = &after[60..];
+        assert!(steady.iter().max().unwrap() - steady.iter().min().unwrap() <= 4, "{steady:?}");
     }
 }

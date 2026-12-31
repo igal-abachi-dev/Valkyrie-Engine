@@ -325,11 +325,35 @@ impl Column for DynColumn {
     fn mark(&self, _: &mut Marks) {}
 
     fn read_bytes(&self, field: usize, out: &mut Vec<u8>) {
-        for row in 0..self.rows {
-            if let Some((_, bytes)) = self.cell(row, field) {
-                out.extend_from_slice(bytes);
+        let Some(&(_, at, size)) = self.layout.fields.get(field) else { return };
+        let stride = self.layout.stride;
+        // A component of one field is a column of it already.
+        if size == stride {
+            out.extend_from_slice(&self.bytes);
+        } else {
+            out.reserve(self.rows * size);
+            self.bytes.chunks_exact(stride).for_each(|row| out.extend_from_slice(&row[at..at + size]));
+        }
+    }
+
+    fn write_rows(&mut self, field: usize, size: usize, new: &[u8], old: &[u8]) -> bool {
+        let Some(&(kind, at, width)) = self.layout.fields.get(field) else { return false };
+        if width != size {
+            return false;
+        }
+        let mut fine = true;
+        let rows = self.bytes.chunks_exact_mut(self.layout.stride);
+        for (row, (new, old)) in rows.zip(new.chunks_exact(size).zip(old.chunks_exact(size))) {
+            if new == old {
+                continue;
+            }
+            if kind.read(new).is_some() {
+                row[at..at + size].copy_from_slice(new);
+            } else {
+                fine = false;
             }
         }
+        fine
     }
 
     fn write_bytes(&mut self, row: usize, field: usize, bytes: &[u8]) -> bool {
@@ -746,12 +770,7 @@ impl DynPages<'_, '_> {
             if old == new {
                 continue;
             }
-            let data = unshare(&mut slot.data);
-            for (row, (new, old)) in new.chunks_exact(size).zip(old.chunks_exact(size)).enumerate() {
-                if new != old {
-                    fine &= data.write_bytes(row, index, new);
-                }
-            }
+            fine &= unshare(&mut slot.data).write_rows(index, size, new, &old);
             slot.touch(self.stamp);
         }
         fine && at == bytes.len()

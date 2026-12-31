@@ -3,10 +3,17 @@
 
 use valkyrie_core::Quat;
 use valkyrie_render::{
-    Blender, Camera, Capture, Lamp, Look, Material, Offscreen, Shape, Snapshot, Sun, TextureKind, Thing,
+    Blender, Camera, Capture, Lamp, Lens, Look, Material, Offscreen, Shape, Snapshot, Sun, TextureKind, Thing,
 };
 
 const SIZE: [u32; 2] = [256, 128];
+
+/// A lens that leaves the light as it is, so that a pixel says what the surface is like.
+const PLAIN: Lens = Lens { exposure: Some(1.0), motion_blur: 0.0, bloom: 0.0 };
+
+fn seen() -> Snapshot {
+    Snapshot { lens: PLAIN, ..Snapshot::default() }
+}
 
 fn open() -> Offscreen {
     Offscreen::open(&valkyrie_gpu::Settings { debug: true, ..Default::default() }).expect("a card")
@@ -25,7 +32,7 @@ fn scene() -> Vec<Thing> {
 }
 
 fn capture(offscreen: &mut Offscreen, things: Vec<Thing>, look: Look) -> Capture {
-    let snapshot = Snapshot { things, ..Snapshot::default() };
+    let snapshot = Snapshot { things, ..seen() };
     let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
     let camera = Camera::looking_at([0.0, 3.0, 8.0], [0.0, 1.0, 0.0], 60.0);
     offscreen.capture(&picture, &camera, SIZE, look).expect("a picture")
@@ -99,7 +106,7 @@ fn a_size_of_nothing_is_refused_and_the_next_picture_comes() {
 }
 
 fn capture_from(offscreen: &mut Offscreen, things: Vec<Thing>, eye: [f64; 3], at: [f64; 3]) -> Capture {
-    let snapshot = Snapshot { things, ..Snapshot::default() };
+    let snapshot = Snapshot { things, ..seen() };
     let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
     let camera = Camera::looking_at(eye, at, 60.0);
     offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture")
@@ -188,7 +195,7 @@ fn a_normal_map_turns_the_light_and_a_wrong_material_is_refused() {
     assert!(a > b + 60, "{a} {b}");
 
     let wrong = Material { roughness: 3.0, ..Material::default() };
-    let snapshot = Snapshot { things: floor_of(wrong), ..Snapshot::default() };
+    let snapshot = Snapshot { things: floor_of(wrong), ..seen() };
     let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
     let camera = Camera::looking_at([0.0, 3.0, 2.0], [0.0; 3], 60.0);
     let refused = offscreen.capture(&picture, &camera, SIZE, Look::Lit).unwrap_err();
@@ -200,7 +207,7 @@ fn a_normal_map_turns_the_light_and_a_wrong_material_is_refused() {
 fn lit_floor(offscreen: &mut Offscreen, things: Vec<Thing>, sun: Sun, lamps: Vec<Lamp>) -> Capture {
     let mut all = floor_of(Material::default());
     all.extend(things);
-    let snapshot = Snapshot { things: all, sun, lamps, ..Snapshot::default() };
+    let snapshot = Snapshot { things: all, sun, lamps, ..seen() };
     let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
     let camera = Camera::looking_at([0.0, 14.0, 0.01], [0.0, 0.0, 0.0], 60.0);
     offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture")
@@ -240,7 +247,7 @@ fn the_sun_casts_shadows_that_soften_with_distance() {
 fn a_lamp_lights_what_it_sees_and_its_own_glow_is_not_in_the_way() {
     let mut offscreen = open();
     let night = Sun { colour: [0.0; 3], ..Sun::default() };
-    let lamp = Lamp { position: [0.0, 1.5, 0.0], colour: [1.0; 3], strength: 4.0, reach: 8.0, size: 0.1 };
+    let lamp = Lamp { position: [0.0, 1.5, 0.0], colour: [1.0; 3], strength: 4.0, reach: 8.0, size: 0.1, ..Lamp::default() };
     // A bulb that glows where the lamp is, and a wall to the east of it.
     let mut bulb = thing(8, [0.0, 1.5, 0.0], 0.4, [0.0; 3]);
     bulb.shape = Shape::Ball;
@@ -252,5 +259,251 @@ fn a_lamp_lights_what_it_sees_and_its_own_glow_is_not_in_the_way() {
     assert!(west > behind + 30, "lit {west}, behind the wall {behind}");
     // Past its reach only the light from all round is left, as behind the wall.
     assert!(west > far + 30 && far.abs_diff(behind) < 12, "{west} {behind} {far}");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn a_cone_lamp_lights_only_where_it_points() {
+    let mut offscreen = open();
+    let night = Sun { colour: [0.0; 3], ..Sun::default() };
+    let torch = Lamp {
+        position: [0.0, 3.0, 0.0],
+        colour: [1.0; 3],
+        strength: 6.0,
+        reach: 20.0,
+        size: 0.05,
+        aim: [0.0, -1.0, 0.0],
+        cone: 60.0,
+        soft: 0.0,
+    };
+    let dark = lit_floor(&mut offscreen, Vec::new(), night, Vec::new());
+    // Straight down from 3 m: a round patch 1.7 m across the middle.
+    let down = lit_floor(&mut offscreen, Vec::new(), night, vec![torch]);
+    assert!(floor_at(&down, 0.0, 0.0) > floor_at(&dark, 0.0, 0.0) + 60);
+    for x in [-4.0, 4.0] {
+        assert!(floor_at(&down, x, 0.0).abs_diff(floor_at(&dark, x, 0.0)) < 12, "lit at {x} m");
+    }
+    // Turned to the east, it leaves the west dark.
+    let east = lit_floor(&mut offscreen, Vec::new(), night, vec![Lamp { aim: [1.0, -1.0, 0.0], ..torch }]);
+    let (ahead, behind) = (floor_at(&east, 3.0, 0.0), floor_at(&east, -3.0, 0.0));
+    assert!(ahead > behind + 40, "ahead {ahead}, behind {behind}");
+    // A soft cone fades: more values between lit and dark along a line out of the patch.
+    let between = |picture: &Capture| {
+        let (lit, unlit) = (floor_at(picture, 0.0, 0.0), floor_at(&dark, 0.0, 0.0));
+        (0..20).map(|i| floor_at(picture, i as f32 * 0.12, 0.0)).filter(|&v| v > unlit + 15 && v + 25 < lit).count()
+    };
+    let soft = lit_floor(&mut offscreen, Vec::new(), night, vec![Lamp { soft: 1.0, ..torch }]);
+    assert!(between(&soft) >= between(&down) + 3, "soft {}, hard {}", between(&soft), between(&down));
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+/// The colour of the floor at a place on it, in m from the middle of a `lit_floor` picture.
+fn colour_at(capture: &Capture, x: f32, z: f32) -> [u8; 3] {
+    let pixels = 256.0 / (2.0 * 14.0 * 30.0_f32.to_radians().tan());
+    pixel(capture, (128.0 + x * pixels) as u32, (64.0 + z * pixels) as u32)
+}
+
+#[test]
+fn light_bounces_off_what_the_sun_hits_and_not_into_the_shut_in() {
+    let mut offscreen = open();
+    // The sun low in the west on a red wall that faces it, east of the middle.
+    let sun = Sun { towards: [-1.0, 1.0, 0.0], ..Sun::default() };
+    let mut wall = block([1.0, 1.5, 0.0], [0.5, 3.0, 4.0]);
+    wall.colour = [1.0, 0.05, 0.05];
+    let picture = lit_floor(&mut offscreen, vec![wall], sun, Vec::new());
+    let (near, far) = (colour_at(&picture, 0.3, 0.0), colour_at(&picture, -5.0, 0.0));
+    let redness = |c: [u8; 3]| i32::from(c[0]) - i32::from(c[1]);
+    assert!(redness(near) > redness(far) + 12, "near the wall {near:?}, away from it {far:?}");
+
+    // Under a wide low roof less of the sky reaches the floor.
+    let night = Sun { colour: [0.0; 3], ..Sun::default() };
+    let roof = block([4.0, 1.0, 0.0], [5.0, 0.2, 8.0]);
+    let mut capture = lit_floor(&mut offscreen, vec![roof], night, Vec::new());
+    let open_floor = colour_at(&capture, -4.0, 0.0);
+    // Seen from a low eye, under the roof's edge.
+    let mut things = floor_of(Material::default());
+    things.push(block([4.0, 1.0, 0.0], [5.0, 0.2, 8.0]));
+    let snapshot = Snapshot { things, sun: night, ..seen() };
+    let drawn = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+    let camera = Camera::looking_at([-2.0, 0.5, 0.0], [4.0, 0.0, 0.0], 60.0);
+    capture = offscreen.capture(&drawn, &camera, SIZE, Look::Lit).expect("a picture");
+    let under = pixel(&capture, 128, 70);
+    assert!(u32::from(under[2]) * 2 < u32::from(open_floor[2]), "under the roof {under:?}, open {open_floor:?}");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn a_mirror_shows_what_stands_on_it() {
+    let mut offscreen = open();
+    let mirror = Material { roughness: 0.02, metal: 1.0, ..Material::default() };
+    let mut things = floor_of(mirror);
+    let mut green = block([0.0, 1.0, -2.0], [2.0, 2.0, 1.0]);
+    green.colour = [0.05, 0.8, 0.05];
+    things.push(green);
+    let snapshot = Snapshot { things, ..seen() };
+    let drawn = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+    let camera = Camera::looking_at([0.0, 2.0, 4.0], [0.0, 0.0, -0.5], 60.0);
+    let capture = offscreen.capture(&drawn, &camera, SIZE, Look::Lit).expect("a picture");
+    // The floor in front of the box shows the box; beside it, the sky.
+    let (before, beside) = (pixel(&capture, 128, 70), pixel(&capture, 20, 70));
+    assert!(before[1] > before[2].saturating_add(40), "{before:?}");
+    assert!(beside[2] >= beside[1], "{beside:?}");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+/// How near two pictures are, in dB; higher is nearer.
+fn likeness(one: &Capture, other: &Capture) -> f64 {
+    let (one_pixels, other_pixels) = (one.image.pixels.as_chunks::<4>().0, other.image.pixels.as_chunks::<4>().0);
+    let pairs = one_pixels.iter().zip(other_pixels);
+    let squared: f64 = pairs.flat_map(|(a, b)| (0..3).map(move |i| f64::from(a[i].abs_diff(b[i])).powi(2))).sum();
+    let mean = squared / (one.image.pixels.len() / 4 * 3) as f64;
+    10.0 * (255.0 * 255.0 / mean.max(1e-9)).log10()
+}
+
+#[test]
+fn the_picture_is_close_to_the_one_worked_out_the_slow_way() {
+    let mut offscreen = open();
+    let red = |mut t: Thing| {
+        t.colour = [0.8, 0.1, 0.1];
+        t
+    };
+    let glossy = Material { roughness: 0.15, metal: 1.0, ..Material::default() };
+    let mut mirror = block([-2.5, 0.8, -1.0], [1.5, 1.6, 0.3]);
+    mirror.material = glossy;
+    let mut things = floor_of(Material::default());
+    things.extend([red(block([1.5, 1.2, -1.0], [0.4, 2.4, 3.0])), block([0.0, 2.2, -2.0], [5.0, 0.2, 2.0]), mirror]);
+    let lamps = vec![
+        Lamp { position: [-0.5, 1.6, -1.5], colour: [1.0, 0.8, 0.5], strength: 3.0, reach: 10.0, size: 0.2, ..Lamp::default() },
+        Lamp { position: [3.0, 1.0, 1.0], colour: [0.4, 0.6, 1.0], strength: 2.0, reach: 8.0, size: 0.1, ..Lamp::default() },
+    ];
+    let camera = Camera::looking_at([0.0, 4.0, 6.0], [0.0, 0.5, -1.0], 60.0);
+    // By day and by night.
+    for hour in [15.0, 22.0] {
+        let (sun, night) = valkyrie_render::daylight(hour);
+        let sky = valkyrie_render::Sky { night, ..Default::default() };
+        let snapshot = Snapshot { things: things.clone(), lamps: lamps.clone(), sun, sky, ..seen() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let truth = offscreen.capture_reference(&picture, &camera, SIZE).expect("a reference");
+        let fast = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+        let near = likeness(&truth, &fast);
+        println!("hour {hour}: {near:.2} dB");
+        if let Ok(folder) = std::env::var("VALKYRIE_PICTURE_DUMP") {
+            std::fs::write(format!("{folder}/truth-{hour}.png"), truth.image.to_png()).unwrap();
+            std::fs::write(format!("{folder}/fast-{hour}.png"), fast.image.to_png()).unwrap();
+            let mut difference = truth.image.clone();
+            let found = fast.image.pixels.as_chunks::<4>().0;
+            for (d, f) in difference.pixels.as_chunks_mut::<4>().0.iter_mut().zip(found) {
+                (0..3).for_each(|i| d[i] = d[i].abs_diff(f[i]).saturating_mul(8));
+            }
+            std::fs::write(format!("{folder}/diff-{hour}.png"), difference.to_png()).unwrap();
+        }
+        // Spike 5's bar: 36.5 dB against its reference with bounce light.
+        assert!(near >= 36.5, "at hour {hour} only {near:.2} dB");
+    }
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn water_foams_where_it_is_shallow() {
+    let mut offscreen = open();
+    let water = Material { waves: 0.05, ..Material::default() };
+    let mut sea = block([0.0, -0.5, 0.0], [30.0, 1.0, 30.0]);
+    (sea.colour, sea.material) = ([0.0, 0.05, 0.08], water);
+    // A bank that comes to 10 cm under the surface, east of the middle.
+    let bank = block([5.0, -0.6, 0.0], [6.0, 1.0, 6.0]);
+    let snapshot = Snapshot { things: vec![sea, bank], ..seen() };
+    let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+    let camera = Camera::looking_at([0.0, 14.0, 0.01], [0.0, 0.0, 0.0], 60.0);
+    let capture = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+    // How bright the water is over the bank and over the deep, over a patch of each.
+    let patch = |x: f32| {
+        (0..100)
+            .map(|i| u32::from(colour_at(&capture, x + (i % 10) as f32 * 0.2, (i / 10) as f32 * 0.2 - 1.0)[0]))
+            .sum::<u32>()
+            / 100
+    };
+    let (shallow, deep) = (patch(3.5), patch(-6.0));
+    assert!(shallow > deep + 40, "shallow {shallow}, deep {deep}");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+/// How bright the whole picture is, 0 to 255.
+fn brightness(capture: &Capture) -> u32 {
+    let pixels = capture.image.pixels.as_chunks::<4>().0;
+    let total: u64 = pixels.iter().map(|p| u64::from(p[0]) + u64::from(p[1]) + u64::from(p[2])).sum();
+    (total / (pixels.len() as u64 * 3)) as u32
+}
+
+fn through(offscreen: &mut Offscreen, snapshot: &Snapshot) -> Capture {
+    let picture = Blender::default().picture(offscreen.shapes(), snapshot, snapshot, 1.0);
+    let camera = Camera::looking_at([0.0, 4.0, 6.0], [0.0, 0.5, -1.0], 60.0);
+    offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture")
+}
+
+#[test]
+fn the_eye_settles_on_how_bright_the_place_is() {
+    let mut offscreen = open();
+    let with = |hour: f32, exposure| {
+        let (sun, night) = valkyrie_render::daylight(hour);
+        let sky = valkyrie_render::Sky { night, ..Default::default() };
+        let lens = Lens { exposure, ..PLAIN };
+        Snapshot { things: floor_of(Material::default()), sun, sky, lens, ..Snapshot::default() }
+    };
+    let mut at = |hour, exposure| brightness(&through(&mut offscreen, &with(hour, exposure)));
+    let (noon, night) = (at(12.0, Some(1.0)), at(23.0, Some(1.0)));
+    let (noon_seen, night_seen) = (at(12.0, None), at(23.0, None));
+    // Glare is taken down and the night is brought up, though it stays night.
+    assert!(noon_seen + 10 < noon, "noon {noon} seen as {noon_seen}");
+    assert!(night_seen > night + 10, "night {night} seen as {night_seen}");
+    assert!(night_seen + 40 < noon_seen, "night {night_seen}, noon {noon_seen}");
+    // Nothing is left over from the picture before.
+    assert_eq!(at(12.0, None), noon_seen);
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn bright_things_spill_a_glow_around_them() {
+    let mut offscreen = open();
+    let mut lamp = block([0.0, 1.0, -1.0], [1.0, 1.0, 1.0]);
+    (lamp.colour, lamp.material) = ([0.0; 3], Material { glow: [30.0, 20.0, 10.0], ..Material::default() });
+    let night = Sun { colour: [0.0; 3], ..Sun::default() };
+    let mut at = |bloom| {
+        let lens = Lens { bloom, ..PLAIN };
+        let things = vec![lamp];
+        let sky = valkyrie_render::Sky { night: 1.0, ..Default::default() };
+        through(&mut offscreen, &Snapshot { things, sun: night, sky, lens, ..Snapshot::default() })
+    };
+    let (without, with) = (at(0.0), at(0.3));
+    // Just beside the box.
+    let edge = (0..SIZE[0]).find(|&x| without.ids[(SIZE[0] * 64 + x) as usize] != 0).expect("the box is seen");
+    let (dark, spilled) = (pixel(&without, edge - 6, 64), pixel(&with, edge - 6, 64));
+    assert!(spilled[0] > dark[0].saturating_add(30), "{dark:?} {spilled:?}");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn a_moving_thing_smears_along_its_way_when_asked_to() {
+    let mut offscreen = open();
+    let mut box_of = block([0.0, 1.0, -1.0], [0.6, 1.0, 0.6]);
+    (box_of.colour, box_of.material) = ([1.0, 1.0, 1.0], Material { unlit: false, ..Material::default() });
+    let before = Snapshot { things: vec![box_of], tick: 0, ..seen() };
+    let mut moved = box_of;
+    moved.position[0] = 1.5;
+    let mut at = |motion_blur| {
+        let lens = Lens { motion_blur, ..PLAIN };
+        let after = Snapshot { things: vec![moved], tick: 1, lens, ..Snapshot::default() };
+        // The box was last drawn where it was before.
+        let mut blender = Blender::default();
+        blender.picture(offscreen.shapes(), &before, &before, 1.0);
+        let picture = blender.picture(offscreen.shapes(), &before, &after, 1.0);
+        let camera = Camera::looking_at([0.0, 1.0, 5.0], [0.0, 1.0, -1.0], 60.0);
+        offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture")
+    };
+    let (sharp, smeared) = (at(0.0), at(1.0));
+    // Where the box's left edge is now, against the sky.
+    let edge = (0..SIZE[0]).find(|&x| sharp.ids[(SIZE[0] * 64 + x) as usize] != 0).expect("the box is seen");
+    let apart = |c: &Capture| pixel(c, edge + 2, 64)[0].abs_diff(pixel(c, edge - 2, 64)[0]);
+    assert!(apart(&sharp) > 30, "{}", apart(&sharp));
+    assert!(apart(&smeared) < apart(&sharp) * 2 / 3, "{} {}", apart(&smeared), apart(&sharp));
     assert!(offscreen.messages().unwrap().is_empty());
 }

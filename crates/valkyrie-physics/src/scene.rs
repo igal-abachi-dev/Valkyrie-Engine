@@ -90,10 +90,10 @@ impl Scene {
     }
 
     /// The handle of the new body, or `None` when PhysX cannot make its shape.
-    pub fn add_body(&mut self, body: &ffi::Body, shape: &ffi::Shape) -> Option<i32> {
-        // SAFETY: the caller's shape points into slices of the lengths it states, which live
-        // through this call; the shim copies what it keeps.
-        let handle = unsafe { ffi::vp_add_body(self.raw(), body, shape) };
+    pub fn add_body(&mut self, body: &ffi::Body, shape: &ffi::Shape, parts: &[ffi::Part]) -> Option<i32> {
+        // SAFETY: the caller's shapes point into slices of the lengths they state, which live
+        // through this call, and the parts are as many as said; the shim copies what it keeps.
+        let handle = unsafe { ffi::vp_add_body(self.raw(), body, shape, parts.as_ptr(), parts.len() as u32) };
         (handle >= 0).then_some(handle)
     }
 
@@ -158,12 +158,14 @@ impl Scene {
         ragdoll: i32,
         body: &ffi::Body,
         shape: &ffi::Shape,
+        parts: &[ffi::Part],
         parent: Option<(i32, &ffi::Joint)>,
     ) -> Option<i32> {
         let (parent, joint) = parent.map_or((-1, std::ptr::null()), |(p, j)| (p, std::ptr::from_ref(j)));
         // SAFETY: as for `add_body`; `parent` is a link handle of the same ragdoll, and the joint,
         // if any, lives through the call.
-        let handle = unsafe { ffi::vp_add_link(self.raw(), ragdoll, body, shape, parent, joint) };
+        let (parts, count) = (parts.as_ptr(), parts.len() as u32);
+        let handle = unsafe { ffi::vp_add_link(self.raw(), ragdoll, body, shape, parts, count, parent, joint) };
         (handle >= 0).then_some(handle)
     }
 
@@ -345,7 +347,7 @@ mod tests {
             rows: 0,
             spacing: 0.0,
         };
-        assert!(first.add_body(&body, &shape).is_none());
+        assert!(first.add_body(&body, &shape, &[]).is_none());
         assert_eq!(second.complaint(), None, "the other world heard of it");
         let (said, about) = first.complaint().expect("PhysX says why");
         assert!(!said.is_empty());

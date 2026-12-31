@@ -656,3 +656,105 @@ fn a_rule_on_a_field_that_is_gone_fails_as_a_rule() {
     let journal = s.journal().to_text();
     assert!(s.replay(&journal).unwrap().difference.is_none());
 }
+
+#[test]
+fn undo_leaves_another_callers_change_alone_unless_forced() {
+    let mut s = session();
+    let (alice, bob) = (Caller::local("alice"), Caller::local("bob"));
+    let lamp = json!({"op": "spawn", "components": {"Lamp": {}}});
+    tool(&mut s, &alice, "edit", json!({"label": "a lamp", "commands": [lamp]})).unwrap();
+    let with = s.world().state_hash();
+    let refused = Err(vec!["api.others_change".to_string()]);
+    assert_eq!(tool(&mut s, &bob, "undo", json!({})), refused);
+    assert_eq!(s.world().state_hash(), with);
+    assert_eq!(tool(&mut s, &bob, "undo", json!({"force": true})).unwrap()["label"], "a lamp");
+    // It is still Alice's change that Bob would make again.
+    assert_eq!(tool(&mut s, &bob, "redo", json!({})), refused);
+    assert_eq!(tool(&mut s, &alice, "redo", json!({})).unwrap()["label"], "a lamp");
+    assert_eq!(s.world().state_hash(), with);
+    assert_eq!(s.verify(0).unwrap().difference, None);
+}
+
+#[test]
+fn restore_goes_back_to_a_tick_and_the_session_goes_on_from_there() {
+    let mut s = session();
+    let drifting = json!({"op": "spawn", "components": {"Drift": {"step": 0.1}, "Transform": {}}});
+    ok(&mut s, "edit", json!({"commands": [drifting.clone()]}));
+    ok(&mut s, "step", json!({"ticks": 70}));
+    let then = ok(&mut s, "step", json!({"ticks": 25}))["hash"].clone();
+    ok(&mut s, "edit", json!({"label": "another", "commands": [drifting]}));
+    let later = ok(&mut s, "step", json!({"ticks": 60}))["hash"].clone();
+
+    // To between two checkpoints, with a command given at that very tick.
+    let back = ok(&mut s, "restore", json!({"tick": 95}));
+    assert_eq!((back["tick"].clone(), s.tick(), s.world().len()), (json!(95), 95, 2));
+    assert!(s.checkpoints().iter().all(|&t| t <= 95), "{:?}", s.checkpoints());
+    // Going on gives the same ticks as before, and the journal tells of no others.
+    assert_eq!(ok(&mut s, "step", json!({"ticks": 60}))["hash"], later);
+    assert_eq!(s.verify(0).unwrap().difference, None);
+    assert_eq!(s.journal().ticks(), 155);
+
+    // Before the second command: it is gone, and there is nothing of it to take back.
+    ok(&mut s, "restore", json!({"tick": 94}));
+    assert_eq!(s.world().len(), 1);
+    // The same tick 95 as the first time, when the second command was not yet given.
+    assert_eq!(ok(&mut s, "step", json!({"ticks": 1}))["hash"], then);
+    assert_eq!(s.undo_labels().0.len(), 1);
+    assert_eq!(s.verify(0).unwrap().difference, None);
+
+    let ahead = tool(&mut s, &Caller::local("me"), "restore", json!({"tick": 500}));
+    assert_eq!(ahead, Err(vec!["api.no_such_tick".to_string()]));
+}
+
+#[test]
+fn restore_does_not_forget_another_callers_change_unless_forced() {
+    let mut s = session();
+    let (alice, bob) = (Caller::local("alice"), Caller::local("bob"));
+    tool(&mut s, &alice, "step", json!({"ticks": 10})).unwrap();
+    let lamp = json!({"op": "spawn", "components": {"Lamp": {}}});
+    tool(&mut s, &bob, "edit", json!({"commands": [lamp]})).unwrap();
+    tool(&mut s, &alice, "step", json!({"ticks": 10})).unwrap();
+    let refused = tool(&mut s, &alice, "restore", json!({"tick": 5}));
+    assert_eq!(refused, Err(vec!["api.others_change".to_string()]));
+    assert_eq!((s.tick(), s.world().len()), (20, 1));
+    // Back to the tick of the change keeps it.
+    tool(&mut s, &alice, "restore", json!({"tick": 10})).unwrap();
+    assert_eq!(s.world().len(), 1);
+    tool(&mut s, &alice, "restore", json!({"tick": 5, "force": true})).unwrap();
+    assert_eq!((s.tick(), s.world().len()), (5, 0));
+}
+
+/// Panics when there is a lamp of more than 100 W.
+struct Fuse;
+
+impl Game for Fuse {
+    fn name(&self) -> &str {
+        "fuse"
+    }
+
+    fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
+        world.register::<Lamp>().map(drop)
+    }
+
+    fn systems(&self, schedule: &mut Schedule) {
+        let fuse = |mut lamps: Query<&Lamp>| {
+            lamps.for_each_page(|page| assert!(page.iter().all(|l| l.watts <= 100.0), "blown"));
+        };
+        schedule.add("fuse", fuse).in_stage(Stage::Game);
+    }
+}
+
+#[test]
+fn after_a_panic_restore_brings_the_session_back() {
+    let mut s = Session::new(Settings::default(), Arc::new(Fuse), Vec::new()).unwrap();
+    ok(&mut s, "step", json!({"ticks": 10}));
+    let strong = json!({"op": "spawn", "components": {"Lamp": {"watts": 500}}});
+    ok(&mut s, "edit", json!({"commands": [strong]}));
+    let me = Caller::local("me");
+    assert_eq!(tool(&mut s, &me, "step", json!({})), Err(vec!["engine.system_panicked".to_string()]));
+    assert_eq!(tool(&mut s, &me, "step", json!({})), Err(vec!["engine.stopped".to_string()]));
+    ok(&mut s, "restore", json!({"tick": 9}));
+    assert_eq!(ok(&mut s, "step", json!({"ticks": 5}))["ran"], 5);
+    assert_eq!(s.world().len(), 0);
+    assert_eq!(s.verify(0).unwrap().difference, None);
+}

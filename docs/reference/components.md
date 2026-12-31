@@ -93,6 +93,17 @@ Which other shapes a shape touches. Without it, it is in layer 0 and touches eve
 | `layer` | U32 | 1 | 0.0 to 31.0 | The layer this shape is in, 0 to 31. |
 | `ignores` | U32 | 1 |  | One bit for each layer this shape passes through: bit 3 is layer 3. |
 
+## Daylight
+
+The time of day and the weather. Of several, the one with the lowest ID counts; without one it is a little after ten in the morning for good.  ``` let day = valkyrie_engine::Daylight::default(); assert_eq!((day.hour, day.day_minutes), (10.0, 0.0)); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `hour` | F32 | h | 0.0 to 24.0 | The hour at tick 0: the sun rises at 6, is highest at 12 and sets at 18. |
+| `day_minutes` | F32 | min | 0.0 to 100000.0 | How many minutes of play a whole day takes. 0: the sun stands still. |
+| `clouds` | F32 | 1 | 0.0 to 1.0 | How much of the sky clouds cover. |
+| `fog` | F32 | 1/m | 0.0 to 0.1 | The share of light the air takes in each metre near the ground: 0.0002 a clear day. |
+
 ## Differentials
 
 How engine torque reaches the wheels: up to four differentials.  ``` use valkyrie_vehicle::Differentials;  assert_eq!(Differentials::default().count, 0); // nothing is driven ``` Version 1.
@@ -218,6 +229,15 @@ Holds two bodies together. Version 1.
 | `no_contact` | Bool |  |  | The two bodies pass through each other. They touch unless this is set. |
 | `broken` | Bool |  |  | Set by physics when it has broken. Clear it to mend it. |
 
+## JointSpring
+
+Makes a [`DistanceJoint`] give: past its distances it pulls back like a spring instead of holding firm. With `min` equal to `max` that distance is the spring's length.  PhysX can report a small [`Velocity`](crate::Velocity) (under 0.1 m/s in our test) for a weight that hangs still on a spring. Judge rest by its place, not its speed.  ``` use valkyrie_physics::JointSpring;  // A 10 kg weight stretches this one 98 mm. let spring = JointSpring { stiffness: 1000.0, damping: 100.0 }; assert!(spring.stiffness > 0.0); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `stiffness` | F32 | N/m | 0.0 to  | Pull for each metre past the distance; 0 holds firm as without a spring. |
+| `damping` | F32 | N*s/m | 0.0 to  | Pull against each metre a second. |
+
 ## Lamp
 
 A light. Version 1.
@@ -239,6 +259,36 @@ How a motorcycle keeps its balance and leans into turns.  ``` use valkyrie_vehic
 | `integration_decay` | F32 | 1/s | 0.0 to  | How fast that correction is forgotten in the air. |
 | `smoothing` | F32 | 1 | 0.0 to 1.0 | Smoothing of the wanted lean, 0 to 1. |
 
+## Lens
+
+What the eye or the camera does to the light. Of several, the one with the lowest ID counts.  ``` let lens = valkyrie_engine::Lens::default(); assert_eq!((lens.exposure, lens.motion_blur), (0.0, 0.0)); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `exposure` | F32 | 1 | 0.0 to 100.0 | What the light is multiplied by. 0: it follows how bright the place is. |
+| `motion_blur` | F32 | 1 | 0.0 to 1.0 | How much of a frame's movement a moving thing smears over. 0: nothing smears. |
+| `bloom` | F32 | 1 | 0.0 to 1.0 | How much of the light spreads into a glow around bright things. 0: none does. |
+
+## Light
+
+A lamp: light that shines from the entity's place in every direction.  ``` let lamp = valkyrie_engine::Light::default(); assert_eq!((lamp.strength, lamp.reach), (8.0, 15.0)); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `colour` | Array(F32, 3) | 1 | 0.0 to 1.0 | Red, green and blue of its light. |
+| `strength` | F32 | 1 | 0.0 to 10000.0 | How bright a white wall 1 m away is; 1 is as bright as the sun makes it. |
+| `reach` | F32 | m | 0.1 to 100.0 | How far its light goes. |
+| `size` | F32 | m | 0.0 to 5.0 | The radius of what glows: larger makes softer shadows. |
+
+## LockedAxes
+
+Directions a moving body cannot go or turn, in the world's axes: a side-on fighter keeps to its plane with `position: [false, false, true]` and `rotation: [true, true, false]`. Not for the pieces of a ragdoll.  ``` use valkyrie_physics::LockedAxes;  let upright = LockedAxes { rotation: [true, false, true], ..LockedAxes::default() }; assert!(upright.rotation[0] && !upright.position[0]); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `position` | Array(Bool, 3) |  |  | It cannot move along x, y or z. |
+| `rotation` | Array(Bool, 3) |  |  | It cannot turn about x, y or z. |
+
 ## MassProperties
 
 Where the weight of a body sits and how hard it is to turn, when its shape alone does not say: a car is heavy low down. Only with a `RigidBody`. Version 1.
@@ -258,6 +308,7 @@ What a [`Model`] is made of, beside its colour. Without one it is a plain matt s
 | `metal` | F32 | 1 | 0.0 to 1.0 | 0 for what is not metal, 1 for metal. |
 | `glow` | Array(F32, 3) | 1 | 0.0 to 1000.0 | Light it gives off: red, green and blue; 1 is as bright as a white wall in the sun. |
 | `vary` | F32 | 1 | 0.0 to 1.0 | How much colour and glow differ from one such thing to the next: windows of a street, each with `vary` 0.5, are up to half as bright again or half as dim. |
+| `waves` | F32 | m | 0.0 to 2.0 | Water: how high its waves are. 0 is not water. The model's colour is that of the deep; where something lies close below the surface, it foams. |
 
 ## MeshShape
 

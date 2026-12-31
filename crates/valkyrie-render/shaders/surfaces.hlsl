@@ -14,6 +14,7 @@ struct Constants
     uint ids;
     uint materials;
     uint scene;
+    uint world; // for what lies under water
     uint colour;
     uint normal;
     uint extra;
@@ -196,8 +197,40 @@ void surfaces(uint3 id : SV_DispatchThreadID)
         StructuredBuffer<Scene> scenes = ResourceDescriptorHeap[c.scene];
         Scene s = scenes[0];
         float2 place_of = at[0].xz + s.eye_world.xz;
-        normal = wave_normal(place_of, s.seconds, m.waves, seen_at * 2 * length(f.view.right.xyz) / f.width);
-        roughness = max(roughness * 0.1, 0.02);
+        // Seen at a slant, a pixel covers that much more water.
+        float away = seen_at * length(ray);
+        float slant = max(abs(normalize(at[0] - f.view.eye.xyz).y), 0.03);
+        float pixel = away * 2 * length(f.view.right.xyz) / f.width / slant;
+        normal = wave_normal(place_of, s.seconds, m.waves, pixel);
+        // What is too small to draw as waves still spreads the reflection.
+        roughness = clamp(0.02 + pixel * 0.02, 0.02, 0.2);
+    }
+
+    // Water shows foam where something lies close below it, breaking up and closing again.
+    float foam = 0;
+    if (m.waves > 0 && face.y > 0.7)
+    {
+        StructuredBuffer<Scene> scenes = ResourceDescriptorHeap[c.scene];
+        Scene s = scenes[0];
+        RaytracingAccelerationStructure world = ResourceDescriptorHeap[c.world];
+        RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_OPAQUE> query;
+        RayDesc down;
+        down.Origin = at[0] - float3(0, 0.005, 0);
+        down.Direction = float3(0, -1, 0);
+        down.TMin = 0;
+        down.TMax = 0.6;
+        query.TraceRayInline(world, RAY_FLAG_NONE, 1, down);
+        query.Proceed();
+        if (query.CommittedStatus() != COMMITTED_NOTHING)
+        {
+            float shallow = 1 - query.CommittedRayT() / 0.6;
+            float2 where = at[0].xz + s.eye_world.xz;
+            float broken = 0.5 + 0.5 * sin(where.x * 5.3 + s.seconds * 1.7 + sin(where.y * 3.1))
+                                     * sin(where.y * 4.7 - s.seconds * 1.3 + sin(where.x * 2.3));
+            foam = saturate(shallow * 1.6 - broken * 0.7);
+        }
+        colour = lerp(colour, 0.75, foam);
+        roughness = lerp(roughness, 0.9, foam);
     }
 
     float3 glow = m.glow;
@@ -211,7 +244,7 @@ void surfaces(uint3 id : SV_DispatchThreadID)
 
     out_colour[id.xy] = float4(sqrt(saturate(colour)), saturate(roughness));
     out_normal[id.xy] = pack_normal(normal);
-    out_extra[id.xy] = float4(saturate(metal), saturate(open_sky), m.unlit, m.waves > 0);
+    out_extra[id.xy] = float4(saturate(metal), saturate(open_sky), m.unlit, m.waves > 0 && foam < 0.5);
     out_glow[id.xy] = float4(glow, 0);
     out_distance[id.xy] = seen_at;
 }

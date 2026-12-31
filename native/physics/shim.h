@@ -47,8 +47,17 @@ typedef struct {
     float mass, density, linear_damping, angular_damping;
     float friction, restitution;
     uint32_t layer, ignores;
+    uint32_t locks;               // PxRigidDynamicLockFlag bits
     float centre[3], inertia[3];  // of mass, used when inertia is not zero
 } vp_body;
+
+// One more shape of a body, with its own surface and layers.
+typedef struct {
+    vp_shape shape;
+    vp_pose pose;  // on the body
+    float friction, restitution;
+    uint32_t layer, ignores;
+} vp_part;
 
 enum { VP_FIXED, VP_HINGE, VP_SLIDER, VP_BALL, VP_DISTANCE };
 
@@ -59,6 +68,7 @@ typedef struct {
     vp_pose frame_first, frame_second;
     float lower, upper;         // hinge (rad), slider (m), distance (m); ball: upper is the cone
     float motor_speed, motor_force;
+    float stiffness, damping;   // distance: a spring past its limits; 0 holds firm
     float break_force, break_torque;
     uint32_t contact;           // the two bodies touch each other
 } vp_joint;
@@ -161,7 +171,8 @@ void vp_say(vp_scene*, uint32_t severity, const char* text);
 uint32_t vp_errors(vp_scene*, char* out, uint32_t capacity, uint64_t* key);
 
 // Returns a handle of 0 or more, or -1 when the shape cannot be made (see vp_errors).
-int32_t vp_add_body(vp_scene*, const vp_body*, const vp_shape*);
+// The body, its own shape, and `part_count` more shapes at their places on it.
+int32_t vp_add_body(vp_scene*, const vp_body*, const vp_shape*, const vp_part* parts, uint32_t part_count);
 void vp_remove_body(vp_scene*, int32_t handle);
 void vp_set_pose(vp_scene*, int32_t handle, const vp_pose*);
 void vp_set_velocity(vp_scene*, int32_t handle, const float linear[3], const float angular[3]);
@@ -182,7 +193,8 @@ void vp_impulse(vp_scene*, int32_t handle, const float linear[3], const float an
 int32_t vp_begin_ragdoll(vp_scene*);
 // `joint` is null for the first link, the root. Its first body is this link and its second the
 // parent; its kind is VP_FIXED, VP_HINGE or VP_BALL. Returns a body handle, or -1.
-int32_t vp_add_link(vp_scene*, int32_t ragdoll, const vp_body*, const vp_shape*, int32_t parent, const vp_joint* joint);
+int32_t vp_add_link(vp_scene*, int32_t ragdoll, const vp_body*, const vp_shape*, const vp_part* parts,
+                    uint32_t part_count, int32_t parent, const vp_joint* joint);
 void vp_end_ragdoll(vp_scene*, int32_t ragdoll);
 
 int32_t vp_add_joint(vp_scene*, const vp_joint*);

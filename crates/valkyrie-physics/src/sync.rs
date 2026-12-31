@@ -7,12 +7,12 @@
 use crate::components::*;
 use crate::events::{Contact, JointBroke, Pair, Remembered, TriggerEvent};
 use crate::ffi;
-use crate::joints::{BallJoint, DistanceJoint, HingeJoint, Joint, Ragdoll, SliderJoint};
+use crate::joints::{BallJoint, DistanceJoint, HingeJoint, Joint, JointSpring, Ragdoll, SliderJoint};
 use crate::scene::Scene;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use valkyrie_core::{Error, Origin, Quat, Result, StableId, ThreadPool, Vec3, WorldPos};
+use valkyrie_core::{Error, Hasher64, Origin, Quat, Result, StableId, ThreadPool, Vec3, WorldPos};
 use valkyrie_ecs::{Changed, Component, Events, With, Without, World};
 use valkyrie_scene::{GlobalTransform, Parent, Transform};
 
@@ -37,10 +37,25 @@ struct Make {
     scale: [f32; 3],
     body: Option<RigidBody>,
     mass: MassProperties,
+    locks: LockedAxes,
     surface: Surface,
     layers: CollisionLayers,
     trigger: bool,
     limb: Option<Limb>,
+}
+
+/// A shape of a child without a body of its own: one more shape of the body above it.
+#[derive(Clone, Copy, PartialEq)]
+struct Part {
+    id: StableId,
+    geometry: Geometry,
+    /// In the world: the body's size times its own.
+    scale: [f32; 3],
+    /// On the body.
+    position: [f32; 3],
+    rotation: [f32; 4],
+    surface: Surface,
+    layers: CollisionLayers,
 }
 
 /// What the World held for a body when PhysX last agreed with it.
@@ -56,12 +71,15 @@ struct Wanted {
     id: StableId,
     make: Make,
     held: Held,
+    /// Its further shapes, in the order of their IDs. A change to them makes the body again.
+    parts: Vec<Part>,
 }
 
 pub(crate) struct Tracked {
     id: StableId,
     handle: i32,
     make: Make,
+    parts: Vec<Part>,
     held: Held,
     /// Set while a gravity area other than the world's acts on it.
     local_gravity: Option<[f32; 3]>,
@@ -161,6 +179,10 @@ fn ragdolls(world: &mut World, wanted: &mut [Wanted]) -> Result<()> {
         let Some(body) = w.make.body else {
             return Err(not_a_ragdoll(piece, "a ragdoll's piece is part of the fixed world", "give it a RigidBody"));
         };
+        if w.make.locks != LockedAxes::default() {
+            let message = "a ragdoll's piece cannot have locked axes";
+            return Err(not_a_ragdoll(piece, message, "remove LockedAxes, or take the piece out of the Ragdoll"));
+        }
         let count = held.entry(root).or_default();
         count.0 += 1;
         count.1 += usize::from(body.kinematic);
@@ -209,6 +231,7 @@ struct JointMake {
     slider: Option<SliderJoint>,
     ball: Option<BallJoint>,
     distance: Option<DistanceJoint>,
+    spring: Option<JointSpring>,
 }
 
 struct TrackedJoint {
@@ -247,6 +270,8 @@ pub(crate) struct Cache {
     pub(crate) characters: crate::character::Characters,
     /// What the World asked for at the last copy, in ID order.
     wanted: Vec<Wanted>,
+    /// Parts, and what they hang by up to their body: moving one of these moves a shape on a body.
+    chain: BTreeSet<StableId>,
     /// When the last copy was made, if it was finished.
     seen: Option<Seen>,
     /// Bodies taken out since the last step: what they touched is over.
@@ -265,6 +290,7 @@ impl Cache {
             joints: BTreeMap::new(),
             characters: Default::default(),
             wanted: Vec::new(),
+            chain: BTreeSet::new(),
             seen: None,
             gone: BTreeSet::new(),
             stirred: BTreeSet::new(),
@@ -438,11 +464,13 @@ macro_rules! gather {
                     };
                     $wanted.push(Wanted {
                         id,
+                        parts: Vec::new(),
                         make: Make {
                             geometry: Geometry::$variant(shapes[row]),
                             scale,
                             body: bodies.as_ref().map(|b| b[row]),
                             mass: MassProperties::default(),
+                            locks: LockedAxes::default(),
                             surface: surfaces.as_ref().map_or_else(Surface::default, |s| s[row]),
                             layers: layers.as_ref().map_or_else(CollisionLayers::default, |l| l[row]),
                             trigger: triggers.is_some(),
@@ -460,8 +488,75 @@ macro_rules! gather {
     };
 }
 
-/// Every entity with a shape, in ID order.
-fn wanted(world: &mut World) -> Result<Vec<Wanted>> {
+/// Where a part is on its body: the places of the entities between them, one on the other.
+/// `hung` holds the places from the part up to, but without, the body.
+fn on_body(hung: &[Transform], body_scale: [f32; 3]) -> ([f32; 3], [f32; 4], [f32; 3]) {
+    let (mut position, mut rotation, mut scale) = (Vec3::ZERO, Quat::IDENTITY, Vec3::from(body_scale));
+    for place in hung.iter().rev() {
+        let local = Vec3::from(place.position.map(|x| x as f32));
+        position += rotation * (scale * local);
+        rotation = (rotation * Quat::from_array(place.rotation)).normalize();
+        scale *= Vec3::from(place.scale);
+    }
+    (position.to_array(), rotation.to_array(), scale.to_array())
+}
+
+/// Takes the shapes of children without a body of their own out of `wanted` and gives each to
+/// the nearest body above it. Returns the entities whose places those shapes hang by.
+fn join_parts(world: &mut World, wanted: &mut Vec<Wanted>) -> Result<BTreeSet<StableId>> {
+    let mut chain = BTreeSet::new();
+    // The bodies above, by the position of the part in `wanted`.
+    let mut found: Vec<(usize, StableId, Vec<StableId>)> = Vec::new();
+    for (at, w) in wanted.iter().enumerate() {
+        // A body is on its own, and a sensor is a thing of its own that rides along.
+        if w.make.body.is_some() || w.make.trigger {
+            continue;
+        }
+        let (mut id, mut hung) = (w.id, Vec::new());
+        while let Some(entity) = world.entity(id) {
+            let Some(parent) = world.get::<Parent>(entity) else { break };
+            // More steps than there are entities is a loop, which the scene reports.
+            if hung.len() > world.len() {
+                break;
+            }
+            hung.push(id);
+            id = parent.entity;
+            if world.entity(id).is_some_and(|e| world.get::<RigidBody>(e).is_some()) {
+                found.push((at, id, hung));
+                break;
+            }
+        }
+    }
+    let mut taken = BTreeSet::new();
+    for (at, body, hung) in found {
+        let Ok(owner) = wanted.binary_search_by_key(&body, |w| w.id) else {
+            let message = "shapes hang on it, and it has a body but no shape of its own".into();
+            let fix = "give the body a shape, or move one of its children's shapes to it";
+            return Err(wrong("physics.no_shape", body, message, fix));
+        };
+        let places: Vec<Transform> =
+            (hung.iter()).filter_map(|&i| world.entity(i).and_then(|e| world.get::<Transform>(e)).copied()).collect();
+        let (position, rotation, scale) = on_body(&places, wanted[owner].make.scale);
+        let part = &wanted[at];
+        let entity = world.entity(part.id).expect("just read");
+        // What a part does not say for itself is as its body has it.
+        let surface = world.get::<Surface>(entity).map_or(wanted[owner].make.surface, |s| *s);
+        let layers = world.get::<CollisionLayers>(entity).map_or(wanted[owner].make.layers, |l| *l);
+        let made = Part { id: part.id, geometry: part.make.geometry, scale, position, rotation, surface, layers };
+        wanted[owner].parts.push(made);
+        chain.extend(hung);
+        taken.insert(at);
+    }
+    let mut at = 0;
+    wanted.retain(|_| {
+        at += 1;
+        !taken.contains(&(at - 1))
+    });
+    Ok(chain)
+}
+
+/// Every body, in ID order, and the entities that the shapes of their parts hang by.
+fn wanted(world: &mut World) -> Result<(Vec<Wanted>, BTreeSet<StableId>)> {
     let mut parented: BTreeMap<StableId, GlobalTransform> = BTreeMap::new();
     world.query_filtered::<(StableId, &GlobalTransform), With<Parent>>()?.for_each_page(|(ids, at)| {
         parented.extend(ids.iter().copied().zip(at.iter().copied()));
@@ -485,10 +580,18 @@ fn wanted(world: &mut World) -> Result<Vec<Wanted>> {
         let message = "it has two shapes".into();
         return Err(wrong("physics.two_shapes", two[0].id, message, "give each shape an entity of its own"));
     }
+    world.query::<(StableId, &LockedAxes)>()?.for_each_page(|(ids, all)| {
+        for (id, locks) in ids.iter().zip(all) {
+            if let Ok(found) = wanted.binary_search_by_key(id, |w| w.id) {
+                wanted[found].make.locks = *locks;
+            }
+        }
+    });
+    let chain = join_parts(world, &mut wanted)?;
     for w in &wanted {
         check(w, parented.contains_key(&w.id))?;
     }
-    Ok(wanted)
+    Ok((wanted, chain))
 }
 
 fn check(w: &Wanted, parented: bool) -> Result<()> {
@@ -497,9 +600,13 @@ fn check(w: &Wanted, parented: bool) -> Result<()> {
         let message = "a moving body hangs on a parent".into();
         return Err(wrong("physics.parented_body", w.id, message, "remove its Parent, or make it kinematic"));
     }
-    if w.make.body.is_some() && matches!(w.make.geometry, Geometry::Mesh(_) | Geometry::HeightField(_)) {
+    let flat = |g: &Geometry| matches!(g, Geometry::Mesh(_) | Geometry::HeightField(_));
+    let moving = std::iter::once((w.id, &w.make.geometry)).chain(w.parts.iter().map(|p| (p.id, &p.geometry)));
+    if w.make.body.is_some()
+        && let Some((id, _)) = moving.into_iter().find(|(_, geometry)| flat(geometry))
+    {
         let message = "a mesh or a height field can only be part of the fixed world".into();
-        return Err(wrong("physics.mesh_moves", w.id, message, "remove its RigidBody, or use a box or a hull"));
+        return Err(wrong("physics.mesh_moves", id, message, "remove its RigidBody, or use a box or a hull"));
     }
     let finite = w.held.position.iter().all(|x| x.is_finite())
         && w.held.rotation.iter().chain(&w.held.velocity.linear).chain(&w.held.velocity.angular).all(|x| x.is_finite());
@@ -531,6 +638,7 @@ macro_rules! read_by_physics {
             CollisionLayers,
             Trigger,
             MassProperties,
+            LockedAxes,
             BoxShape,
             SphereShape,
             CapsuleShape,
@@ -542,6 +650,7 @@ macro_rules! read_by_physics {
             SliderJoint,
             BallJoint,
             DistanceJoint,
+            JointSpring,
             Ragdoll
         )
     };
@@ -576,6 +685,7 @@ fn wanted_one(world: &World, id: StableId) -> Option<(Wanted, bool)> {
         scale,
         body: world.get::<RigidBody>(entity).copied(),
         mass: world.get::<MassProperties>(entity).copied().unwrap_or_default(),
+        locks: world.get::<LockedAxes>(entity).copied().unwrap_or_default(),
         surface: world.get::<Surface>(entity).copied().unwrap_or_default(),
         layers: world.get::<CollisionLayers>(entity).copied().unwrap_or_default(),
         trigger: world.get::<Trigger>(entity).is_some(),
@@ -587,7 +697,7 @@ fn wanted_one(world: &World, id: StableId) -> Option<(Wanted, bool)> {
         velocity: world.get::<Velocity>(entity).copied().unwrap_or_default(),
         sleep: world.get::<Sleep>(entity).copied().unwrap_or_default(),
     };
-    Some((Wanted { id, make, held }, parented.is_some()))
+    Some((Wanted { id, make, held, parts: Vec::new() }, parented.is_some()))
 }
 
 /// Which entries of the last copy to bring up to date, if all that happened since is that
@@ -603,8 +713,17 @@ fn only_moved(world: &mut World, cache: &Cache, seen: &Seen) -> Result<Option<Ve
             false $(|| !world.query_since::<StableId, Changed<$c>>(since)?.is_empty())*
         };
     }
-    if joints_changed!(Joint, HingeJoint, SliderJoint, BallJoint, DistanceJoint, Ragdoll) {
+    if joints_changed!(Joint, HingeJoint, SliderJoint, BallJoint, DistanceJoint, JointSpring, Ragdoll) {
         return Ok(None);
+    }
+    if !cache.chain.is_empty() {
+        let mut hung = false;
+        world.query_since::<StableId, Changed<Transform>>(since)?.for_each_page(|ids| {
+            hung = hung || ids.iter().any(|id| cache.chain.contains(id));
+        });
+        if hung {
+            return Ok(None);
+        }
     }
     let mut dirty: Vec<StableId> = Vec::new();
     macro_rules! gather_changed {
@@ -612,7 +731,7 @@ fn only_moved(world: &mut World, cache: &Cache, seen: &Seen) -> Result<Option<Ve
             $(world.query_since::<StableId, Changed<$c>>(since)?.for_each_page(|ids| dirty.extend(ids));)*
         };
     }
-    gather_changed!(RigidBody, Velocity, Sleep, Surface, CollisionLayers, Trigger, MassProperties, Parent);
+    gather_changed!(RigidBody, Velocity, Sleep, Surface, CollisionLayers, Trigger, MassProperties, LockedAxes, Parent);
     gather_changed!(BoxShape, SphereShape, CapsuleShape, HullShape, MeshShape, HeightFieldShape);
     // Places also change on things physics knows nothing of; only those with a shape are asked for.
     macro_rules! gather_placed {
@@ -621,9 +740,10 @@ fn only_moved(world: &mut World, cache: &Cache, seen: &Seen) -> Result<Option<Ve
                 world
                     .query_since::<StableId, (With<$shape>, Changed<Transform>)>(since)?
                     .for_each_page(|ids| dirty.extend(ids));
+                // A part is carried by its body every tick, which changes nothing about it.
                 world
                     .query_since::<StableId, (With<$shape>, With<Parent>, Changed<GlobalTransform>)>(since)?
-                    .for_each_page(|ids| dirty.extend(ids));
+                    .for_each_page(|ids| dirty.extend(ids.iter().filter(|id| !cache.chain.contains(id))));
             )*
         };
     }
@@ -635,6 +755,9 @@ fn only_moved(world: &mut World, cache: &Cache, seen: &Seen) -> Result<Option<Ve
         return Ok(None);
     }
 
+    if dirty.iter().any(|id| cache.chain.contains(id)) {
+        return Ok(None);
+    }
     let mut moved = Vec::new();
     for id in dirty {
         let at = cache.wanted.binary_search_by_key(&id, |w| w.id);
@@ -696,14 +819,13 @@ pub(crate) fn world_position(origin: Origin, local: [f32; 3]) -> [f64; 3] {
     [at.x, at.y, at.z]
 }
 
-/// Calls `make` with what PhysX needs to make the body.
-fn with_body<T>(
-    world: &World,
-    origin: Origin,
-    w: &Wanted,
-    make: impl FnOnce(&ffi::Body, &ffi::Shape) -> Result<T>,
-) -> Result<T> {
-    let scale = w.make.scale.map(f32::abs);
+/// The points, triangles and heights a shape points into. Kept until the shim has copied them.
+type Lists = (Vec<[f32; 3]>, Vec<u32>, Vec<f32>);
+
+/// A shape as PhysX takes it, of the size the entity has in the world. What it points to lives
+/// as long as the lists that come with it.
+fn shape_of(world: &World, id: StableId, geometry: Geometry, scale: [f32; 3]) -> Result<(ffi::Shape, Lists)> {
+    let scale = scale.map(f32::abs);
     let largest = scale[0].max(scale[1]).max(scale[2]);
     let stretch = |v: [f32; 3]| [v[0] * scale[0], v[1] * scale[1], v[2] * scale[2]];
     let mut shape = ffi::Shape {
@@ -721,12 +843,11 @@ fn with_body<T>(
         rows: 0,
         spacing: 0.0,
     };
-    let bad = |message: &str, fix: &str| wrong("physics.bad_shape", w.id, message.into(), fix);
+    let bad = |message: &str, fix: &str| wrong("physics.bad_shape", id, message.into(), fix);
     let positive = |v: &[f32]| v.iter().all(|x| x.is_finite() && *x > 0.0);
-    // Kept until the shim has copied them.
     let (mut points, mut indices, mut heights) = (Vec::<[f32; 3]>::new(), Vec::<u32>::new(), Vec::<f32>::new());
     let stores = world.stores();
-    match w.make.geometry {
+    match geometry {
         Geometry::Box(b) => {
             shape.half = stretch(b.half);
             shape.offset = stretch(b.offset);
@@ -784,7 +905,36 @@ fn with_body<T>(
     shape.indices = indices.as_ptr();
     shape.index_count = indices.len() as u32;
     shape.heights = heights.as_ptr();
+    Ok((shape, (points, indices, heights)))
+}
 
+/// Calls `make` with what PhysX needs to make the body.
+fn with_body<T>(
+    world: &World,
+    origin: Origin,
+    w: &Wanted,
+    make: impl FnOnce(&ffi::Body, &ffi::Shape, &[ffi::Part]) -> Result<T>,
+) -> Result<T> {
+    let (shape, _lists) = shape_of(world, w.id, w.make.geometry, w.make.scale)?;
+    let mut parts = Vec::with_capacity(w.parts.len());
+    let mut part_lists = Vec::with_capacity(w.parts.len());
+    for part in &w.parts {
+        let (shape, lists) = shape_of(world, part.id, part.geometry, part.scale)?;
+        let finite = part.position.iter().chain(&part.rotation).all(|x| x.is_finite());
+        if !finite {
+            let message = "its place on its body is not a number".into();
+            return Err(wrong("physics.not_finite", part.id, message, "set its Transform to real numbers"));
+        }
+        part_lists.push(lists);
+        parts.push(ffi::Part {
+            shape,
+            pose: ffi::Pose { position: part.position, rotation: part.rotation },
+            friction: part.surface.friction.max(0.0),
+            restitution: part.surface.restitution.clamp(0.0, 1.0),
+            layer: part.layers.layer,
+            ignores: part.layers.ignores,
+        });
+    }
     let rigid = w.make.body.unwrap_or_default();
     let motion = match w.make.body {
         None => ffi::STATIC,
@@ -810,10 +960,11 @@ fn with_body<T>(
         restitution: w.make.surface.restitution.clamp(0.0, 1.0),
         layer: w.make.layers.layer,
         ignores: w.make.layers.ignores,
+        locks: lock_bits(w.make.locks),
         centre: w.make.mass.centre,
         inertia: w.make.mass.inertia,
     };
-    make(&body, &shape)
+    make(&body, &shape, &parts)
 }
 
 fn cannot_make(area: &mut Area, id: StableId) -> Error {
@@ -824,8 +975,8 @@ fn cannot_make(area: &mut Area, id: StableId) -> Error {
 
 /// Adds one body to the area's scene.
 fn add(world: &World, area: &mut Area, w: &Wanted) -> Result<i32> {
-    with_body(world, area.origin, w, |body, shape| {
-        area.scene.add_body(body, shape).ok_or_else(|| cannot_make(area, w.id))
+    with_body(world, area.origin, w, |body, shape, parts| {
+        area.scene.add_body(body, shape, parts).ok_or_else(|| cannot_make(area, w.id))
     })
 }
 
@@ -849,9 +1000,9 @@ fn add_ragdoll(world: &World, area: &mut Area, pieces: &[&Wanted]) -> Result<Vec
             }
             (made[&h.joint.second], joint)
         });
-        let handle = with_body(world, area.origin, w, |body, shape| {
+        let handle = with_body(world, area.origin, w, |body, shape, parts| {
             let parent = joint.as_ref().map(|(p, j)| (*p, j));
-            area.scene.add_link(ragdoll, body, shape, parent).ok_or_else(|| cannot_make(area, w.id))
+            area.scene.add_link(ragdoll, body, shape, parts, parent).ok_or_else(|| cannot_make(area, w.id))
         });
         match handle {
             Ok(handle) => {
@@ -887,6 +1038,8 @@ fn frames(joint: &Joint, second_position: [f32; 3]) -> ffi::Joint {
         upper: 0.0,
         motor_speed: 0.0,
         motor_force: 0.0,
+        stiffness: 0.0,
+        damping: 0.0,
         break_force: joint.break_force,
         break_torque: joint.break_torque,
         contact: u32::from(!joint.no_contact),
@@ -1030,27 +1183,90 @@ fn wake(world: &mut World, id: StableId) {
 }
 
 /// Keeps where each sleeper lies.
-fn rest(world: &mut World, moved: &[(StableId, Held)]) {
+fn rest(world: &mut World, moved: &[(StableId, Held)], wanted: &[Wanted]) {
     let Some(known) = world.resource::<Remembered>() else { return };
     let pose = |held: &Held| (held.position, held.rotation);
     let changed: Vec<(StableId, Held)> = (moved.iter())
-        .filter(|(id, held)| known.resting.get(id).copied() != held.sleep.asleep.then(|| pose(held)))
+        .filter(|(id, held)| known.resting.get(id).map(|r| r.0) != held.sleep.asleep.then(|| pose(held)))
         .copied()
         .collect();
     if changed.is_empty() {
         return;
     }
+    let shapes: Vec<Option<u64>> = (changed.iter())
+        .map(|(id, held)| {
+            let found = wanted.binary_search_by_key(id, |w| w.id).ok().filter(|_| held.sleep.asleep);
+            found.map(|at| shape_mark(world, &wanted[at]))
+        })
+        .collect();
     let known = world.resource_mut::<Remembered>().expect("read above");
-    for (id, held) in changed {
-        if held.sleep.asleep {
-            known.resting.insert(id, pose(&held));
-        } else {
-            known.resting.remove(&id);
-        }
+    for ((id, held), shape) in changed.into_iter().zip(shapes) {
+        match shape {
+            Some(shape) => known.resting.insert(id, (pose(&held), shape)),
+            None => known.resting.remove(&id),
+        };
     }
 }
 
-/// Wakes a sleeper that the World has moved or pushed since it fell asleep. PhysX does that by
+/// The locked directions as the shim takes them: moving along x, y, z, then turning about them.
+fn lock_bits(locks: LockedAxes) -> u32 {
+    let all = locks.position.iter().chain(&locks.rotation);
+    all.enumerate().fold(0, |bits, (at, &held)| bits | (u32::from(held) << at))
+}
+
+/// What a body is shaped like and what it runs into, as one number.
+fn shape_mark(world: &World, w: &Wanted) -> u64 {
+    let stores = world.stores();
+    let mut hasher = Hasher64::new();
+    hasher.write_u64(u64::from(lock_bits(w.make.locks)));
+    let main = (w.make.geometry, w.make.scale, [0.0; 3], [0.0; 4], w.make.layers);
+    let parts = w.parts.iter().map(|p| (p.geometry, p.scale, p.position, p.rotation, p.layers));
+    for (geometry, scale, position, rotation, layers) in std::iter::once(main).chain(parts) {
+        let mut put = |numbers: &[f32]| numbers.iter().for_each(|&x| hasher.write_f32(x));
+        put(&scale);
+        put(&position);
+        put(&rotation);
+        let kind = match geometry {
+            Geometry::Box(b) => {
+                put(&b.half);
+                put(&b.offset);
+                0
+            }
+            Geometry::Sphere(s) => {
+                put(&[s.radius]);
+                put(&s.offset);
+                1
+            }
+            Geometry::Capsule(c) => {
+                put(&[c.radius, c.half_height]);
+                put(&c.offset);
+                2
+            }
+            Geometry::Hull(h) => {
+                put(stores.list(h.points).unwrap_or_default().as_flattened());
+                3
+            }
+            Geometry::Mesh(m) => {
+                put(stores.list(m.points).unwrap_or_default().as_flattened());
+                stores.list(m.triangles).unwrap_or_default().iter().for_each(|&i| hasher.write_u64(u64::from(i)));
+                4
+            }
+            Geometry::HeightField(h) => {
+                put(&[h.spacing]);
+                put(stores.list(h.heights).unwrap_or_default());
+                hasher.write_u64(u64::from(h.columns));
+                hasher.write_u64(u64::from(h.rows));
+                5
+            }
+        };
+        hasher.write_u64(kind);
+        hasher.write_u64(u64::from(layers.layer));
+        hasher.write_u64(u64::from(layers.ignores));
+    }
+    hasher.finish()
+}
+
+/// Wakes a sleeper that the World has moved, pushed or reshaped since it fell asleep. PhysX does that by
 /// itself for a body it has, but one made anew would be added asleep and hang where it is put.
 fn wake_the_disturbed(world: &mut World, wanted: &mut [Wanted]) {
     let Some(known) = world.resource::<Remembered>() else { return };
@@ -1062,11 +1278,12 @@ fn wake_the_disturbed(world: &mut World, wanted: &mut [Wanted]) {
         }
         let pose = (w.held.position, w.held.rotation);
         let pushed = w.held.velocity.linear != [0.0; 3] || w.held.velocity.angular != [0.0; 3];
+        let shape = shape_mark(world, w);
         match known.resting.get(&w.id) {
-            Some(&lay) if lay != pose || pushed => disturbed.push(at),
+            Some(&(lay, was)) if lay != pose || was != shape || pushed => disturbed.push(at),
             Some(_) => {}
             None if pushed => disturbed.push(at),
-            None => new_sleepers.push((w.id, pose)),
+            None => new_sleepers.push((w.id, (pose, shape))),
         }
     }
     for at in disturbed {
@@ -1119,7 +1336,8 @@ fn sync_bodies(world: &mut World, cache: &mut Cache) -> Result<Places> {
         return Ok(places);
     }
 
-    let mut wanted = wanted(world)?;
+    let (mut wanted, chain) = wanted(world)?;
+    cache.chain = chain;
     wake_the_disturbed(world, &mut wanted);
     ragdolls(world, &mut wanted)?;
     // A ragdoll is in one area, that of its root.
@@ -1137,7 +1355,9 @@ fn sync_bodies(world: &mut World, cache: &mut Cache) -> Result<Places> {
                     next.next();
                 }
                 let tracked = cache.areas[&area].bodies[handle as usize].as_ref().expect("in step with `bodies`");
-                next.peek().filter(|w| w.id == id).is_none_or(|w| w.make != tracked.make || area_of(w) != area)
+                next.peek()
+                    .filter(|w| w.id == id)
+                    .is_none_or(|w| w.make != tracked.make || w.parts != tracked.parts || area_of(w) != area)
             })
             .map(|(&id, _)| id)
             .collect()
@@ -1170,8 +1390,14 @@ fn sync_bodies(world: &mut World, cache: &mut Cache) -> Result<Places> {
             if area.bodies.len() <= handle as usize {
                 area.bodies.resize_with(handle as usize + 1, || None);
             }
-            area.bodies[handle as usize] =
-                Some(Tracked { id: w.id, handle, make: w.make, held: w.held, local_gravity: None });
+            area.bodies[handle as usize] = Some(Tracked {
+                id: w.id,
+                handle,
+                make: w.make,
+                parts: w.parts.clone(),
+                held: w.held,
+                local_gravity: None,
+            });
         }
         for (w, handle) in pieces.into_iter().zip(handles) {
             cache.bodies.insert(w.id, (key, handle));
@@ -1284,11 +1510,19 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
                     slider: sliders.as_ref().map(|x| x[row]),
                     ball: balls.as_ref().map(|x| x[row]),
                     distance: distances.as_ref().map(|x| x[row]),
+                    spring: None,
                 };
                 all.push((ids[row], make));
             }
         });
     all.sort_by_key(|j| j.0);
+    world.query::<(StableId, &JointSpring)>()?.for_each_page(|(ids, springs)| {
+        for (id, spring) in ids.iter().zip(springs) {
+            if let Ok(found) = all.binary_search_by_key(id, |j| j.0) {
+                all[found].1.spring = Some(*spring);
+            }
+        }
+    });
     let present: BTreeSet<StableId> = all.iter().map(|j| j.0).collect();
     let dropped: Vec<StableId> = cache.joints.keys().filter(|id| !present.contains(id)).copied().collect();
     dropped.into_iter().for_each(|id| cache.remove_joint(id));
@@ -1306,6 +1540,10 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
         if kinds.iter().filter(|k| **k).count() > 1 {
             let message = "it is a joint of two kinds".into();
             return Err(wrong("physics.two_joints", id, message, "keep one of the joint components"));
+        }
+        if make.spring.is_some() && make.distance.is_none() {
+            let message = "a spring works on a distance joint".into();
+            return Err(wrong("physics.bad_joint", id, message, "add DistanceJoint, or remove JointSpring"));
         }
         if joint.first.is_none() || joint.first == joint.second {
             let message = "a joint needs a first body, and another one or none".into();
@@ -1367,6 +1605,9 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
             (out.kind, out.upper) = (ffi::BALL, b.cone);
         } else if let Some(d) = make.distance {
             (out.kind, out.lower, out.upper) = (ffi::DISTANCE, d.min.max(0.0), d.max.max(0.0));
+            if let Some(spring) = make.spring {
+                (out.stiffness, out.damping) = (spring.stiffness.max(0.0), spring.damping.max(0.0));
+            }
         }
         let handle = scene.scene.add_joint(&out).ok_or_else(|| {
             let said = scene.scene.complaint().map_or_else(|| "no reason given".into(), |c| c.0);
@@ -1474,7 +1715,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, drivers: &[crate::Drive
         }
         cache.remove_joint(joint);
     }
-    rest(world, &moved);
+    rest(world, &moved, &cache.wanted);
     only_new(world, cache, &mut contacts, &mut triggers, parted, &moved);
     contacts.sort_by_key(|c| (c.a, c.b));
     triggers.sort_by_key(|t| (t.trigger, t.other, t.entered));
@@ -1523,6 +1764,8 @@ pub(crate) fn register_components(world: &mut World) -> Result<()> {
     add::<SliderJoint>(world)?;
     add::<BallJoint>(world)?;
     add::<DistanceJoint>(world)?;
+    add::<JointSpring>(world)?;
+    add::<LockedAxes>(world)?;
     Ok(())
 }
 

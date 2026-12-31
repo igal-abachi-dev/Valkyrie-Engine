@@ -80,6 +80,24 @@ float3 reflected(Point p, float3 toward, float3 light)
     return light * facing * (p.diffuse + sheen);
 }
 
+// How much of what a mirror would show a surface sends to the eye.
+float3 mirror_strength(float3 n, float3 v, float rough, float3 albedo, float metal, bool water)
+{
+    float away = pow(1 - saturate(dot(n, v)), 5);
+    if (water)
+        return 0.02 + 0.98 * away;
+    float3 f0 = lerp(0.04, albedo, metal);
+    // A rough surface's reflection is as soft as the light from all round, and is left to that.
+    return (f0 + (max(1 - rough, f0) - f0) * away) * saturate(1 - rough * 1.8);
+}
+
+// Which of the four pixels a half size one looked through in a frame: each in turn.
+uint2 full_pixel(uint2 size, uint frame, uint2 half_at)
+{
+    static const uint2 TURN[4] = { uint2(0, 0), uint2(1, 1), uint2(1, 0), uint2(0, 1) };
+    return min(half_at * 2 + TURN[frame & 3], size - 1);
+}
+
 uint2 cell_of(Scene s, StructuredBuffer<uint2> cells, float3 position)
 {
     int2 at = int2(floor((position.xz - s.grid.xy) / s.grid.z));
@@ -98,7 +116,9 @@ float3 lamp_light(LampRow lamp, float3 position, out float3 toward)
     // Fades to nothing at its reach.
     float x = d2 / (lamp.reach * lamp.reach);
     float window = saturate(1 - x * x);
-    return lamp.colour * (window * window / d2);
+    // A lamp that shines all round has no aim and a bias of 1.
+    float cone = saturate(dot(-toward, lamp.aim) + lamp.bias);
+    return lamp.colour * (window * window * cone * cone / d2);
 }
 
 // Whether nothing is in the way for `far` m.

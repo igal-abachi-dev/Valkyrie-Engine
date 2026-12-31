@@ -107,6 +107,7 @@ fn every_tool_gives_the_same_answer_from_the_command_line_and_mcp() {
         ("step", json!({"ticks": 3})),
         ("undo", json!({})),
         ("redo", json!({})),
+        ("restore", json!({"tick": 0})),
         ("begin", json!({})),
         ("commit", json!({"transaction": 1})),
         ("rollback", json!({"transaction": 1})),

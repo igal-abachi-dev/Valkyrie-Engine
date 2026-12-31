@@ -68,6 +68,24 @@ pub struct Velocity {
     pub angular: [f32; 3],
 }
 
+/// Directions a moving body cannot go or turn, in the world's axes: a side-on fighter keeps to
+/// its plane with `position: [false, false, true]` and `rotation: [true, true, false]`. Not for
+/// the pieces of a ragdoll.
+///
+/// ```
+/// use valkyrie_physics::LockedAxes;
+///
+/// let upright = LockedAxes { rotation: [true, false, true], ..LockedAxes::default() };
+/// assert!(upright.rotation[0] && !upright.position[0]);
+/// ```
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct LockedAxes {
+    /// It cannot move along x, y or z.
+    pub position: [bool; 3],
+    /// It cannot turn about x, y or z.
+    pub rotation: [bool; 3],
+}
+
 /// A push applied once, at the next step, then cleared. Set it to kick something, or add to it
 /// to sum several pushes. It wakes the body.
 #[derive(Component, Clone, Copy, Default, PartialEq, Debug)]

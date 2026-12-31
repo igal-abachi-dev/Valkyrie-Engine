@@ -37,16 +37,16 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Epic | Goal | Priority | Needs | Tasks | Subtasks | Status |
 |---|---|---|---|---|---|---|
-| **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | In review |
-| **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | In review |
-| **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | In review |
-| **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 13 | 61 | In progress |
-| **M4** Game code | Agents write a small game that runs without graphics. | Critical | M3 | 8 | 36 | In progress |
+| **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | Done |
+| **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | Done |
+| **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | Done |
+| **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 14 | 64 | In progress |
+| **M4** Game code | Agents write a small game that runs without graphics. | Critical | M3 | 16 | 52 | In progress |
 | **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 47 | In progress |
-| **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 11 | 43 | To do |
+| **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 23 | 73 | In progress |
 | **M7** Assets and streaming | Get art in quickly and cross the city without stalls. | High | M5 | 9 | 36 | To do |
 | **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 10 | 38 | To do |
-| **M9** Game systems | The parts every game needs, side by side. Each starts with one short test that can still change the choice. | Medium | M8 | 11 | 44 | To do |
+| **M9** Game systems | The parts every game needs, side by side. Each starts with one short test that can still change the choice. | Medium | M8 | 11 | 47 | To do |
 | **M10** Networking | Four players in the city over a real connection. | Medium | M8 | 7 | 23 | To do |
 | **M11** Scale and hardware | More cards, more destruction, higher settings. | Medium | M8 | 6 | 19 | To do |
 | **M12** Release | A stranger with an agent makes a small game from the documentation alone. | Medium | M9, M10, M11 | 6 | 21 | To do |
@@ -207,7 +207,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | High | In review | S | `docs` | M0-03, M0-04, M0-05 | You | Claude |
+| Enabler | High | Done | S | `docs` | M0-03, M0-04, M0-05 | You | Claude |
 
 **What:** A new agent can clone, build, check and find its next task without asking.
 
@@ -215,8 +215,8 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 |---|---|---|---|---|
 | M0-06.1 | Compare `AGENTS.md`, `CLAUDE.md` and `.claude/` (written before milestone 0) with the commands that now exist, and fix what differs. Try each skill and subagent once. | High | - | Done |
 | M0-06.2 | A crate template: purpose, rules, one runnable example, test layout. | Medium | - | Done |
-| M0-06.3 | You clone into an empty folder. An agent there runs `setup` and `check`, and write down every missing step. | High | M0-06.1 | To do |
-| M0-06.4 | Hosted checks (build and tests, no graphics card). Only after you decide to publish the repository. | Low | M0-06.3 | To do |
+| M0-06.3 | You clone into an empty folder. An agent there runs `setup` and `check`, and write down every missing step. | High | M0-06.1 | Done |
+| M0-06.4 | Hosted checks (build and tests, no graphics card). Only after you decide to publish the repository. | Low | M0-06.3 | Dropped (comes with M12-06, if the repository is published) |
 
 **Done when:**
 
@@ -230,7 +230,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `core`, `ecs`, `scene` | M0-06 | You | Claude |
+| Enabler | Critical | Done | M | `core`, `ecs`, `scene` | M0-06 | You | Claude |
 
 **What:** Public types, function signatures and tests first, so everything after them has something fixed to build on.
 
@@ -241,7 +241,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | M1-01.1 | Write the public types with `todo!()` bodies: entity, IDs, component, registry, query, system, schedule, commands, snapshot, hash, scene, patch. | Critical | - | Done |
 | M1-01.2 | Write three short example programs against them: a moving crowd, a prefab with overrides, a snapshot and restore. | High | M1-01.1 | Done |
 | M1-01.3 | Read `bevy_ecs` and `bevy_bsn` for traps we have not covered. Note the ideas in our own words. | High | M1-01.1 | Done |
-| M1-01.4 | Review with you, change, and accept the interface list. | Critical | M1-01.2, M1-01.3 | In review |
+| M1-01.4 | Review with you, change, and accept the interface list. | Critical | M1-01.2, M1-01.3 | Done |
 
 **Done when:**
 
@@ -252,7 +252,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `valkyrie-core` | M1-01 | Automatic | Claude |
+| Enabler | Critical | Done | M | `valkyrie-core` | M1-01 | Automatic | Claude |
 
 **What:** Small types every other crate uses. They also compile for Wasm.
 
@@ -275,7 +275,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | L | `valkyrie-ecs` | M1-02 | Automatic | Claude |
+| Enabler | Critical | Done | L | `valkyrie-ecs` | M1-02 | Automatic | Claude |
 
 **What:** Store components in pages of 1,024 rows, described well enough for agents and tools to read them by name.
 
@@ -301,7 +301,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `valkyrie-ecs` | M1-03 | Automatic | Claude |
+| Enabler | Critical | Done | M | `valkyrie-ecs` | M1-03 | Automatic | Claude |
 
 **What:** Typed queries for engine code, and queries by component name for agents and scripts.
 
@@ -321,7 +321,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `valkyrie-ecs` | M1-04 | Automatic | Claude |
+| Enabler | Critical | Done | M | `valkyrie-ecs` | M1-04 | Automatic | Claude |
 
 **What:** Run systems in parallel where that is safe, and stop at startup where the order is not stated.
 
@@ -344,7 +344,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `valkyrie-ecs` | M1-05 | Automatic | Claude |
+| Enabler | Critical | Done | M | `valkyrie-ecs` | M1-05 | Automatic | Claude |
 
 **What:** Copy the World cheaply, bring it back, and compare two worlds with one number.
 
@@ -366,7 +366,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | In review | M | `valkyrie-scene` | M1-03 | Automatic | Claude |
+| Story | Critical | Done | M | `valkyrie-scene` | M1-03 | Automatic | Claude |
 
 **What:** As an agent, I can read, edit and merge a scene as text.
 
@@ -390,7 +390,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
+| Story | High | Done | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
 
 **What:** As an agent, I can define a street lamp once, place it a thousand times, and change one copy.
 
@@ -413,7 +413,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
+| Story | High | Done | M | `valkyrie-scene` | M1-07 | Automatic | Claude |
 
 **What:** As one of several agents, I can change a scene without losing anyone else's work.
 
@@ -435,7 +435,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | tests | M1-06, M1-08, M1-09 | Automatic | Claude |
+| Enabler | Critical | Done | M | tests | M1-06, M1-08, M1-09 | Automatic | Claude |
 
 **What:** The tests that every later milestone keeps running.
 
@@ -461,7 +461,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `control`, `engine`, `valk` | M1-10 | You | Claude |
+| Enabler | Critical | Done | M | `control`, `engine`, `valk` | M1-10 | You | Claude |
 
 **What:** The one door for every change from outside. This is the engine's main promise, so it gets its own review.
 
@@ -473,7 +473,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 |---|---|---|---|---|
 | M2-01.1 | Types for command, permission, request number, result, transaction, journal and tool. | Critical | - | Done |
 | M2-01.2 | Write out five complete agent conversations by hand: inspect, edit, run, fail, fix. Change the interface where they feel clumsy. | High | M2-01.1 | Done |
-| M2-01.3 | Review with you and accept. | Critical | M2-01.2 | To do |
+| M2-01.3 | Review with you and accept. | Critical | M2-01.2 | Done |
 
 **Done when:**
 
@@ -483,7 +483,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `valkyrie-engine` | M2-01 | Automatic | Claude |
+| Enabler | Critical | Done | M | `valkyrie-engine` | M2-01 | Automatic | Claude |
 
 **What:** Put the core crates together and run ticks in `null` mode.
 
@@ -503,7 +503,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `valkyrie-control` | M2-02 | Automatic | Claude |
+| Enabler | Critical | Done | M | `valkyrie-control` | M2-02 | Automatic | Claude |
 
 **What:** An agent proposes; the engine decides, applies the command at the next tick, and answers.
 
@@ -523,7 +523,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | In review | M | `valkyrie-control` | M2-03 | Automatic | Claude |
+| Story | Critical | Done | M | `valkyrie-control` | M2-03 | Automatic | Claude |
 
 **What:** As an agent, I can make several changes as one step, look at the result, and keep it or throw it away.
 
@@ -543,7 +543,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | In review | M | `valkyrie-control` | M2-04 | Automatic | Claude |
+| Story | Critical | Done | M | `valkyrie-control` | M2-04 | Automatic | Claude |
 
 **What:** As an agent, I can record a failure, replay it exactly, and try several fixes from the same moment.
 
@@ -566,7 +566,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valkyrie-control` | M2-05 | Automatic | Claude |
+| Story | High | Done | M | `valkyrie-control` | M2-05 | Automatic | Claude |
 
 **What:** As an agent, I can state "no car is below the road" and have it checked at every tick.
 
@@ -584,7 +584,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `valkyrie-control` | M2-03 | Automatic | Claude |
+| Enabler | Critical | Done | M | `valkyrie-control` | M2-03 | Automatic | Claude |
 
 **What:** Define each tool once. The command line and MCP are two ways to call it.
 
@@ -603,7 +603,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | In review | M | `valk` | M2-07, M2-05 | Automatic | Claude |
+| Story | Critical | Done | M | `valk` | M2-07, M2-05 | Automatic | Claude |
 
 **What:** As a person or an agent, I can do everything from a terminal.
 
@@ -623,7 +623,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | In review | M | `valk` | M2-07 | Automatic | Claude |
+| Story | Critical | Done | M | `valk` | M2-07 | Automatic | Claude |
 
 **What:** As an AI agent, I can connect and use the engine with no setup beyond one command.
 
@@ -644,7 +644,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valkyrie-control` | M2-07 | Automatic | Claude |
+| Story | High | Done | M | `valkyrie-control` | M2-07 | Automatic | Claude |
 
 **What:** As an agent, I can find out what is in the world, what went wrong and what is slow.
 
@@ -664,7 +664,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `docs` | M2-08, M2-09 | Automatic | Claude |
+| Story | High | Done | M | `docs` | M2-08, M2-09 | Automatic | Claude |
 
 **What:** No model has seen this engine, so it must explain itself.
 
@@ -685,7 +685,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | L | `tests/tasks` | M2-06, M2-10, M2-11 | You | Claude |
+| Enabler | Critical | Done | L | `tests/tasks` | M2-06, M2-10, M2-11 | You | Claude |
 
 **What:** Find out whether agents do well with this engine. It is the biggest risk in the plan.
 
@@ -713,7 +713,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | experiment | M2-05, M0-03 | You | Claude |
+| Enabler | Critical | Done | M | experiment | M2-05, M0-03 | You | Claude |
 
 **What:** PhysX cannot save a running simulation. Find out whether rebuilding it from the World gives branches that match each other in a busy scene.
 
@@ -737,7 +737,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | experiment | M1-02, M0-03 | Automatic | Claude |
+| Enabler | Critical | Done | M | experiment | M1-02, M0-03 | Automatic | Claude |
 
 **What:** Replace PhysX's own worker threads with ours, through `PxCpuDispatcher`.
 
@@ -758,7 +758,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `physics`, `vehicle` | M3-01, M3-02 | You | Claude |
+| Enabler | Critical | Done | M | `physics`, `vehicle` | M3-01, M3-02 | You | Claude |
 
 **What:** Bodies, shapes, joints, areas, queries, characters and vehicles as components and calls.
 
@@ -766,7 +766,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 |---|---|---|---|---|
 | M3-03.1 | Public types and example programs. No PhysX type is visible outside the crate. | Critical | - | Done |
 | M3-03.2 | List every value PhysX needs to be rebuilt, and check that each one lives in a component. | High | M3-03.1 | Done |
-| M3-03.3 | Review with you and accept. | Critical | M3-03.2 | To do |
+| M3-03.3 | Review with you and accept. | Critical | M3-03.2 | Done |
 
 **Done when:**
 
@@ -776,7 +776,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | L | `valkyrie-physics` | M3-03 | Automatic | Claude |
+| Enabler | Critical | Done | L | `valkyrie-physics` | M3-03 | Automatic | Claude |
 
 **What:** The only place that touches PhysX, with the settings we chose.
 
@@ -799,7 +799,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `valkyrie-physics` | M3-04 | Automatic | Claude |
+| Enabler | Critical | Done | M | `valkyrie-physics` | M3-04 | Automatic | Claude |
 
 **What:** The World owns the state. PhysX is a system that reads and writes it.
 
@@ -824,7 +824,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valkyrie-physics` | M3-05 | Automatic | Claude |
+| Story | High | Done | M | `valkyrie-physics` | M3-05 | Automatic | Claude |
 
 **What:** As a game maker, I can build doors, ropes, welded walls, low-gravity rooms and falling people.
 
@@ -848,7 +848,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valkyrie-physics` | M3-05 | Automatic | Claude |
+| Story | High | Done | M | `valkyrie-physics` | M3-05 | Automatic | Claude |
 
 **What:** As game code, I can ask what is in front of me, thousands of times per tick.
 
@@ -866,7 +866,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | High | In review | M | `valkyrie-physics` | M3-05 | Automatic | Claude |
+| Enabler | High | Done | M | `valkyrie-physics` | M3-05 | Automatic | Claude |
 
 **What:** Each area is a PhysX scene with its own origin, so 32-bit physics stays precise far from the centre.
 
@@ -946,7 +946,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | L | `valkyrie-physics` | M3-07, M3-08 | Automatic | Claude |
+| Story | High | Done | L | `valkyrie-physics` | M3-07, M3-08 | Automatic | Claude |
 
 **What:** As a player, I can walk, jump, climb, swing and look around without the camera entering walls.
 
@@ -970,7 +970,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valkyrie-physics` | M3-06 | Automatic | Claude |
+| Story | High | Done | M | `valkyrie-physics` | M3-06 | Automatic | Claude |
 
 **What:** As a player, I can drive a truck through a wall and see the pieces fall.
 
@@ -1053,6 +1053,26 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 - Each number is met, or the reason it cannot be is written down.
 
+### M3-16 Objects of several shapes, locked axes and springs
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | In review | M | `valkyrie-physics` | M3-03 | Automatic | Claude |
+
+**What:** As a game maker, I can build a moving thing from several shapes, keep a body in a plane, and hang things on springs. Found while checking that many kinds of games can be built.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M3-16.1 | Child entities with a shape and no `RigidBody` are parts of the body above them. | Critical | - | Done |
+| M3-16.2 | `LockedAxes`: stop a body moving along, or turning about, chosen world axes. | High | - | Done |
+| M3-16.3 | `JointSpring`: stiffness and damping for a distance joint. | Medium | - | Done |
+
+**Done when:**
+
+- A table of a top and four legs falls and stands as one body that weighs their sum, the same on 1 and 8 threads and after a rebuild.
+- A body locked to a plane stays in it after being pushed out of it.
+- A weight on a spring comes to rest where Hooke's law says, within 2%.
+
 ## M4. Game code
 
 **Goal:** Agents write a small game that runs without graphics.
@@ -1061,7 +1081,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `script`, `game` | M3-03 | You | Claude |
+| Enabler | Critical | Done | M | `script`, `game` | M3-03 | You | Claude |
 
 **What:** The boundary between Wasm and the engine is hard to change later, because every game depends on it.
 
@@ -1072,7 +1092,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | M4-01.1 | List every call a game can make: columns in and out, commands, events, physics questions, random numbers, log. | Critical | - | Done |
 | M4-01.2 | Write the driving course game on paper against it, and the brake example from `PLAN.md` section 4.7. | High | M4-01.1 | Done |
 | M4-01.3 | Version number for the boundary, checked at load. | High | M4-01.1 | Done |
-| M4-01.4 | Review with you and accept. | Critical | M4-01.2 | To do |
+| M4-01.4 | Review with you and accept. | Critical | M4-01.2 | Done |
 
 **Done when:**
 
@@ -1082,7 +1102,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | M | `valkyrie-script` | M4-01 | Automatic | Claude |
+| Enabler | Critical | Done | M | `valkyrie-script` | M4-01 | Automatic | Claude |
 
 **What:** Load and run game code that may crash, loop forever or ask for too much.
 
@@ -1111,7 +1131,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In review | L | `valkyrie-game` | M4-01 | Automatic | Claude |
+| Enabler | Critical | Done | L | `valkyrie-game` | M4-01 | Automatic | Claude |
 
 **What:** Rust game code that looks like ordinary systems and works on whole columns underneath.
 
@@ -1180,7 +1200,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | S | `valkyrie-engine` | M4-03 | Automatic | Claude |
+| Story | High | Done | S | `valkyrie-engine` | M4-03 | Automatic | Claude |
 
 **What:** As a designer or an agent, I can change jump height or grip without touching code.
 
@@ -1198,7 +1218,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valkyrie-engine` | M4-01 | Automatic | Claude |
+| Story | High | Done | M | `valkyrie-engine` | M4-01 | Automatic | Claude |
 
 **What:** As a player, I can use keyboard, mouse or controller. As a test, I can press the same buttons.
 
@@ -1235,6 +1255,142 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 **Done when:**
 
 - A fresh agent builds a course and proves it can be finished, without graphics.
+
+### M4-09 Game code can ask physics more
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | S | `physics`, `script`, `game` | M4-03 | Automatic | - |
+
+**What:** As a game maker, I can find what a swing, a blast or a reach would touch. Today game code can only cast rays.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M4-09.1 | Sweeps of a ball or box, as a component like `RayProbe`. | High | - | To do |
+| M4-09.2 | Everything inside a ball or box, as a component with a fixed number of answers, nearest first. | High | M4-09.1 | To do |
+
+**Done when:**
+
+- A game finds what is within 3 m of it, and what a swung box would hit, with the same hash on 1 and 8 threads.
+
+### M4-10 Spawn a prefab while running
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Critical | To do | M | `scene`, `script`, `control` | M4-03 | Automatic | - |
+
+**What:** As a game maker, I write a bullet, an enemy or a pickup once as a prefab and make copies while the game runs.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M4-10.1 | A command that spawns a prefab by name, with values changed, from agents and from game code. | Critical | - | To do |
+| M4-10.2 | Copies are saved, replayed and undone like anything else. | Critical | M4-10.1 | To do |
+
+**Done when:**
+
+- A game spawns 100 copies a second of a prefab with children, and the journal replays to the same hash.
+
+### M4-11 Mouse and pointer
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Critical | To do | S | `engine`, `script`, `game` | M4-07 | Automatic | - |
+
+**What:** As a player, I look and aim with the mouse and click on things. Needed by shooters, strategy and action games.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M4-11.1 | Mouse movement, buttons and wheel as bindings, with sensitivity; recorded and replayed. | Critical | - | To do |
+| M4-11.2 | Where the pointer is, and the ray from the camera through it, for game code. | High | M4-11.1 | To do |
+| M4-11.3 | Hide and hold the pointer in a window, and give it back on Escape or losing focus. | High | M4-11.2 | To do |
+
+**Done when:**
+
+- Turning with the mouse and clicking a thing work in a window, and a test does both without one.
+
+### M4-12 Events between a game's own systems
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | S | `script`, `game` | M4-03 | Automatic | - |
+
+**What:** As a game maker, one system says "this was hit for 20" and another answers, without a component made for the purpose.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M4-12.1 | Declare, send and read events of the game's own, in a fixed order. | High | - | To do |
+
+**Done when:**
+
+- Two systems pass events with the same hash on 1 and 8 threads.
+
+### M4-13 Pause and slow motion
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | S | `core`, `engine`, `control` | M4-03 | Automatic | - |
+
+**What:** As a player, I can pause, and a game can slow time down. The step stays the same length; fewer of them run.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M4-13.1 | Time scale 0 to 1 as World state that game code and agents set. | High | - | To do |
+| M4-13.2 | Say which systems run while paused, such as menus and the camera. | High | M4-13.1 | To do |
+
+**Done when:**
+
+- A paused game keeps its menu and camera working and nothing else changes; the journal replays.
+
+### M4-14 Names, and hiding without deleting
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Medium | To do | M | `ecs`, `scene`, `control` | M4-01 | Automatic | - |
+
+**What:** As an agent or game maker, I find a thing by its name and switch it off for a while.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M4-14.1 | A name component, shown and searched in every tool. | Medium | - | To do |
+| M4-14.2 | Switched off: no system, drawing or physics sees it until it is switched on. | Medium | M4-14.1 | To do |
+
+**Done when:**
+
+- A thing is found by name, switched off and on again, with the same hash on replay.
+
+### M4-15 Change the level while running
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | M | `engine`, `scene`, `script` | M4-03 | Automatic | - |
+
+**What:** As a player, I go from a menu to a match, to the next round and back, and keep what I carry.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M4-15.1 | Load a scene by name from game code and tools, keeping entities marked to stay. | High | - | To do |
+| M4-15.2 | Replay and checkpoints across the change. | High | M4-15.1 | To do |
+
+**Done when:**
+
+- A game changes level twice, keeps the player's numbers, and the journal replays.
+
+### M4-16 Data tables and text for game code
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Medium | To do | M | `script`, `game` | M4-06 | Automatic | - |
+
+**What:** As a game maker, I keep items, weapons, quests and lines of speech in files that game code reads.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M4-16.1 | A table file with typed rows, checked at load and on `reload`. | Medium | - | To do |
+| M4-16.2 | Game code reads rows by name, and shows text by name. | Medium | M4-16.1 | To do |
+
+**Done when:**
+
+- A weapon's numbers change on `reload` without a build.
 
 ## M5. First picture
 
@@ -1526,7 +1682,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-render` | M6-01 | Automatic | - |
+| Enabler | Critical | In progress | M | `valkyrie-render` | M6-01 | Automatic | Claude |
 
 **What:** Keep the structures that rays need up to date with a moving world.
 
@@ -1550,7 +1706,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valkyrie-render` | M6-02 | Automatic | - |
+| Story | Critical | In progress | M | `valkyrie-render` | M6-02 | Automatic | Claude |
 
 **What:** As a player, I see sun and street lamps with shadows that soften with distance.
 
@@ -1594,7 +1750,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-render` | M6-03 | Automatic | - |
+| Story | High | In progress | M | `valkyrie-render` | M6-03 | Automatic | Claude |
 
 **What:** As a player, I see a day pass over the city.
 
@@ -1733,6 +1889,221 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 **Done when:**
 
 - The cause is known, or the fault does not exist in the engine.
+
+### M6-12 Decals
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Medium | To do | S | `valkyrie-render` | M6-03 | Automatic | - |
+
+**What:** As a player, I see bullet holes, tyre marks and paint on what is already there.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-12.1 | Flat pictures laid on surfaces in a box, with a limit and a lifetime. | Medium | - | To do |
+
+**Done when:**
+
+- 1,000 decals cost under 0.3 ms at 1440p.
+
+### M6-13 Stylised looks
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Medium | To do | M | `valkyrie-render` | M6-03 | Automatic | - |
+
+**What:** As a game maker, my game need not look real: flat or banded light, outlines, a colour grade.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-13.1 | Toon light bands and outlines as settings of materials and the lens. | Medium | - | To do |
+| M6-13.2 | A colour grading table on the finished picture. | Medium | M6-13.1 | To do |
+
+**Done when:**
+
+- The same scene drawn real and drawn flat matches both reference pictures.
+
+### M6-14 More than one view
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Medium | To do | M | `valkyrie-render`, `valkyrie-engine` | M6-03 | Automatic | - |
+
+**What:** As a player, I share a screen, watch a minimap, or see from above with no perspective.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-14.1 | Several viewpoints drawn into parts of the screen. | Medium | - | To do |
+| M6-14.2 | An orthographic camera for strategy views and maps. | Medium | M6-14.1 | To do |
+
+**Done when:**
+
+- Two views and a minimap draw in one frame and match their reference picture.
+
+### M6-15 Cone lamps: torches, headlights, spots
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Critical | To do | M | `valkyrie-render`, `valkyrie-engine` | M6-03 | Automatic | - |
+
+**What:** As a game maker, I light a scene with a beam that has a direction, a shape and a life of its own.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-15.1 | A direction, inner and outer angle for `Light`, with soft shadows. | Critical | - | To do |
+| M6-15.2 | A picture that shapes the beam (the pattern of a torch lens, a window frame). | Medium | M6-15.1 | To do |
+| M6-15.3 | Flicker, pulse and sweep as data, the same on every run. | High | M6-15.1 | To do |
+
+**Done when:**
+
+- A torch carried through a dark room lights only its cone and casts shadows, and matches its reference picture.
+- Ten cone lamps cost no more than ten lamps do.
+
+### M6-16 Light in the air
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Critical | To do | L | `valkyrie-render` | M6-15 | Automatic | - |
+
+**What:** As a player, I see beams, shafts of sun and banks of fog that lamps light and walls shadow.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-16.1 | Fog lit by the sun and lamps in a coarse grid before the view, with shadows. | Critical | - | To do |
+| M6-16.2 | Fog volumes: a box or a ball with its own density and colour. | High | M6-16.1 | To do |
+| M6-16.3 | Slow movement of the fog, from a seed and the tick. | Low | M6-16.1 | To do |
+
+**Done when:**
+
+- A torch in fog shows its beam, and a pillar in the beam leaves a dark shaft behind it.
+- It costs at most 1.5 ms at the default setting, measured.
+
+### M6-17 Glowing surfaces and panel lamps
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | M | `valkyrie-render` | M6-04 | Automatic | - |
+
+**What:** As a game maker, neon tubes, signs, screens and windows light what is around them.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-17.1 | Glowing surfaces light their surroundings through the bounce pass without sparkle. | High | - | To do |
+| M6-17.2 | Tube and rectangle lamps with soft shadows. | Medium | M6-17.1 | To do |
+
+**Done when:**
+
+- A red sign tints the wet street and the wall beside it, close to the picture worked out the slow way.
+
+### M6-18 Wet surfaces and puddles
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | M | `valkyrie-render` | M6-04 | Automatic | - |
+
+**What:** As a player, a street after rain reflects its lamps.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-18.1 | A wetness value for materials and for a place: darker, smoother, with a clear film. | High | - | To do |
+| M6-18.2 | Puddles from a mask, level and mirror-like, with rain rings from the tick. | Medium | M6-18.1 | To do |
+
+**Done when:**
+
+- The same street dry and wet matches two reference pictures, and lamps show in the puddles.
+
+### M6-19 Colour grade and lens
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | M | `valkyrie-render`, `valkyrie-engine` | M6-06 | Automatic | - |
+
+**What:** As a game maker, I give each place its own colour and camera feel. Everything is off unless asked for.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-19.1 | Lift, gamma, gain, saturation, contrast and tint, blended between places. | High | - | To do |
+| M6-19.2 | Vignette, grain and colour fringing. | Medium | M6-19.1 | To do |
+| M6-19.3 | Depth of field with a focus distance. | Medium | M6-19.1 | To do |
+
+**Done when:**
+
+- Two grades of one scene differ as set and match their reference pictures.
+- With everything off, the picture is bit for bit the one without the pass.
+
+### M6-20 Skin, hair, eyes and cloth
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Medium | To do | L | `valkyrie-render` | M6-01 | You | - |
+
+**What:** As a player, faces and clothes look like what they are.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-20.1 | Light under skin. | Medium | - | To do |
+| M6-20.2 | Hair cards with a highlight along the strand. | Medium | M6-20.1 | To do |
+| M6-20.3 | Eyes with depth and a sharp glint. | Low | M6-20.1 | To do |
+| M6-20.4 | Cloth that shines at grazing angles. | Low | M6-20.1 | To do |
+
+**Done when:**
+
+- Test shapes for skin, hair, eyes and cloth match reference pictures in sun and by torch.
+- An imported character is judged once M7-03 brings one in.
+
+### M6-21 Effect materials
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Medium | To do | M | `valkyrie-render` | M6-01 | Automatic | - |
+
+**What:** As a game maker, things can dissolve, ripple the view behind them, pulse and carry an outline.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-21.1 | Dissolve by a noise with a glowing edge. | Medium | - | To do |
+| M6-21.2 | Bending of what is behind: heat, shields, tears in space. | Medium | M6-21.1 | To do |
+| M6-21.3 | Outline and highlight for chosen entities. | Medium | M6-21.1 | To do |
+
+**Done when:**
+
+- Each effect matches its reference picture and is driven by data from the World.
+
+### M6-22 Camera rigs
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Critical | To do | M | `valkyrie-engine` | M5-10 | Automatic | - |
+
+**What:** As a game maker, I choose how a game is framed without writing camera code.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-22.1 | Over the shoulder and first person, with collision. | Critical | - | To do |
+| M6-22.2 | Chase, with a wider view as speed grows; side on for two fighters; from above. | High | M6-22.1 | To do |
+| M6-22.3 | Fixed and moving shots, shake and a short kick, all from the tick. | High | M6-22.1 | To do |
+
+**Done when:**
+
+- Each rig is a component, and a replay gives the same camera at every tick.
+
+### M6-23 Look recipes
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | M | `valkyrie-engine`, docs | M6-15, M6-16, M6-18, M6-19, M6-22 | You | - |
+
+**What:** As an agent, I give a new game a mood with one command, then change it. See `docs/looks.md`.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M6-23.1 | A recipe is data: sun, sky, fog, lamp colours, grade, lens and camera rig. | High | - | To do |
+| M6-23.2 | Nine recipes with our own names, each shown on the same test scene. | High | M6-23.1 | To do |
+
+**Done when:**
+
+- An agent applies a recipe by name and changes one value of it.
+- Each recipe has an accepted picture.
 
 ## M7. Assets and streaming
 
@@ -2258,10 +2629,14 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 | M9-06.2 | Effects from data files: rate, life, size, colour, forces. | Medium | M9-06.1 | To do |
 | M9-06.3 | Lit by the scene, soft where they touch things. | Medium | M9-06.2 | To do |
 | M9-06.4 | They never affect play. That keeps replay exact. | Medium | M9-06.2 | To do |
+| M9-06.5 | Rain and snow around the camera, with streaks that catch the lamps and rings in puddles. | Medium | M9-06.3 | To do |
+| M9-06.6 | Sparks thrown along the direction of a hit, glowing trails behind blades and lights, tracers. | Medium | M9-06.2 | To do |
+| M9-06.7 | Tall smoke columns, dust from a blast, drifting petals, leaves and motes. | Medium | M9-06.3 | To do |
 
 **Done when:**
 
 - Dust and smoke in the building crash cost under 1 ms at the default setting.
+- A rainy street, a burst of sparks and a smoke column match their reference pictures (see `docs/looks.md`).
 
 ### M9-07 Terrain and plants
 
@@ -2295,7 +2670,7 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
 | M9-08.1 | One weather state in the World, changing slowly, the same on replay. | Low | - | To do |
-| M9-08.2 | Wet surfaces, puddles, rain, wind. | Low | M9-08.1 | To do |
+| M9-08.2 | The weather drives the wet surfaces of M6-18, the rain and snow of M9-06, and wind. | Low | M9-08.1 | To do |
 | M9-08.3 | Tyre grip by wetness, with the values in a data file. | Low | M9-08.1 | To do |
 
 **Done when:**
@@ -2370,6 +2745,8 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 | Enabler | High | To do | M | `valkyrie-net` | M8-10 | You | - |
 
 **What:** The server decides. Clients guess ahead and are corrected.
+
+**Watch out:** Fighting and competitive games want rollback, and PhysX cannot roll back. Decide here whether what rolls back gets its own hit detection, or measure what rebuilding costs.
 
 **Start from:** `spikes/16-netcode/main.cpp`; O3DE's `Multiplayer` for network time and choosing what each player receives.
 

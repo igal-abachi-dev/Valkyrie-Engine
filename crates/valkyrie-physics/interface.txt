@@ -61,10 +61,10 @@ impl Resource for Carriers
 impl Resource for Physics
 impl Resource for Remembered
 impl Scene: fn accelerate(&mut self, handle: i32, acceleration: [f32; 3])
-impl Scene: fn add_body(&mut self, body: &ffi::Body, shape: &ffi::Shape) -> Option<i32>
+impl Scene: fn add_body(&mut self, body: &ffi::Body, shape: &ffi::Shape, parts: &[ffi::Part]) -> Option<i32>
 impl Scene: fn add_character(&mut self, key: u64, character: &ffi::Character, position: [f32; 3]) -> Option<i32>
 impl Scene: fn add_joint(&mut self, joint: &ffi::Joint) -> Option<i32>
-impl Scene: fn add_link(&mut self, ragdoll: i32, body: &ffi::Body, shape: &ffi::Shape, parent: Option<(i32, &ffi::Joint)>,) -> Option<i32>
+impl Scene: fn add_link(&mut self, ragdoll: i32, body: &ffi::Body, shape: &ffi::Shape, parts: &[ffi::Part], parent: Option<(i32, &ffi::Joint)>,) -> Option<i32>
 impl Scene: fn begin_ragdoll(&mut self) -> Option<i32>
 impl Scene: fn breaks(&self) -> &[u64]
 impl Scene: fn cast_wheel(&self, cast: &ffi::WheelCast) -> ffi::Ground
@@ -124,6 +124,7 @@ struct components::GravityArea { acceleration: [f32; 3], radius: f32 } derives(C
 struct components::HeightFieldShape { columns: u32, rows: u32, spacing: f32, heights: List<f32> } derives(Component, Clone, Copy, PartialEq, Debug)
 struct components::HullShape { points: List<[f32; 3]> } derives(Component, Clone, Copy, Default, PartialEq, Debug)
 struct components::Impulse { linear: [f32; 3], angular: [f32; 3] } derives(Component, Clone, Copy, Default, PartialEq, Debug)
+struct components::LockedAxes { position: [bool; 3], rotation: [bool; 3] } derives(Component, Clone, Copy, Default, PartialEq, Debug)
 struct components::MassProperties { centre: [f32; 3], inertia: [f32; 3] } derives(Component, Clone, Copy, Default, PartialEq, Debug)
 struct components::MeshShape { points: List<[f32; 3]>, triangles: List<u32> } derives(Component, Clone, Copy, Default, PartialEq, Debug)
 struct components::PhysicsArea { radius: f32, follow: StableId } derives(Component, Clone, Copy, Default, PartialEq, Debug)
@@ -140,20 +141,21 @@ struct drive::Sweep { shape: SweepShape, from: [f32; 3], direction: [f32; 3], le
 struct events::Contact { a: StableId, b: StableId, position: WorldPos, normal: [f32; 3], impulse: f32 } derives(Clone, Copy, Default, PartialEq, Debug)
 struct events::JointBroke { joint: StableId } derives(Clone, Copy, Default, PartialEq, Debug)
 struct events::TriggerEvent { trigger: StableId, other: StableId, entered: bool } derives(Clone, Copy, Default, PartialEq, Debug)
-struct ffi::Body { key: u64, motion: u32, flags: u32, pose: Pose, linear: [f32; 3], angular: [f32; 3], mass: f32, density: f32, linear_damping: f32, angular_damping: f32, friction: f32, restitution: f32, layer: u32, ignores: u32, centre: [f32; 3], inertia: [f32; 3] } derives(Clone, Copy, PartialEq, Debug)
+struct ffi::Body { key: u64, motion: u32, flags: u32, pose: Pose, linear: [f32; 3], angular: [f32; 3], mass: f32, density: f32, linear_damping: f32, angular_damping: f32, friction: f32, restitution: f32, layer: u32, ignores: u32, locks: u32, centre: [f32; 3], inertia: [f32; 3] } derives(Clone, Copy, PartialEq, Debug)
 struct ffi::Character { radius: f32, half_height: f32, step_height: f32, slope_limit: f32, up: [f32; 3], layer: u32, ignores: u32 } derives(Clone, Copy, PartialEq)
 struct ffi::Contact { a: u64, b: u64, position: [f32; 3], normal: [f32; 3], impulse: f32 } derives(Clone, Copy)
 struct ffi::Ground { key: u64, position: [f32; 3], normal: [f32; 3], distance: f32, friction: f32 } derives(Clone, Copy, Default)
 struct ffi::Hit { key: u64, position: [f32; 3], normal: [f32; 3], distance: f32 } derives(Clone, Copy, Default)
-struct ffi::Joint { key: u64, kind: u32, first: i32, second: i32, frame_first: Pose, frame_second: Pose, lower: f32, upper: f32, motor_speed: f32, motor_force: f32, break_force: f32, break_torque: f32, contact: u32 } derives(Clone, Copy, PartialEq, Debug)
+struct ffi::Joint { key: u64, kind: u32, first: i32, second: i32, frame_first: Pose, frame_second: Pose, lower: f32, upper: f32, motor_speed: f32, motor_force: f32, stiffness: f32, damping: f32, break_force: f32, break_torque: f32, contact: u32 } derives(Clone, Copy, PartialEq, Debug)
 struct ffi::Motion { centre: [f32; 3], rotation: [f32; 4], linear: [f32; 3], angular: [f32; 3], inverse_mass: f32, inverse_inertia: [f32; 9], asleep: u32 } derives(Clone, Copy, Default)
 struct ffi::Moved { position: [f32; 3], grounded: u32, ceiling: u32, sides: u32, standing_on: u64 } derives(Clone, Copy, Default)
 struct ffi::Pair { a: u64, b: u64 } derives(Clone, Copy)
+struct ffi::Part { shape: Shape, pose: Pose, friction: f32, restitution: f32, layer: u32, ignores: u32 } derives(Clone, Copy)
 struct ffi::Pose { position: [f32; 3], rotation: [f32; 4] } derives(Clone, Copy, PartialEq, Debug)
 struct ffi::Probe { kind: u32, half: [f32; 3], radius: f32, half_height: f32 } derives(Clone, Copy)
 struct ffi::Ray { from: [f32; 3], direction: [f32; 3], distance: f32, ignore: u64, layers: u32 } derives(Clone, Copy)
 struct ffi::Scene { .. }
-struct ffi::Shape { kind: u32, half: [f32; 3], radius: f32, half_height: f32, offset: [f32; 3], points: * const f32, point_count: u32, indices: * const u32, index_count: u32, heights: * const f32, columns: u32, rows: u32, spacing: f32 }
+struct ffi::Shape { kind: u32, half: [f32; 3], radius: f32, half_height: f32, offset: [f32; 3], points: * const f32, point_count: u32, indices: * const u32, index_count: u32, heights: * const f32, columns: u32, rows: u32, spacing: f32 } derives(Clone, Copy)
 struct ffi::State { key: u64, handle: i32, asleep: u32, pose: Pose, linear: [f32; 3], angular: [f32; 3], time_left: f32 } derives(Clone, Copy)
 struct ffi::Trigger { trigger: u64, other: u64, entered: u32 } derives(Clone, Copy)
 struct ffi::WheelCast { kind: u32, radius: f32, half_width: f32, origin: [f32; 3], rotation: [f32; 4], direction: [f32; 3], length: f32, up: [f32; 3], min_up: f32, ignore: u64 } derives(Clone, Copy)
@@ -161,6 +163,7 @@ struct joints::BallJoint { cone: f32 } derives(Component, Clone, Copy, Default, 
 struct joints::DistanceJoint { min: f32, max: f32 } derives(Component, Clone, Copy, Default, PartialEq, Debug)
 struct joints::HingeJoint { lower: f32, upper: f32, motor_speed: f32, motor_torque: f32 } derives(Component, Clone, Copy, Default, PartialEq, Debug)
 struct joints::Joint { first: StableId, second: StableId, anchor_first: [f32; 3], anchor_second: [f64; 3], rest_turn: [f32; 4], axis: [f32; 3], break_force: f32, break_torque: f32, no_contact: bool, broken: bool } derives(Component, Clone, Copy, PartialEq, Debug)
+struct joints::JointSpring { stiffness: f32, damping: f32 } derives(Component, Clone, Copy, Default, PartialEq, Debug)
 struct joints::Ragdoll derives(Component, Clone, Copy, Default, PartialEq, Debug)
 struct joints::SliderJoint { lower: f32, upper: f32, motor_speed: f32, motor_force: f32 } derives(Component, Clone, Copy, Default, PartialEq, Debug)
 struct probe::RayProbe { offset: [f32; 3], direction: [f32; 3], max: f32, layers: u32, distance: f32, hit: StableId } derives(Component, Clone, Copy, PartialEq, Debug)
@@ -173,9 +176,9 @@ traversal::fn add_systems(schedule: &mut Schedule)
 traversal::fn register(world: &mut World) -> Result<()>
 type drive::Driver = fn(&mut World, &mut Driving<'_>) -> Result<()>
 type ffi::Submit = extern "C" fn(context: * mut c_void, task: * mut c_void)
-use : components::{ BoxShape, CapsuleShape, Character, CharacterControl, CharacterMotion, CharacterState, CollisionLayers, GravityArea, HeightFieldShape, HullShape, Impulse, MassProperties, MeshShape, PhysicsArea, RigidBody, Sleep, SphereShape, Surface, Trigger, Velocity, }
+use : components::{ BoxShape, CapsuleShape, Character, CharacterControl, CharacterMotion, CharacterState, CollisionLayers, GravityArea, HeightFieldShape, HullShape, Impulse, LockedAxes, MassProperties, MeshShape, PhysicsArea, RigidBody, Sleep, SphereShape, Surface, Trigger, Velocity, }
 use : drive::{ Driver, Driving, GroundHit, Motion, Sweep, SweepShape, add_driver }
 use : events::{ Contact, JointBroke, TriggerEvent }
-use : joints::{ BallJoint, DistanceJoint, HingeJoint, Joint, Ragdoll, SliderJoint }
+use : joints::{ BallJoint, DistanceJoint, HingeJoint, Joint, JointSpring, Ragdoll, SliderJoint }
 use : probe::RayProbe
 use : query::{ Hit, Probe, Ray }

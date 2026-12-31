@@ -259,6 +259,10 @@ pub struct Session {
     revisions: BTreeMap<StableId, BTreeMap<String, u64>>,
 }
 
+fn others(what: String) -> Error {
+    Error::new("api.others_change", what, "ask them, or pass force: true")
+}
+
 fn denied(caller: &Caller, what: &str) -> Error {
     let fix = "connect with that right, or ask whoever started the session";
     Error::new("api.not_allowed", format!("`{}` may not {what}", caller.name), fix)
@@ -662,22 +666,79 @@ impl Session {
         Ok(())
     }
 
-    /// Takes back the newest change that was not taken back yet. Returns its label.
-    pub fn undo(&mut self, caller: &Caller) -> std::result::Result<(String, Outcome), Vec<Error>> {
-        self.turn(caller, Op::Undo { by: caller.name.clone() })
+    /// Takes back the newest change that was not taken back yet. Returns its label. Another
+    /// caller's change is left alone unless `force` says otherwise.
+    pub fn undo(&mut self, caller: &Caller, force: bool) -> std::result::Result<(String, Outcome), Vec<Error>> {
+        self.turn(caller, force, Op::Undo { by: caller.name.clone() })
     }
 
-    /// Makes the last undone change again.
-    pub fn redo(&mut self, caller: &Caller) -> std::result::Result<(String, Outcome), Vec<Error>> {
-        self.turn(caller, Op::Redo { by: caller.name.clone() })
+    /// Makes the last undone change again. As with [`Session::undo`], another caller's change
+    /// needs `force`.
+    pub fn redo(&mut self, caller: &Caller, force: bool) -> std::result::Result<(String, Outcome), Vec<Error>> {
+        self.turn(caller, force, Op::Redo { by: caller.name.clone() })
     }
 
-    fn turn(&mut self, caller: &Caller, op: Op) -> std::result::Result<(String, Outcome), Vec<Error>> {
+    fn turn(&mut self, caller: &Caller, force: bool, op: Op) -> std::result::Result<(String, Outcome), Vec<Error>> {
         if !caller.rights.write {
             return Err(vec![denied(caller, "change the World")]);
         }
+        let stack = if matches!(op, Op::Undo { .. }) { &self.core.undo } else { &self.core.redo };
+        if let Some(step) = stack.last().filter(|step| !force && step.by != caller.name) {
+            return Err(vec![others(format!("the change `{}` is by `{}`", step.label, step.by))]);
+        }
         let step = self.play(op)?;
         Ok((step.label.clone(), self.outcome(&step)))
+    }
+
+    /// Goes back to how it was at `tick`, with the commands given at that tick applied, and
+    /// forgets what came after: the journal, the checkpoints and the history are cut there, and
+    /// open transactions and waiting commands are dropped. Save the journal first to keep them.
+    /// This is also how to go on after a tick has failed.
+    ///
+    /// Refused when another caller changed something after `tick`, unless `force` says
+    /// otherwise.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    /// use valkyrie_control::{Caller, Session};
+    /// use valkyrie_engine::{Empty, Settings};
+    ///
+    /// let mut session = Session::new(Settings::default(), Arc::new(Empty), Vec::new()).unwrap();
+    /// session.advance(30, &mut |_, _| true)?;
+    /// session.restore(&Caller::local("me"), 10, false).unwrap();
+    /// assert_eq!(session.tick(), 10);
+    /// # Ok::<(), valkyrie_core::Error>(())
+    /// ```
+    pub fn restore(&mut self, caller: &Caller, tick: u64, force: bool) -> std::result::Result<(), Vec<Error>> {
+        if !caller.rights.write {
+            return Err(vec![denied(caller, "change the World")]);
+        }
+        // Built beside the running state, so that a failure changes nothing.
+        let (core, next) = self.rolled(tick).map_err(|e| vec![e])?;
+        let another = self.history.iter().find(|step| step.tick > tick && step.by != caller.name);
+        if let Some(step) = another.filter(|_| !force) {
+            let what = format!("after tick {tick}, `{}` made the change `{}`", step.by, step.label);
+            return Err(vec![others(what)]);
+        }
+        self.core = core;
+        self.ops.truncate(next);
+        self.marks.truncate(tick as usize);
+        self.checkpoints.retain(|&at, _| at <= tick);
+        self.history.retain(|step| step.tick <= tick);
+        let failed = self.failures.len();
+        self.failures.retain(|failure| failure.tick < tick);
+        self.failed -= (failed - self.failures.len()) as u64;
+        for (request, by, _) in std::mem::take(&mut self.queue) {
+            let fix = "give the commands again if they are still wanted";
+            let message = format!("the session was restored to tick {tick} before they were applied");
+            let errors = vec![Error::new("api.restored", message, fix)];
+            self.answers.push((by, Answer::Refused { request, errors }));
+        }
+        self.transactions.clear();
+        self.watches.clear();
+        self.revisions.clear();
+        self.revision += 1;
+        Ok(())
     }
 
     /// Changes the game's code and data files between two ticks, keeping the state, and

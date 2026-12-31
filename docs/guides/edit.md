@@ -57,9 +57,16 @@ position is relative to its parent.
 
 ## In a running session
 
-`undo` and `redo` take one change at a time. For several changes you want to see before anyone else
-does, use `begin`, then `edit` and `query` with the `transaction` number, then `commit` or
-`rollback`. A commit is refused when something you read has changed since.
+`undo` and `redo` take one change at a time. They leave another caller's change alone unless you
+pass `force: true`.
+
+`restore` with a `tick` that has run goes back to it, with the commands given at that tick applied,
+and forgets what came after; `save_journal` first if you may want it. It is also the way on after a
+system has panicked. It too needs `force: true` to forget another caller's change.
+
+For several changes you want to see before anyone else does, use `begin`, then `edit` and `query`
+with the `transaction` number, then `commit` or `rollback`. A commit is refused when something it
+would write has changed since `begin`. To also guard what you only read, give a `set` an `expect`.
 
 ## Merging two people's work
 

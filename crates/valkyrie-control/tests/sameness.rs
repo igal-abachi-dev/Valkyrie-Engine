@@ -239,7 +239,7 @@ fn history_and_writer_tell_of_undo_and_redo() {
     ok(&mut s, "edit", json!({"commands": [set(&id, "Lamp.watts", 9.0)], "label": "brighter"}));
     step(&mut s, 3);
     let other = Caller { name: "other".into(), rights: Rights::ALL };
-    tool(&mut s, &other, "undo", json!({})).unwrap();
+    tool(&mut s, &other, "undo", json!({"force": true})).unwrap();
     let history = ok(&mut s, "history", json!({"id": id}));
     let newest = &history["items"][0];
     assert_eq!((&newest["by"], &newest["did"], &newest["tick"]), (&json!("other"), &json!("undo"), &json!(3)));

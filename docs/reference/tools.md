@@ -66,9 +66,26 @@ Run the simulation. Stops early when a rule breaks. Needs: execute, core.
 
 Take back the newest change. Needs: write, core.
 
+| Argument | Type | About |
+|---|---|---|
+| `force` | boolean | also when the change is another caller's |
+
 ## redo
 
 Make the last undone change again. Needs: write.
+
+| Argument | Type | About |
+|---|---|---|
+| `force` | boolean | also when the change is another caller's |
+
+## restore
+
+Go back to how it was at a tick and forget what came after; save the journal first to keep it. The way on after a system panicked. Needs: write.
+
+| Argument | Type | About |
+|---|---|---|
+| `force` | boolean | also when another caller changed something after that tick |
+| `tick` (required) | integer | a tick that has run |
 
 ## begin
 

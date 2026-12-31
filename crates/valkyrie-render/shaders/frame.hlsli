@@ -83,7 +83,6 @@ struct Scene
 {
     float4 sun_towards;
     float4 sun_colour;
-    float4 around;
     float4 grid;
     uint frame_index;
     uint has_history;
