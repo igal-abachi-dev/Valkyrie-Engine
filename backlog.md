@@ -1533,11 +1533,18 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | M5-06.2 | Draw a blend of the last two published states while the next tick runs. | Critical | M5-06.1 | Done |
 | M5-06.3 | Measure time from frame to frame, and the delay from input to picture. | Critical | M5-06.2 | Done |
 | M5-06.4 | Even pacing, and correct behaviour when either side is late. | High | M5-06.3 | Done |
-| M5-06.5 | Shorter delay from key to picture (now 40 to 114 ms): try one frame queued, not two, and blending less far behind; read input as late as possible. Measure each. | High | M5-06.3 | To do |
+| M5-06.5 | Shorter delay from key to picture (now 40 to 114 ms): try one frame queued, not two, and blending less far behind; read input as late as possible. Measure each. | High | M5-06.3 | In progress |
 
 **Done when:**
 
 - Time from frame to frame is close to the slower of the two sides, not their sum.
+
+**Delay in `valk play` (2026-12-31):** `valk play` ticks and draws on one thread, not the threaded path
+measured below. It held the picture back as if it had to wait for ticks that were already done: 22.5 to
+34.3 ms behind, 64.7 ms for the slowest 1% (five runs of the demo, hidden window, 900 ticks each). It
+now draws one tick behind: 16.7 ms, typical and slowest 1%, five runs. Not measured: from key to light
+on the screen, which needs a camera or PresentMon; one frame queued on the card instead of two. The
+threaded path is as before.
 
 **Result:** Frame to frame is the card's work plus about 0.2 ms, whatever a tick costs: 14.5 ms with a 12 ms tick and 14.5 ms of card work, 16.5 ms with a 4 ms tick. Five runs, figures in `spikes.md`. Press to finished picture is 40 to 114 ms, much more than the plan assumed; bringing it down is not done. Without a window.
 
@@ -2180,19 +2187,24 @@ to 1 degree; a cut between eyes was drawn half way. A rig that cannot be worked 
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-engine`, docs | M6-15, M6-16, M6-18, M6-19, M6-22 | You | - |
+| Story | High | In review | M | `valk`, docs | M6-15, M6-16, M6-18, M6-19, M6-22 | You | Claude |
 
 **What:** As an agent, I give a new game a mood with one command, then change it. See `docs/looks.md`.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-23.1 | A recipe is data: sun, sky, fog, lamp colours, grade, lens and camera rig. | High | - | To do |
-| M6-23.2 | Nine recipes with our own names, each shown on the same test scene. | High | M6-23.1 | To do |
+| M6-23.1 | A recipe is data: sun, sky, fog, lamp colours, grade, lens and camera rig. | High | - | Done |
+| M6-23.2 | Nine recipes with our own names, each shown on the same test scene. | High | M6-23.1 | Done |
 
 **Done when:**
 
 - An agent applies a recipe by name and changes one value of it.
 - Each recipe has an accepted picture.
+
+**Result (2026-12-31):** `call look` in `valk`, with the nine recipes as data in `looks.json`. A test
+applies each, changes one value, and checks that a look leaves nothing of the one before. **Waiting
+for you:** look at the nine pictures; accepted pictures are stored only on your yes.
+
 
 ## M7. Assets and streaming
 

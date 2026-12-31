@@ -1,0 +1,3292 @@
+valk 1
+
+entity 00000000100c0001
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.55
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.16, 0.16, 0.17]
+
+  Model.shape = 0
+
+  Model.size = [90.0, 1.0, 90.0]
+
+  Name.name = "ground"
+
+  Transform.position = [0.0, -0.5, 20.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0002
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.4, 0.4, 0.4]
+
+  Model.shape = 0
+
+  Model.size = [0.3, 0.12, 40.0]
+
+  Name.name = "kerb"
+
+  Transform.position = [-4.4, 0.06, 18.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0003
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.4, 0.4, 0.4]
+
+  Model.shape = 0
+
+  Model.size = [0.3, 0.12, 40.0]
+
+  Name.name = "kerb"
+
+  Transform.position = [4.4, 0.06, 18.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0004
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.5
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.75, 0.68, 0.35]
+
+  Model.shape = 0
+
+  Model.size = [0.16, 0.01, 1.8]
+
+  Name.name = "line"
+
+  Transform.position = [0.0, 0.005, 4.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0005
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.5
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.75, 0.68, 0.35]
+
+  Model.shape = 0
+
+  Model.size = [0.16, 0.01, 1.8]
+
+  Name.name = "line"
+
+  Transform.position = [0.0, 0.005, 8.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0006
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.5
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.75, 0.68, 0.35]
+
+  Model.shape = 0
+
+  Model.size = [0.16, 0.01, 1.8]
+
+  Name.name = "line"
+
+  Transform.position = [0.0, 0.005, 12.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0007
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.5
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.75, 0.68, 0.35]
+
+  Model.shape = 0
+
+  Model.size = [0.16, 0.01, 1.8]
+
+  Name.name = "line"
+
+  Transform.position = [0.0, 0.005, 16.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0008
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.5
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.75, 0.68, 0.35]
+
+  Model.shape = 0
+
+  Model.size = [0.16, 0.01, 1.8]
+
+  Name.name = "line"
+
+  Transform.position = [0.0, 0.005, 20.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0009
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.5
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.75, 0.68, 0.35]
+
+  Model.shape = 0
+
+  Model.size = [0.16, 0.01, 1.8]
+
+  Name.name = "line"
+
+  Transform.position = [0.0, 0.005, 24.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c000a
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.5
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.75, 0.68, 0.35]
+
+  Model.shape = 0
+
+  Model.size = [0.16, 0.01, 1.8]
+
+  Name.name = "line"
+
+  Transform.position = [0.0, 0.005, 28.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c000b
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.5
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.75, 0.68, 0.35]
+
+  Model.shape = 0
+
+  Model.size = [0.16, 0.01, 1.8]
+
+  Name.name = "line"
+
+  Transform.position = [0.0, 0.005, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c000c
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.2, 0.26, 0.24]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 7.0, 7.0]
+
+  Name.name = "house"
+
+  Transform.position = [-9.5, 3.5, 8.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c000d
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 6.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c000e
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 8.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c000f
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 10.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0010
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.45, 0.22, 0.15]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 11.0, 6.0]
+
+  Name.name = "house"
+
+  Transform.position = [-9.5, 5.5, 16.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0011
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 14.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0012
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 16.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0013
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 18.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0014
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 6.4, 14.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0015
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 6.4, 16.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0016
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 6.4, 18.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0017
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.32, 0.34, 0.37]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 6.0, 8.0]
+
+  Name.name = "house"
+
+  Transform.position = [-9.5, 3.0, 24.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0018
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 22.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0019
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 24.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c001a
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 26.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c001b
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.55, 0.46, 0.33]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 14.0, 7.0]
+
+  Name.name = "house"
+
+  Transform.position = [-9.5, 7.0, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c001c
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 30.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c001d
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c001e
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 34.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c001f
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 6.4, 30.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0020
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 6.4, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0021
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 6.4, 34.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0022
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 9.4, 30.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0023
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 9.4, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0024
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 9.4, 34.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0025
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.2, 0.26, 0.24]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 9.0, 9.0]
+
+  Name.name = "house"
+
+  Transform.position = [-9.5, 4.5, 40.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0026
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 38.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0027
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 40.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0028
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 3.4, 42.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0029
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 6.4, 38.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c002a
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 6.4, 40.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c002b
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [-6.98, 6.4, 42.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c002c
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.32, 0.34, 0.37]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 6.0, 7.0]
+
+  Name.name = "house"
+
+  Transform.position = [9.5, 3.0, 8.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c002d
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 6.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c002e
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 8.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c002f
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 10.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0030
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.55, 0.46, 0.33]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 13.0, 6.0]
+
+  Name.name = "house"
+
+  Transform.position = [9.5, 6.5, 16.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0031
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 14.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0032
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 16.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0033
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 18.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0034
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 6.4, 14.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0035
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 6.4, 16.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0036
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 6.4, 18.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0037
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 9.4, 14.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0038
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 9.4, 16.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0039
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 9.4, 18.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c003a
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.2, 0.26, 0.24]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 5.0, 8.0]
+
+  Name.name = "house"
+
+  Transform.position = [9.5, 2.5, 24.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c003b
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.45, 0.22, 0.15]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 16.0, 7.0]
+
+  Name.name = "house"
+
+  Transform.position = [9.5, 8.0, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c003c
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 30.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c003d
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c003e
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 34.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c003f
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 6.4, 30.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0040
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 6.4, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0041
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 6.4, 34.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0042
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 9.4, 30.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0043
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 9.4, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0044
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 9.4, 34.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0045
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 12.4, 30.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0046
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 12.4, 32.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0047
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 12.4, 34.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0048
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.32, 0.34, 0.37]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 8.0, 9.0]
+
+  Name.name = "house"
+
+  Transform.position = [9.5, 4.0, 40.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0049
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 38.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c004a
+
+  Material.glow = [1.6, 1.0, 0.45]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 40.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c004b
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.08
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.03, 0.04, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.06, 1.3, 1.0]
+
+  Name.name = "window"
+
+  Transform.position = [6.98, 3.4, 42.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c004c
+
+  Material.glow = [3.5, 0.25, 1.4]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.02, 0.02, 0.02]
+
+  Model.shape = 0
+
+  Model.size = [0.08, 0.7, 2.4]
+
+  Name.name = "sign"
+
+  Transform.position = [-6.9, 2.9, 11.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c004d
+
+  Material.glow = [0.2, 2.4, 3.2]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.02, 0.02, 0.02]
+
+  Model.shape = 0
+
+  Model.size = [0.08, 0.6, 2.8]
+
+  Name.name = "sign"
+
+  Transform.position = [6.9, 3.6, 17.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c004e
+
+  Material.glow = [3.0, 1.6, 0.2]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.02, 0.02, 0.02]
+
+  Model.shape = 0
+
+  Model.size = [0.08, 1.6, 0.7]
+
+  Name.name = "sign"
+
+  Transform.position = [-6.9, 4.4, 26.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c004f
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.02, 0.02, 0.022]
+
+  Model.shape = 2
+
+  Model.size = [0.22, 4.0, 0.22]
+
+  Name.name = "post"
+
+  Transform.position = [2.9, 2.0, 0.6]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0050
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.02, 0.02, 0.022]
+
+  Model.shape = 0
+
+  Model.size = [2.4, 0.18, 0.18]
+
+  Name.name = "beam"
+
+  Transform.position = [1.9, 4.0, 0.6]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0051
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.35, 0.22, 0.1]
+
+  Model.shape = 0
+
+  Model.size = [0.9, 0.9, 0.9]
+
+  Name.name = "crate"
+
+  Transform.position = [-2.3, 0.45, 1.2]
+
+  Transform.rotation = [0.0, 0.17, 0.0, 0.985]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0052
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.3, 0.2, 0.1]
+
+  Model.shape = 0
+
+  Model.size = [0.6, 0.6, 0.6]
+
+  Name.name = "crate"
+
+  Transform.position = [-2.9, 0.3, 0.1]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0053
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.5
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.35
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.35, 0.04, 0.03]
+
+  Model.shape = 2
+
+  Model.size = [0.8, 1.1, 0.8]
+
+  Name.name = "barrel"
+
+  Transform.position = [2.4, 0.55, 3.4]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0054
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 1.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.14
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.95, 0.75, 0.35]
+
+  Model.shape = 1
+
+  Model.size = [1.6, 1.6, 1.6]
+
+  Name.name = "ball"
+
+  Transform.position = [-2.8, 0.8, 7.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0055
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.45, 0.45, 0.44]
+
+  Model.shape = 2
+
+  Model.size = [0.5, 3.2, 0.5]
+
+  Name.name = "pillar"
+
+  Transform.position = [-3.6, 1.6, 12.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0056
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.45, 0.45, 0.44]
+
+  Model.shape = 2
+
+  Model.size = [0.5, 3.2, 0.5]
+
+  Name.name = "pillar"
+
+  Transform.position = [-3.6, 1.6, 20.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0057
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.45, 0.45, 0.44]
+
+  Model.shape = 2
+
+  Model.size = [0.5, 3.2, 0.5]
+
+  Name.name = "pillar"
+
+  Transform.position = [-3.6, 1.6, 28.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0058
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.22, 0.24, 0.28]
+
+  Model.shape = 0
+
+  Model.size = [5.0, 26.0, 5.0]
+
+  Name.name = "tower"
+
+  Transform.position = [1.0, 13.0, 60.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0059
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.18, 0.2, 0.25]
+
+  Model.shape = 1
+
+  Model.size = [8.0, 4.0, 8.0]
+
+  Name.name = "tower head"
+
+  Transform.position = [1.0, 28.0, 60.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c005a
+
+  Material.glow = [9.0, 0.5, 0.3]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.05, 0.02, 0.02]
+
+  Model.shape = 1
+
+  Model.size = [0.7, 0.7, 0.7]
+
+  Name.name = "tower light"
+
+  Transform.position = [1.0, 30.5, 60.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c005b
+
+  Name.name = "figure"
+
+  Transform.position = [-0.3, 0.0, 2.6]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c005c
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.06, 0.07, 0.11]
+
+  Model.shape = 0
+
+  Model.size = [0.19, 0.84, 0.21]
+
+  Name.name = "leg"
+
+  Parent.entity = @00000000100c005b
+
+  Transform.position = [-0.13, 0.42, 0.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c005d
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.06, 0.07, 0.11]
+
+  Model.shape = 0
+
+  Model.size = [0.19, 0.84, 0.21]
+
+  Name.name = "leg"
+
+  Parent.entity = @00000000100c005b
+
+  Transform.position = [0.13, 0.42, 0.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c005e
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.5, 0.07, 0.05]
+
+  Model.shape = 0
+
+  Model.size = [0.54, 0.68, 0.3]
+
+  Name.name = "coat"
+
+  Parent.entity = @00000000100c005b
+
+  Transform.position = [0.0, 1.14, 0.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c005f
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.42, 0.06, 0.04]
+
+  Model.shape = 0
+
+  Model.size = [0.13, 0.66, 0.16]
+
+  Name.name = "arm"
+
+  Parent.entity = @00000000100c005b
+
+  Transform.position = [-0.35, 1.13, 0.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0060
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.42, 0.06, 0.04]
+
+  Model.shape = 0
+
+  Model.size = [0.13, 0.66, 0.16]
+
+  Name.name = "arm"
+
+  Parent.entity = @00000000100c005b
+
+  Transform.position = [0.35, 1.13, 0.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0061
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.8
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.55, 0.36, 0.26]
+
+  Model.shape = 1
+
+  Model.size = [0.3, 0.32, 0.3]
+
+  Name.name = "head"
+
+  Parent.entity = @00000000100c005b
+
+  Transform.position = [0.0, 1.66, 0.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0062
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 1.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.4
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.08, 0.09, 0.1]
+
+  Model.shape = 2
+
+  Model.size = [0.14, 3.6, 0.14]
+
+  Name.name = "pole"
+
+  Transform.position = [-3.4, 1.8, 4.2]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0063
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 1.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.4
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.08, 0.09, 0.1]
+
+  Model.shape = 0
+
+  Model.size = [0.9, 0.1, 0.1]
+
+  Name.name = "arm"
+
+  Transform.position = [-3.0, 3.64, 4.2]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0064
+
+  Light.colour = [1.0, 1.0, 1.0]
+
+  Light.cone = 360.0
+
+  Light.flicker = 0.0
+
+  Light.pulse = 0.0
+
+  Light.reach = 15.0
+
+  Light.size = 0.14
+
+  Light.soft = 0.2
+
+  Light.strength = 9.0
+
+  Light.sweep = 0.0
+
+  Material.glow = [4.0, 4.0, 4.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.3
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.05, 0.05, 0.05]
+
+  Model.shape = 1
+
+  Model.size = [0.3, 0.3, 0.3]
+
+  Name.name = "key"
+
+  Transform.position = [-2.6, 3.4, 4.2]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0065
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 1.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.4
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.08, 0.09, 0.1]
+
+  Model.shape = 2
+
+  Model.size = [0.14, 3.4, 0.14]
+
+  Name.name = "pole"
+
+  Transform.position = [4.3, 1.7000000000000002, 8.5]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0066
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 1.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.4
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.08, 0.09, 0.1]
+
+  Model.shape = 0
+
+  Model.size = [0.8, 0.1, 0.1]
+
+  Name.name = "arm"
+
+  Transform.position = [3.95, 3.4400000000000004, 8.5]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0067
+
+  Light.colour = [1.0, 1.0, 1.0]
+
+  Light.cone = 360.0
+
+  Light.flicker = 0.0
+
+  Light.pulse = 0.0
+
+  Light.reach = 15.0
+
+  Light.size = 0.14
+
+  Light.soft = 0.2
+
+  Light.strength = 9.0
+
+  Light.sweep = 0.0
+
+  Material.glow = [4.0, 4.0, 4.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.3
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.05, 0.05, 0.05]
+
+  Model.shape = 1
+
+  Model.size = [0.3, 0.3, 0.3]
+
+  Name.name = "fill"
+
+  Transform.position = [3.6, 3.2, 8.5]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0068
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 1.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.4
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.08, 0.09, 0.1]
+
+  Model.shape = 2
+
+  Model.size = [0.14, 4.8, 0.14]
+
+  Name.name = "pole"
+
+  Transform.position = [-4.2, 2.4, 17.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c0069
+
+  Material.glow = [0.0, 0.0, 0.0]
+
+  Material.metal = 1.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.4
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.08, 0.09, 0.1]
+
+  Model.shape = 0
+
+  Model.size = [0.9, 0.1, 0.1]
+
+  Name.name = "arm"
+
+  Transform.position = [-3.8, 4.84, 17.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c006a
+
+  Light.colour = [1.0, 1.0, 1.0]
+
+  Light.cone = 360.0
+
+  Light.flicker = 0.0
+
+  Light.pulse = 0.0
+
+  Light.reach = 15.0
+
+  Light.size = 0.14
+
+  Light.soft = 0.2
+
+  Light.strength = 9.0
+
+  Light.sweep = 0.0
+
+  Material.glow = [4.0, 4.0, 4.0]
+
+  Material.metal = 0.0
+
+  Material.opacity = 1.0
+
+  Material.roughness = 0.3
+
+  Material.vary = 0.0
+
+  Material.waves = 0.0
+
+  Material.wet = 0.0
+
+  Model.colour = [0.05, 0.05, 0.05]
+
+  Model.shape = 1
+
+  Model.size = [0.3, 0.3, 0.3]
+
+  Name.name = "accent"
+
+  Transform.position = [-3.4, 4.6, 17.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+entity 00000000100c006b
+
+  FollowCamera.apart = 1.0
+
+  FollowCamera.distance = 5.0
+
+  FollowCamera.ease_out = 4.0
+
+  FollowCamera.field_of_view = 1.05
+
+  FollowCamera.first_person = false
+
+  FollowCamera.follow = 0.0
+
+  FollowCamera.heading_offset = 0.0
+
+  FollowCamera.height = 1.3
+
+  FollowCamera.kick = 0.0
+
+  FollowCamera.last = [0.0, 0.0, 0.0]
+
+  FollowCamera.length = 0.0
+
+  FollowCamera.looking_at = [0.0, 0.0, 0.0]
+
+  FollowCamera.pitch = 0.08
+
+  FollowCamera.radius = 0.25
+
+  FollowCamera.reduced_motion = false
+
+  FollowCamera.second = @0000000000000000
+
+  FollowCamera.settle = 8.0
+
+  FollowCamera.shake = 0.0
+
+  FollowCamera.shoulder = 0.0
+
+  FollowCamera.started = false
+
+  FollowCamera.target = @00000000100c005b
+
+  FollowCamera.turn_with = 0.0
+
+  FollowCamera.view_now = 1.05
+
+  FollowCamera.widening = 0.0
+
+  FollowCamera.yaw = 0.0
+
+  Name.name = "camera"
+
+  Transform.position = [0.0, 3.0, -3.0]
+
+  Transform.rotation = [0.0, 0.0, 0.0, 1.0]
+
+  Transform.scale = [1.0, 1.0, 1.0]
+
+  Viewpoint.fov_degrees = 75.0
+
+  Viewpoint.priority = 0
+

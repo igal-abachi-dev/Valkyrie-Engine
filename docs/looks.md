@@ -6,8 +6,28 @@ motion, timing or camera feel comes from the articles and is the weaker part. We
 art, character, level or name. A recipe says how light, colour, camera and space work
 together.
 
-The values are starting points. Nothing here is tuned or measured yet, and most of it needs
-the features of M6-15 to M6-23. Particles come with M9-06.
+## Using them
+
+Give a scene a mood by name, then change any value of it with `set`:
+
+```json
+{"op": "call", "name": "look", "args": {"recipe": "neon_rain"}}
+```
+
+The names are `torch_woods`, `grey_town`, `neon_rain`, `candle_house`, `raw_concrete`,
+`golden_coast`, `ink_rain`, `painted_dream` and `smoke_front`, one for each recipe below, in
+order. A recipe writes:
+
+- the sky (`Daylight`), the grade that holds everywhere and the `Lens`, each as a whole, so that
+  nothing of an earlier look stays. How long a day takes is kept, and a `Grade` with a `reach`
+  is left alone;
+- the distance, height, pitch, shoulder and angle of every `FollowCamera`;
+- the colour of each lamp named `key`, `fill` or `accent`, and of its own glow. Name your lamps
+  so, and leave the others as they are.
+
+It places no lamps, rain drops, smoke or props: those are the scene's, and the drops and smoke
+wait for particles (M9-06). The values are in `crates/valk/src/looks.json`. They were set by eye
+on one test scene, `tests/images/looks.valk`; they are starting points.
 
 ## What nearly all of them share
 

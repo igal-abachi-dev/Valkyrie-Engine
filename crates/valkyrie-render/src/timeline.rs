@@ -428,6 +428,26 @@ mod tests {
     }
 
     #[test]
+    fn ticks_run_before_their_picture_keep_it_one_step_behind() {
+        // As a game that ticks and draws on one thread does it: every tick due is taken in as
+        // done when it was due, and the picture is asked for right after.
+        for frame in [4 * MS, 10 * MS, 27 * MS] {
+            let mut timeline = Timeline::new(STEP);
+            let mut next = 1;
+            for n in 1..=200 {
+                let now = frame * n;
+                while STEP * next <= now {
+                    timeline.push(snapshot(u64::from(next), Vec::new()), STEP * next, STEP * next);
+                    next += 1;
+                }
+                if let Some(blend) = timeline.at(now).filter(|_| now >= STEP * 2) {
+                    assert_eq!(now - blend.shown, STEP, "frames {frame:?} apart");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_change_of_eye_is_a_cut_and_not_a_move() {
         let shapes = shapes();
         let at = |x: f64, eye: u64| {

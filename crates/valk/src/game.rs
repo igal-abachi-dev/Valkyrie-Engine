@@ -346,8 +346,19 @@ pub fn actions() -> Vec<Action> {
         ],
         run: Arc::new(vehicle),
     };
+    let look = Action {
+        name: "look",
+        purpose: "Gives the scene a mood: sky, grade, lens, camera rig, and the colours of lamps named key, fill and accent.",
+        args: &[(
+            "recipe",
+            FieldKind::Text,
+            "torch_woods, grey_town, neon_rain, candle_house, raw_concrete, golden_coast, ink_rain, painted_dream or smoke_front",
+        )],
+        run: Arc::new(crate::looks::look),
+    };
     vec![
         vehicle,
+        look,
         Action {
             name: "grid",
             purpose: "Spawns lamps in a grid on the ground.",

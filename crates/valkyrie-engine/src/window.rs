@@ -476,7 +476,6 @@ pub(crate) fn run(game: &mut dyn Playable, play: &Play) -> Result<Played> {
         }
         // The time the ticks above were counted at: one tick behind it, both sides are there.
         let Some(blend) = timeline.at(now) else { continue };
-        eprintln!("BEHIND {:.3}", (now.saturating_sub(blend.shown)).as_secs_f64() * 1000.0);
         let picture = blender.picture(screen.shapes(), &blend.older, &blend.newer, blend.alpha);
         let camera = fly.map(|f| f.camera).or(picture.camera).unwrap_or_else(|| framing(&blend.newer));
         screen.show(&picture, &camera, play.look, play.wait_for_screen)?;

@@ -902,3 +902,68 @@ fn an_agent_gets_a_labelled_picture_and_finds_what_it_shows() {
     assert!(text(&printed).len() < 4000 && !text(&printed).contains("iVBOR"));
     assert!(String::from_utf8_lossy(&printed.stderr).contains("give `path`"));
 }
+
+/// A mood is given by name and then changed like anything else.
+#[test]
+fn an_agent_gives_a_scene_a_look_and_changes_one_value() {
+    let dir = folder("looks");
+    let scene = repository().join("tests/images/looks.valk");
+    let mut mcp = Mcp::start(&dir, &["--scene", scene.to_str().unwrap()]);
+    let apply = |mcp: &mut Mcp, recipe: &str| {
+        let call = json!({"op": "call", "name": "look", "args": {"recipe": recipe}});
+        mcp.tool("edit", json!({"commands": [call]}))
+    };
+    let fields = |mcp: &mut Mcp| -> Json {
+        let mut all = Vec::new();
+        for (with, fields) in [
+            ("Daylight", ["Daylight.hour", "Daylight.fog"]),
+            ("Grade", ["Grade.saturation", "Grade.grain"]),
+            ("Lens", ["Lens.focus", "Lens.motion_blur"]),
+            ("FollowCamera", ["FollowCamera.distance", "FollowCamera.shoulder"]),
+            ("Light", ["Light.colour", "Material.glow"]),
+        ] {
+            let found = mcp.tool("query", json!({"with": [with], "fields": fields}));
+            all.push(found["structuredContent"]["items"].clone());
+        }
+        Json::Array(all)
+    };
+    // One look after another leaves nothing of the first: the same as the second alone.
+    assert_eq!(apply(&mut mcp, "golden_coast")["isError"], false);
+    let alone = fields(&mut mcp);
+    let first = apply(&mut mcp, "candle_house");
+    assert_eq!(first["isError"], false, "{first}");
+    assert_ne!(fields(&mut mcp), alone);
+    assert_eq!(apply(&mut mcp, "golden_coast")["isError"], false);
+    assert_eq!(fields(&mut mcp), alone);
+
+    let sky = mcp.tool("query", json!({"with": ["Daylight"]}));
+    let id = sky["structuredContent"]["items"][0]["id"].clone();
+    let change = json!({"op": "set", "id": id, "field": "Daylight.fog", "value": 0.03});
+    assert_eq!(mcp.tool("edit", json!({"commands": [change]}))["isError"], false);
+    let fog = mcp.tool("query", json!({"with": ["Daylight"], "fields": ["Daylight.fog", "Daylight.hour"]}));
+    let item = &fog["structuredContent"]["items"][0];
+    assert!((item["Daylight.fog"].as_f64().unwrap() - 0.03).abs() < 1e-6, "{fog}");
+    assert!((item["Daylight.hour"].as_f64().unwrap() - 17.3).abs() < 1e-4, "{fog}");
+
+    let every = [
+        "torch_woods",
+        "grey_town",
+        "neon_rain",
+        "candle_house",
+        "raw_concrete",
+        "golden_coast",
+        "ink_rain",
+        "painted_dream",
+        "smoke_front",
+    ];
+    for recipe in every {
+        let done = apply(&mut mcp, recipe);
+        assert_eq!(done["isError"], false, "{recipe}: {done}");
+    }
+    assert_eq!(mcp.tool("step", json!({"ticks": 5}))["isError"], false);
+    let verified = mcp.tool("call", json!({"name": "verify"}));
+    assert_eq!(verified["isError"], false, "{verified}");
+
+    let wrong = apply(&mut mcp, "disco");
+    assert_eq!(wrong["structuredContent"]["errors"][0]["code"], "api.bad_argument", "{wrong}");
+}

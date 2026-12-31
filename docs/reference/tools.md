@@ -308,6 +308,7 @@ Run any tool by name. Needs: read, core.
 ## Actions of the playground (`call` commands)
 
 - `vehicle`: Spawns a vehicle with its wheels. Drive it by setting VehicleInput on the entity it returns first. `kind` (Text): hot_hatch, sport_coupe, electric_sedan, car, car_with_anti_roll_bars, motorcycle or tank; `x` (F64): where its centre is, m; `y` (F64): height of its centre: about 0.7 above the ground; `z` (F64): where its centre is, m; `heading` (F64): degrees it is turned left from facing +z
+- `look`: Gives the scene a mood: sky, grade, lens, camera rig, and the colours of lamps named key, fill and accent. `recipe` (Text): torch_woods, grey_town, neon_rain, candle_house, raw_concrete, golden_coast, ink_rain, painted_dream or smoke_front
 - `grid`: Spawns lamps in a grid on the ground. `x` (U32): lamps along x, at most 100; `z` (U32): lamps along z, at most 100; `spacing` (F64): metres between lamps
 
 ## Questions of the playground (run with `call`)

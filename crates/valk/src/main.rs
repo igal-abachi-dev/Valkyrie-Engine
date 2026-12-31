@@ -8,6 +8,7 @@ mod backend;
 mod docs;
 mod errors;
 mod game;
+mod looks;
 mod mcp;
 mod project;
 
