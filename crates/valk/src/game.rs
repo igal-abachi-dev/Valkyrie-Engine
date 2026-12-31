@@ -162,9 +162,12 @@ fn vehicle(world: &World, args: &Values) -> valkyrie_core::Result<Vec<Command>> 
         "car" => Design::car(),
         "car_with_anti_roll_bars" => Design::car_with_anti_roll_bars(),
         "motorcycle" => Design::motorcycle(),
+        "hot_hatch" => Design::hot_hatch(),
+        "sport_coupe" => Design::sport_coupe(),
+        "electric_sedan" => Design::electric_sedan(),
         "tank" => Design::tank(),
         other => {
-            let fix = "use car, car_with_anti_roll_bars, motorcycle or tank";
+            let fix = "use hot_hatch, sport_coupe, electric_sedan, car, car_with_anti_roll_bars, motorcycle or tank";
             return bad(format!("there is no vehicle `{other}`"), fix);
         }
     };
@@ -331,7 +334,11 @@ pub fn actions() -> Vec<Action> {
         name: "vehicle",
         purpose: "Spawns a vehicle with its wheels. Drive it by setting VehicleInput on the entity it returns first.",
         args: &[
-            ("kind", FieldKind::Text, "car, car_with_anti_roll_bars, motorcycle or tank"),
+            (
+                "kind",
+                FieldKind::Text,
+                "hot_hatch, sport_coupe, electric_sedan, car, car_with_anti_roll_bars, motorcycle or tank",
+            ),
             ("x", FieldKind::F64, "where its centre is, m"),
             ("y", FieldKind::F64, "height of its centre: about 0.7 above the ground"),
             ("z", FieldKind::F64, "where its centre is, m"),

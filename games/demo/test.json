@@ -14,7 +14,21 @@
      "expect": {"total": 1}},
     {"tool": "edit", "args": {"commands": [{"op": "input", "action": "back", "value": 0}, {"op": "input", "action": "put_back", "value": 1}]}},
     {"tool": "step", "args": {"ticks": 2}},
-    {"tool": "query", "args": {"with": ["Driven"], "where": [{"field": "Driven.ahead", "compare": "<", "value": 0.5}]},
+    {"tool": "query", "args": {"with": ["Driven"], "where": [{"field": "Driven.ahead", "compare": "<", "value": 0.5},
+                                                          {"field": "Driven.active", "compare": "==", "value": true}]},
+     "expect": {"total": 1}},
+    {"say": "C moves to the next car.", "tool": "edit",
+     "args": {"commands": [{"op": "input", "action": "put_back", "value": 0}, {"op": "input", "action": "next_car", "value": 1}]}},
+    {"tool": "step", "args": {"ticks": 2}},
+    {"tool": "query", "args": {"with": ["FollowCamera"], "fields": ["FollowCamera.target"]},
+     "expect": {"items": [{"id": "00000000d000ffff", "FollowCamera.target": "76656869636c0002"}]}},
+    {"say": "It drives, and the first stays.", "tool": "edit",
+     "args": {"commands": [{"op": "input", "action": "next_car", "value": 0}, {"op": "input", "action": "forward", "value": 1}]}},
+    {"tool": "step", "args": {"ticks": 180}},
+    {"tool": "query", "args": {"with": ["Driven"], "where": [{"field": "Driven.ahead", "compare": ">", "value": 6}]},
+     "expect": {"total": 1}},
+    {"tool": "query", "args": {"with": ["Driven"], "where": [{"field": "Driven.number", "compare": "==", "value": 1},
+                                                          {"field": "Driven.ahead", "compare": ">", "value": 6}]},
      "expect": {"total": 1}}
   ]
 }

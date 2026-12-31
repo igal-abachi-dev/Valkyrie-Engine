@@ -7,6 +7,8 @@ use valkyrie_core::{Mat3, Quat, StableId, Vec3};
 
 const RPM_PER_RADIAN_PER_SECOND: f32 = 60.0 / std::f32::consts::TAU;
 const ITERATIONS: usize = 10;
+/// Air at sea level, kg/m^3.
+const AIR: f32 = 1.225;
 
 /// A rigid body as the module sees it. A fixed body has no inverse mass.
 #[derive(Clone, Copy, Debug)]
@@ -183,7 +185,19 @@ impl Transmission {
         }
     }
 
-    fn update(&mut self, d: &TransmissionDesc, dt: f32, rpm: f32, forward: f32, can_shift_up: bool) {
+    /// The speeds to shift up and down at. By the pedal, a light foot changes up early and a
+    /// heavy one holds each gear to the top.
+    fn shift_points(d: &TransmissionDesc, by_pedal: bool, pedal: f32) -> (f32, f32) {
+        if !by_pedal {
+            return (d.shift_up_rpm, d.shift_down_rpm);
+        }
+        let up = d.shift_up_rpm * (0.55 + 0.45 * pedal * pedal);
+        (up, d.shift_down_rpm * (1.0 + 0.3 * pedal))
+    }
+
+    /// `pedal` is how far the accelerator is down, and `by_pedal` whether that sets the speeds.
+    #[allow(clippy::too_many_arguments)]
+    fn update(&mut self, d: &TransmissionDesc, dt: f32, rpm: f32, forward: f32, can_shift_up: bool, by_pedal: bool) {
         if d.automatic == 0 {
             return;
         }
@@ -197,7 +211,19 @@ impl Transmission {
                 0
             };
         } else if self.latency_left == 0.0 {
-            if can_shift_up && rpm > d.shift_up_rpm {
+            let (up_at, down_at) = Self::shift_points(d, by_pedal, forward.abs());
+            let ratio = |gear: i32| d.forward[(gear - 1) as usize];
+            let going = self.gear > 1 && by_pedal;
+            // Below where the change up that led here would have landed, or it would hunt
+            // between two gears.
+            let down_at =
+                if going { down_at.min(0.9 * up_at * ratio(self.gear) / ratio(self.gear - 1)) } else { down_at };
+            // The pedal to the floor asks for the lower gear if the engine can take it.
+            let kicked =
+                going && forward.abs() > 0.9 && rpm * ratio(self.gear - 1) / ratio(self.gear) < 0.9 * d.shift_up_rpm;
+            if kicked {
+                self.gear -= 1;
+            } else if can_shift_up && rpm > up_at {
                 if self.gear < 0 {
                     if self.gear > -d.n_reverse {
                         self.gear -= 1;
@@ -205,7 +231,7 @@ impl Transmission {
                 } else if self.gear < d.n_forward {
                     self.gear += 1;
                 }
-            } else if rpm < d.shift_down_rpm {
+            } else if rpm < down_at {
                 if self.gear < 0 {
                     if self.gear < if forward != 0.0 { -1 } else { 0 } {
                         self.gear += 1;
@@ -312,6 +338,7 @@ impl Vehicle {
             self.drive_wheels(&body, dt);
         }
 
+        self.air_and_rolling(&mut body, up, gravity.length(), dt);
         // The engine will add the world's gravity during its own step, so take that off the result.
         body.velocity += gravity * dt;
         self.build_rows(&body, &grounds, dt);
@@ -354,7 +381,7 @@ impl Vehicle {
             if self.desc.kind == TRACKED {
                 self.solve_tracks(&mut body, &mut grounds);
             } else {
-                self.solve_tyres(&mut body, &mut grounds);
+                self.solve_tyres(&mut body, &mut grounds, gravity.length() * dt);
             }
             if limited {
                 let k = tilt_axis.dot(body.inverse_inertia * tilt_axis);
@@ -396,6 +423,28 @@ impl Vehicle {
         }
     }
 
+    /// What the air and the turning of the tyres take from its speed, and the air's push down.
+    fn air_and_rolling(&self, body: &mut Body, up: Vec3, gravity: f32, dt: f32) {
+        let h = &self.desc.handling;
+        let speed = body.velocity.length();
+        if speed > 0.0 && h.drag_area > 0.0 {
+            let lost = 0.5 * AIR * h.drag_area * speed * dt * body.inverse_mass;
+            body.velocity -= body.velocity * lost.min(1.0);
+        }
+        if h.downforce_area > 0.0 {
+            let push = 0.5 * AIR * h.downforce_area * speed * speed * dt;
+            let down = body.rotation * Vec3::NEG_Y;
+            body.push(down * push, body.centre);
+        }
+        if h.rolling > 0.0 && self.wheels.iter().any(|w| w.contact.is_some()) {
+            let level = body.velocity - up * body.velocity.dot(up);
+            let pace = level.length();
+            if pace > 0.0 {
+                body.velocity -= level * ((h.rolling * gravity * dt).min(pace) / pace);
+            }
+        }
+    }
+
     /// Where the wheels point before the ground is probed.
     fn steer(&mut self, body: &Body, gravity: Vec3, up: Vec3, dt: f32) {
         if self.desc.kind == TRACKED {
@@ -405,8 +454,19 @@ impl Vehicle {
             return;
         }
         if self.desc.kind != MOTORCYCLE {
+            // The faster it goes, the less far full lock turns the wheels.
+            let fade = self.desc.handling.steer_fade;
+            let ahead = body.velocity.dot(body.rotation * Vec3::Z);
+            let lock = if fade > 0.0 { fade / (fade + ahead.abs()) } else { 1.0 };
+            // Sliding, the wheels swing towards where it goes: the countersteer.
+            let across = body.velocity.dot(body.rotation * Vec3::X);
+            let slide = if ahead > 3.0 { (across / ahead).atan() } else { 0.0 };
+            let follow = self.desc.handling.self_steer * slide;
             for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
-                w.steer = -self.input.right * d.max_steer;
+                w.steer = -self.input.right * d.max_steer * lock;
+                if d.max_steer > 0.0 && follow != 0.0 {
+                    w.steer = (w.steer + follow).clamp(-d.max_steer, d.max_steer);
+                }
             }
             return;
         }
@@ -771,7 +831,18 @@ impl Vehicle {
             share > 0.0 && (self.wheels[w].contact.is_none() || self.wheels[w].longitudinal_slip > 0.1)
         });
         let can_shift_up = !slipping && self.rpm >= old_rpm;
-        self.transmission.update(&self.desc.transmission, dt, self.rpm, self.input.forward, can_shift_up);
+        let by_pedal = self.desc.handling.by_pedal;
+        let gearbox = &self.desc.transmission;
+        self.transmission.update(gearbox, dt, self.rpm, self.input.forward, can_shift_up, by_pedal);
+        // Between gears a twin clutch box brings the engine to the speed the new gear asks, down
+        // as much as up: the blip on the way down.
+        if by_pedal && self.transmission.switch_left > 0.0 && !drive.is_empty() {
+            let turning = drive.iter().map(|&(w, _, _)| self.wheels[w].angular_velocity).sum::<f32>();
+            let ratio = self.transmission.ratio(gearbox) * differentials[driven[0].0].ratio;
+            let asked = (turning / drive.len() as f32 * ratio).abs() * RPM_PER_RADIAN_PER_SECOND;
+            let asked = asked.clamp(engine.min_rpm, engine.max_rpm);
+            self.rpm += (asked - self.rpm) * (dt / 0.05).min(1.0);
+        }
 
         for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
             w.brake_impulse = 0.0;
@@ -788,14 +859,21 @@ impl Vehicle {
         }
     }
 
-    fn solve_tyres(&mut self, body: &mut Body, grounds: &mut [(StableId, Body, Body)]) {
+    /// `fall` is the speed gravity gives in one step.
+    fn solve_tyres(&mut self, body: &mut Body, grounds: &mut [(StableId, Body, Body)], fall: f32) {
         let mut fixed = Body::FIXED;
+        let handling = self.desc.handling;
+        // The push a wheel gives in a step when each carries its share.
+        let share = fall / (body.inverse_mass * self.wheels.len().max(1) as f32);
         for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
             let Some(c) = w.contact else { continue };
             let ground = if w.ground == usize::MAX { &mut fixed } else { &mut grounds[w.ground].2 };
             let carried = w.suspension_impulse + w.stop_impulse;
-            let (max, max_lateral) = (self.grip * w.friction_long * carried, self.grip * w.friction_lat * carried);
-            w.max_lateral = max_lateral;
+            // A tyre gives less per newton the more it is loaded.
+            let over = if share > 0.0 { carried / share - 1.0 } else { 0.0 };
+            let loaded = (1.0 - handling.load_sensitivity * over).clamp(0.6, 1.2);
+            let grip = self.grip * loaded * carried;
+            let (max, max_lateral) = (grip * w.friction_long, grip * w.friction_lat);
             let along = (body.point_velocity(c.point) - c.ground_velocity).dot(c.longitudinal);
             if w.brake_impulse != 0.0 {
                 let brake = w.brake_impulse.min(max);
@@ -808,6 +886,10 @@ impl Vehicle {
                 w.long.solve(body, ground, &mut w.longitudinal_impulse, target, target);
                 w.angular_velocity -= (w.longitudinal_impulse - previous) * d.radius / d.inertia;
             }
+            // What driving or braking spends of the tyre's grip is not there for turning.
+            let spent = if max > 0.0 { (w.longitudinal_impulse / max).abs().min(1.0) } else { 0.0 };
+            let left = (1.0 - spent * spent).sqrt();
+            w.max_lateral = max_lateral * (1.0 - handling.combined * (1.0 - left));
         }
         for w in &mut self.wheels {
             if w.contact.is_none() {
@@ -873,7 +955,7 @@ impl Vehicle {
                 .clamp(engine.min_rpm, engine.max_rpm);
         }
         let can_shift_up = self.input.left_ratio * self.input.right_ratio > 0.0 && can_apply;
-        self.transmission.update(&self.desc.transmission, dt, self.rpm, self.input.forward, can_shift_up);
+        self.transmission.update(&self.desc.transmission, dt, self.rpm, self.input.forward, can_shift_up, false);
 
         let ratio = self.transmission.ratio(&self.desc.transmission);
         let torque = self.transmission.clutch

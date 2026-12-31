@@ -4,7 +4,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
-use valkyrie_core::{Drawing, Hasher64, Mark, Quat, Result, StableId, Vec3};
+use valkyrie_core::{Drawing, Hasher64, Mark, Mat3, Quat, Result, StableId, Vec3};
 use valkyrie_ecs::{Component, DRAWN_LINES, World};
 use valkyrie_render::{self as render, Camera, Lamp, Line, Note, Shape, Sky, Snapshot, Sun, Thing};
 use valkyrie_scene::GlobalTransform;
@@ -329,6 +329,9 @@ impl Default for Viewpoint {
 const LETTERS: usize = 4_000;
 /// Segments of a drawn circle.
 const ROUND: u32 = 24;
+/// How thick a patch is drawn, and how far its middle is off the surface, in m.
+const PATCH_THICK: f32 = 0.004;
+const PATCH_LIFT: f32 = 0.004;
 
 /// Turns drawings into the lines and words of a snapshot, and says how many lines and words were
 /// left out for want of room.
@@ -379,6 +382,11 @@ pub(crate) fn add_drawings(snapshot: &mut Snapshot, drawings: &[Drawing]) -> u64
                     (0..ROUND).for_each(|n| line(at(n), at(n + 1)));
                 }
             }
+            Mark::Patch { from, to, normal, width } => {
+                if let Some(strip) = patch(*from, *to, Vec3::from_array(*normal), *width, colour) {
+                    snapshot.things.push(strip);
+                }
+            }
             Mark::Text { at, text } => {
                 let count = text.chars().count().min(80);
                 if letters + count <= LETTERS {
@@ -390,6 +398,10 @@ pub(crate) fn add_drawings(snapshot: &mut Snapshot, drawings: &[Drawing]) -> u64
             }
         }
     }
+    // Drawing tells things apart by walking two snapshots in the order of their names. Those of
+    // entities are sorted already and are the lower ones.
+    snapshot.things.sort_unstable_by_key(|t| t.id);
+    snapshot.things.dedup_by_key(|t| t.id);
     left_out
 }
 
@@ -465,6 +477,29 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
     let mut snapshot = Snapshot { tick, camera, eye, things, sun, sky, lamps, fog_volumes, lens, grade, ..rest };
     let left_out = world.drawings().dropped() + add_drawings(&mut snapshot, world.drawings().items());
     Ok((snapshot, left_out))
+}
+
+/// A patch is drawn as a sheet a few millimetres thick, just off the surface it lies on. Its
+/// name is made from where it lies, so it keeps it from tick to tick, and has the top bit set,
+/// which no `StableId` that counts up reaches.
+fn patch(from: [f64; 3], to: [f64; 3], normal: Vec3, width: f32, colour: [f32; 3]) -> Option<Thing> {
+    let along = Vec3::from_array([0, 1, 2].map(|i| (to[i] - from[i]) as f32));
+    let up = normal.try_normalize()?;
+    let flat = along - up * along.dot(up);
+    let ahead = flat.try_normalize()?;
+    let right = up.cross(ahead);
+    let mut name = Hasher64::new();
+    from.iter().chain(&to).for_each(|v| name.write_u64(v.to_bits()));
+    let lift = f64::from(PATCH_LIFT);
+    Some(Thing {
+        id: name.finish() | 1 << 63,
+        shape: Shape::Box,
+        position: std::array::from_fn(|i| (from[i] + to[i]) / 2.0 + f64::from(up[i]) * lift),
+        rotation: Quat::from_mat3(Mat3::from_cols(right, up, ahead)),
+        scale: Vec3::new(width.clamp(0.01, 5.0), PATCH_THICK, flat.length()),
+        colour: colour.map(|c| c.clamp(0.0, 1.0)),
+        material: render::Material { roughness: 0.9, ..render::Material::default() },
+    })
 }
 
 /// A scene file can hold any number; what is drawn stays in range.

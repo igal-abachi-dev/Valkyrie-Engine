@@ -35,6 +35,18 @@ pub enum Mark {
         /// Its radius, in m.
         radius: f32,
     },
+    /// A flat dark strip lying on a surface, such as a skid mark. Unlike the others it is part
+    /// of the picture: lit, shadowed and hidden by what is in front of it.
+    Patch {
+        /// The middle of one end, on the surface, in m.
+        from: [f64; 3],
+        /// The middle of the other, in m.
+        to: [f64; 3],
+        /// Which way the surface faces there, of any length above 0.
+        normal: [f32; 3],
+        /// How wide, in m.
+        width: f32,
+    },
     /// Words facing the eye, ten pixels high.
     Text {
         /// Where its lower left corner is, in m.
@@ -72,6 +84,9 @@ impl Drawing {
                 Mark::Box { centre, half, turn } => points(centre) && numbers(half) && numbers(turn),
                 Mark::Sphere { centre, radius } => points(centre) && radius.is_finite(),
                 Mark::Text { at, .. } => points(at),
+                Mark::Patch { from, to, normal, width } => {
+                    points(from) && points(to) && numbers(normal) && width.is_finite()
+                }
             }
     }
 
@@ -99,6 +114,13 @@ impl Drawing {
                 points(into, at);
                 into.str(text);
             }
+            Mark::Patch { from, to, normal, width } => {
+                into.u8(4);
+                points(into, from);
+                points(into, to);
+                normal.iter().for_each(|&v| into.f32(v));
+                into.f32(*width);
+            }
         }
         self.colour.iter().for_each(|&v| into.f32(v));
         into.u32(self.ticks);
@@ -120,6 +142,10 @@ impl Drawing {
             }
             2 => Mark::Sphere { centre: point(from)?, radius: from.f32()? },
             3 => Mark::Text { at: point(from)?, text: from.str()? },
+            4 => {
+                let (start, to) = (point(from)?, point(from)?);
+                Mark::Patch { from: start, to, normal: three(from)?, width: from.f32()? }
+            }
             other => {
                 let message = format!("game code drew a mark of kind {other}");
                 return Err(Error::new(

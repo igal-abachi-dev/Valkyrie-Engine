@@ -257,6 +257,29 @@ pub const CAST_RAY: i32 = 0;
 pub const CAST_SPHERE: i32 = 1;
 pub const CAST_CYLINDER: i32 = 2;
 
+/// What makes a car behave like a road car. All zero leaves the model as the spike had it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HandlingDesc {
+    /// How much the grip spent driving or braking is taken from turning, 0 to 1.
+    pub combined: f32,
+    /// Part of its grip per newton a tyre loses when it carries twice its share of the weight.
+    pub load_sensitivity: f32,
+    /// Drag coefficient times frontal area, m^2.
+    pub drag_area: f32,
+    /// Lift coefficient times area pushing down, m^2.
+    pub downforce_area: f32,
+    /// Rolling resistance as a part of the weight.
+    pub rolling: f32,
+    /// Speed in m/s at which full lock steers half as far.
+    pub steer_fade: f32,
+    /// How far the front wheels follow where the car is going, as a loose steering wheel does.
+    pub self_steer: f32,
+    /// A sliding tyre leaves a mark on the road. Only for show.
+    pub skid_marks: bool,
+    /// The automatic gearbox shifts by how hard the pedal is pressed.
+    pub by_pedal: bool,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct VehicleDesc {
     pub kind: i32,
@@ -282,6 +305,7 @@ pub struct VehicleDesc {
     pub tracks: [TrackDesc; 2],
     pub cast: i32,
     pub cast_radius: f32,
+    pub handling: HandlingDesc,
 }
 
 impl Default for VehicleDesc {
@@ -306,6 +330,7 @@ impl Default for VehicleDesc {
             tracks: [TrackDesc::default(); 2],
             cast: CAST_RAY,
             cast_radius: 0.0,
+            handling: HandlingDesc::default(),
         }
     }
 }

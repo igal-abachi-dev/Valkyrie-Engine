@@ -29,6 +29,8 @@ pub struct Design {
     pub differentials: Differentials,
     /// Its anti-roll bars.
     pub anti_roll: AntiRollBars,
+    /// How its tyres share their grip, and what the air takes; all zero for the plain model.
+    pub handling: Handling,
     /// Balance, for a motorcycle.
     pub lean: LeanControl,
     /// Tracks, for a tracked vehicle.
@@ -64,6 +66,36 @@ impl Design {
     #[must_use]
     pub fn car_with_anti_roll_bars() -> Self {
         from(&presets::with_anti_roll(presets::car()))
+    }
+
+    /// A front driven hatchback with a twin clutch box, 1,540 kg, after the Hyundai i30 N.
+    ///
+    /// ```
+    /// assert_eq!(valkyrie_vehicle::Design::hot_hatch().gearbox.forward_gears, 8);
+    /// ```
+    #[must_use]
+    pub fn hot_hatch() -> Self {
+        from(&presets::hot_hatch())
+    }
+
+    /// A rear driven coupe, 1,355 kg, after the Subaru BRZ.
+    ///
+    /// ```
+    /// assert_eq!(valkyrie_vehicle::Design::sport_coupe().differentials.count, 1);
+    /// ```
+    #[must_use]
+    pub fn sport_coupe() -> Self {
+        from(&presets::sport_coupe())
+    }
+
+    /// An all wheel driven electric saloon, 1,925 kg, after the Tesla Model 3 Performance.
+    ///
+    /// ```
+    /// assert_eq!(valkyrie_vehicle::Design::electric_sedan().gearbox.forward_gears, 1);
+    /// ```
+    #[must_use]
+    pub fn electric_sedan() -> Self {
+        from(&presets::electric_sedan())
     }
 
     /// Jolt's sample motorcycle, 240 kg.
@@ -179,6 +211,17 @@ fn from(d: &VehicleDesc) -> Design {
             right: std::array::from_fn(|i| bar(i).right),
             stiffness: std::array::from_fn(|i| bar(i).stiffness),
         },
+        handling: Handling {
+            combined: d.handling.combined,
+            load_sensitivity: d.handling.load_sensitivity,
+            drag_area: d.handling.drag_area,
+            downforce_area: d.handling.downforce_area,
+            rolling: d.handling.rolling,
+            steer_fade: d.handling.steer_fade,
+            self_steer: d.handling.self_steer,
+            skid_marks: d.handling.skid_marks,
+            by_pedal: d.handling.by_pedal,
+        },
         lean: LeanControl {
             max_lean: d.lean.max_lean,
             spring: d.lean.spring,
@@ -228,6 +271,7 @@ pub fn spawn(world: &mut World, design: &Design, at: Transform) -> Result<Entity
     world.insert(chassis, design.differentials)?;
     world.insert(chassis, design.anti_roll)?;
     world.insert(chassis, design.lean)?;
+    world.insert(chassis, design.handling)?;
     world.insert(chassis, design.tracks)?;
     world.insert(chassis, VehicleInput::default())?;
     let idle = VehicleState { rpm: design.engine.min_rpm, ..VehicleState::default() };

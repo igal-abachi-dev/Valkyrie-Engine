@@ -133,6 +133,10 @@ impl Rig {
         State { position, rotation, velocity, angular, gear: kept.gear, wheels_on_ground: kept.wheels_on_ground }
     }
 
+    pub fn rpm(&self, car: usize) -> f32 {
+        self.engine.world().get::<VehicleState>(self.cars[car]).expect("a vehicle").rpm
+    }
+
     /// Full throttle until `target`; seconds taken, or the speed reached after 60 s.
     pub fn accelerate(&mut self, target: f32) -> std::result::Result<f32, f32> {
         for t in 1..=3600 {

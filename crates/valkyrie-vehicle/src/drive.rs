@@ -3,9 +3,9 @@
 use crate::components::*;
 use crate::desc::{self, VehicleDesc};
 use crate::model;
-use valkyrie_core::{Error, Mat3, Quat, Result, StableId, ThreadPool, Vec3};
+use valkyrie_core::{Drawing, Error, Mark, Mat3, Quat, Result, StableId, ThreadPool, Vec3};
 use valkyrie_ecs::{Component, With, Without, World};
-use valkyrie_physics::{Driving, Sweep, SweepShape};
+use valkyrie_physics::{Driving, RigidBody, Sweep, SweepShape};
 use valkyrie_scene::{Parent, Transform};
 
 /// Still this many ticks with nothing asked, a vehicle is put to sleep and costs nothing.
@@ -23,6 +23,7 @@ struct Read {
     tracks: Tracks,
     input: VehicleInput,
     state: VehicleState,
+    handling: Handling,
 }
 
 #[derive(Clone, Copy)]
@@ -176,6 +177,7 @@ fn read(world: &mut World) -> Result<(Vec<Read>, Vec<ReadWheel>)> {
     complete::<Vehicle, Tracks>(world)?;
     complete::<Vehicle, VehicleInput>(world)?;
     complete::<Vehicle, VehicleState>(world)?;
+    complete::<Vehicle, Handling>(world)?;
     complete::<Wheel, WheelState>(world)?;
 
     let mut vehicles = Vec::new();
@@ -205,10 +207,16 @@ fn read(world: &mut World) -> Result<(Vec<Read>, Vec<ReadWheel>)> {
                     tracks: tracks[row],
                     input: input[row],
                     state: state[row],
+                    handling: Handling::default(),
                 });
             }
         });
     vehicles.sort_by_key(|v| v.id);
+    // Apart from the rest: a query takes no more parts than it already has.
+    for v in &mut vehicles {
+        let handling = world.entity(v.id).and_then(|e| world.get::<Handling>(e));
+        v.handling = handling.copied().unwrap_or_default();
+    }
     let mut wheels = Vec::new();
     world.query::<(StableId, &Parent, &Wheel, &WheelState)>()?.for_each_page(|(ids, parents, all, states)| {
         for row in 0..ids.len() {
@@ -414,6 +422,18 @@ fn described(v: &Read, wheels: &[ReadWheel]) -> VehicleDesc {
         });
     }
     d.centre_limited_slip = x.centre_limited_slip;
+    let h = &v.handling;
+    d.handling = desc::HandlingDesc {
+        combined: h.combined,
+        load_sensitivity: h.load_sensitivity,
+        drag_area: h.drag_area,
+        downforce_area: h.downforce_area,
+        rolling: h.rolling,
+        steer_fade: h.steer_fade,
+        self_steer: h.self_steer,
+        skid_marks: h.skid_marks,
+        by_pedal: h.by_pedal,
+    };
     let bars = &v.anti_roll;
     d.n_anti_roll = bars.count as i32;
     for i in 0..bars.count as usize {
@@ -527,6 +547,37 @@ fn keep(m: &model::Vehicle, still: u32) -> VehicleState {
     }
 }
 
+/// How much a tyre has to slide before it leaves rubber on the road: the ratio along the way it
+/// rolls, or the angle across it, in radians.
+const MARKS_AT: [f32; 2] = [0.2, 0.14];
+/// How long a skid mark stays, in s.
+const MARK_STAYS: f32 = 20.0;
+
+/// Leaves a stretch of rubber behind a sliding tyre, from where it touched a tick ago to where
+/// it touches now. Only for show: it is a drawing, and no part of the World's hash. Nothing is
+/// left on a body that can move, as the mark would stay behind in the air.
+fn mark_road(world: &mut World, read: &ReadWheel, wheel: &model::Wheel, origin: [f64; 3], dt: f32) {
+    let Some(contact) = wheel.contact else { return };
+    let sliding = wheel.longitudinal_slip > MARKS_AT[0] || wheel.lateral_slip > MARKS_AT[1];
+    if !sliding || !read.state.on_ground || read.state.ground != contact.body {
+        return;
+    }
+    if world.entity(contact.body).is_some_and(|e| world.get::<RigidBody>(e).is_some()) {
+        return;
+    }
+    let p = contact.point.to_array();
+    let to: [f64; 3] = std::array::from_fn(|i| origin[i] + f64::from(p[i]));
+    let from = read.state.point;
+    let length = (0..3).map(|i| (to[i] - from[i]).powi(2)).sum::<f64>().sqrt();
+    // Too short to see, or it has been set down somewhere else.
+    if !(0.02..3.0).contains(&length) {
+        return;
+    }
+    let mark = Mark::Patch { from, to, normal: contact.normal.to_array(), width: 0.85 * read.wheel.width };
+    let ticks = (MARK_STAYS / dt) as u32;
+    world.draw(Drawing { mark, colour: [0.015; 3], ticks });
+}
+
 /// Writes a wheel's state, and its place on the vehicle for whoever draws it.
 fn write_wheel(world: &mut World, read: &ReadWheel, wheel: &model::Wheel, origin: [f64; 3]) {
     let Some(entity) = world.entity(read.id) else { return };
@@ -634,7 +685,11 @@ pub(crate) fn drive(world: &mut World, driving: &mut Driving<'_>) -> Result<()> 
         {
             *kept = state;
         }
+        let marks = job.vehicle.handling.skid_marks;
         for (read, wheel) in job.wheels.iter().zip(&model.wheels) {
+            if marks {
+                mark_road(world, read, wheel, ran.origin, dt);
+            }
             write_wheel(world, read, wheel, ran.origin);
         }
     }

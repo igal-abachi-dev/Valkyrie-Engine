@@ -11,8 +11,11 @@ use valkyrie_physics::Sleep;
 use valkyrie_vehicle::{Design, VehicleInput};
 
 /// Name, design and the height its centre is put at.
-fn presets() -> [(&'static str, Design, f32); 4] {
+fn presets() -> [(&'static str, Design, f32); 7] {
     [
+        ("hot_hatch", Design::hot_hatch(), 0.62),
+        ("sport_coupe", Design::sport_coupe(), 0.62),
+        ("electric_sedan", Design::electric_sedan(), 0.62),
         ("car", Design::car(), 0.67),
         ("car_with_anti_roll_bars", Design::car_with_anti_roll_bars(), 0.67),
         ("motorcycle", Design::motorcycle(), 0.67),
@@ -227,8 +230,23 @@ Written by the test `valkyrie-vehicle/tests/presets.rs`: the figures are measure
 - Tanks: `left_track` and `right_track`, -1 to 1, and `brake`. Opposite signs turn on the spot.
 - Every value stays until you change it. All zero rolls freely: set `brake` to 1 to park.
 
+## Which to use
+
+`hot_hatch` (front driven, 8 gears), `sport_coupe` (rear driven, the one that drifts) and
+`electric_sedan` (all wheel driven, one gear, the quickest) are built from the published figures of real cars:
+a game about driving should start from one of them. `car` and the others follow the samples the driving
+model came with.
+
+The three carry a `Handling` component, which the others lack and you can add to them or change: braking
+and cornering share the tyre's grip (`combined`), a loaded tyre grips less for its load
+(`load_sensitivity`), air and road slow it (`drag_area`, `rolling`), air presses it down
+(`downforce_area`), the wheels turn less at speed (`steer_fade`) and follow a slide (`self_steer`), the
+gearbox listens to the pedal (`by_pedal`), and sliding tyres leave marks (`skid_marks`).
+
 ## Limits worth knowing
 
+- No car has anti-lock brakes, traction or stability control, tyre or brake temperature, or damage yet.
+  A wet road looks wet and grips as a dry one.
 - The cars and the motorcycle brake less hard from low speeds, in low gears, than from high ones.
 - The motorcycle falls when braked fully while it steers at speed: ease `brake`, or steer straight first.
 - With anti-roll bars the car leans less, and slides out at full steer and full throttle at speed.

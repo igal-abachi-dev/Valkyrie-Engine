@@ -45,15 +45,15 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 48 | In progress |
 | **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 23 | 74 | In progress |
 | **M7** Assets and streaming | Get art in quickly and cross the city without stalls. | High | M5 | 9 | 36 | To do |
-| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 11 | 45 | To do |
-| **M9** Game systems | The parts every game needs, side by side. Each starts with one short test that can still change the choice. | Medium | M8 | 11 | 50 | To do |
+| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 12 | 53 | In progress |
+| **M9** Game systems | The parts every game needs, side by side. Each starts with one short test that can still change the choice. | Medium | M8 | 12 | 55 | To do |
 | **M10** Networking | Four players in the city over a real connection. | Medium | M8 | 7 | 23 | To do |
 | **M11** Scale and hardware | More cards, more destruction, higher settings. | Medium | M8 | 6 | 19 | To do |
 | **M12** Release | A stranger with an agent makes a small game from the documentation alone. | Medium | M9, M10, M11 | 6 | 21 | To do |
 
 **Where to start:** M0-01 is the only task with no dependencies. After milestone 1's core types (M1-02), graphics (M5) can run beside milestones 2 to 4. M11-01, the early look at AMD and Intel cards, can start as soon as M5-07 gives a picture.
 
-**Tasks that need you:** 26 of 121.
+**Tasks that need you:** 27 of 123.
 
 - M0-01 make the folder safe for git
 - M0-06 working rules for agents, proven on a clean copy
@@ -2029,18 +2029,27 @@ with no volumes, 0.80 / 1.19 ms with 16, 1.30 / 1.80 ms with 32. Done when M6-15
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-render` | M6-04 | Automatic | - |
+| Story | High | In review | M | `valkyrie-render` | M6-04 | Automatic | Claude |
 
 **What:** As a game maker, neon tubes, signs, screens and windows light what is around them.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-17.1 | Glowing surfaces light their surroundings through the bounce pass without sparkle. | High | - | To do |
+| M6-17.1 | Glowing surfaces light their surroundings through the bounce pass without sparkle. | High | - | Done |
 | M6-17.2 | Tube and rectangle lamps with soft shadows. | Medium | M6-17.1 | To do |
 
 **Done when:**
 
 - A red sign tints the wet street and the wall beside it, close to the picture worked out the slow way.
+
+**Result (2026-12-31):** the bounce pass now aims one ray a pixel at a glowing thing (at most 64 of
+them), weighed against the ray by chance so that nothing is counted twice. From a small bright sign,
+pixels that flicker between frames fell from 912 to 43 of 230,400, and the picture moved from 34.75
+to 35.76 dB against the path-traced one. At 1440p on the RTX 2070 SUPER, five runs, typical /
+slowest 1%, with 200 glowing strips: the bounced rays 0.85 / 1.36 ms against 0.38 / 0.72 with none,
+the whole frame 9.66 / 10.62 against 9.00 / 10.31 ms. A thin glowing box already lights like a panel
+or tube lamp, with soft shadows, at the bounce pass's half resolution; M6-17.2, a lamp of that shape
+lit at full resolution, is not built.
 
 ### M6-18 Wet surfaces and puddles
 
@@ -2602,6 +2611,32 @@ Found while building `games/demo` (2026-12-31).
 - A query finds what is north of a line by its position alone.
 - While a game's code builds, the console never stays unchanged for more than a few seconds.
 
+### M8-12 Cars that feel real
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | In progress | L | `valkyrie-vehicle`, `valkyrie-engine` | M3-09 | Automatic | Claude |
+
+**What:** As a driver, braking into a turn loosens the car, tyres leave marks, gears can be felt
+and each car behaves like its kind. Asked for after driving the demo (2026-12-31).
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M8-12.1 | Tyres share one budget of grip between driving, braking and turning, and grip less per newton when more heavily loaded. | High | - | In progress |
+| M8-12.2 | Air drag, downforce and rolling resistance. | High | - | To do |
+| M8-12.3 | An automatic gearbox that shifts by how hard the pedal is pressed, quickly, and blips on the way down. | High | - | To do |
+| M8-12.4 | Cars made from published figures of real ones, one front, one rear and one all wheel driven, checked against their measured times. | High | M8-12.1, M8-12.2, M8-12.3 | To do |
+| M8-12.5 | Skid marks and, later with particles, tyre smoke. Only for show, outside the World's hash. | High | M8-12.1 | To do |
+| M8-12.6 | A car that looks like a car. | Medium | - | To do |
+| M8-12.7 | Anti-lock brakes, traction and stability control, each switchable. | Medium | M8-12.1 | To do |
+| M8-12.8 | Wet and loose ground take grip. | Medium | M8-12.1 | To do |
+
+**Done when:**
+
+- A rear driven car braked into a turn swings its tail and can be caught.
+- Every car's 0 to 100 km/h and 100 to 0 distance is within 10% of its source's.
+- The spike's vehicles, which ask for none of this, give the numbers they gave before.
+
 ## M9. Game systems
 
 **Goal:** The parts every game needs, side by side. Each starts with one short test that can still change the choice.
@@ -2833,6 +2868,28 @@ Found while building `games/demo` (2026-12-31).
 **Done when:**
 
 - The slice still meets every limit in `PLAN.md` section 8.
+
+### M9-12 Damage by material
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | L | `valkyrie-physics`, `valkyrie-render` | M8-10 | You | - |
+
+**What:** As a player, what things are made of shows in how they take a blow: glass cracks and then
+shatters, metal dents and bends, wood splinters, rubber gives.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M9-12.1 | A material says how things of it feel and break: friction, bounce, density, what a blow must be to mark or break it, and what then happens. | High | - | To do |
+| M9-12.2 | Damage adds up over blows and is part of the World, so a replay breaks the same things. | High | M9-12.1 | To do |
+| M9-12.3 | Glass and brittle things break into pieces made beforehand. | High | M9-12.2 | To do |
+| M9-12.4 | Metal dents and bends: the mesh is moved where it was hit, and car bodies lose parts. | High | M9-12.2 | To do |
+| M9-12.5 | Sounds, sparks, dust and shards by pair of materials. | Medium | M9-12.3 | To do |
+
+**Done when:**
+
+- A ball breaks a window on the second hit and only dents a car door.
+- The same recording breaks and dents the same things, to the same hash.
 
 ## M10. Networking
 

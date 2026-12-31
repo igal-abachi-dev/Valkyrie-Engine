@@ -13,12 +13,69 @@ Written by the test `valkyrie-vehicle/tests/presets.rs`: the figures are measure
 - Tanks: `left_track` and `right_track`, -1 to 1, and `brake`. Opposite signs turn on the spot.
 - Every value stays until you change it. All zero rolls freely: set `brake` to 1 to park.
 
+## Which to use
+
+`hot_hatch` (front driven, 8 gears), `sport_coupe` (rear driven, the one that drifts) and
+`electric_sedan` (all wheel driven, one gear, the quickest) are built from the published figures of real cars:
+a game about driving should start from one of them. `car` and the others follow the samples the driving
+model came with.
+
+The three carry a `Handling` component, which the others lack and you can add to them or change: braking
+and cornering share the tyre's grip (`combined`), a loaded tyre grips less for its load
+(`load_sensitivity`), air and road slow it (`drag_area`, `rolling`), air presses it down
+(`downforce_area`), the wheels turn less at speed (`steer_fade`) and follow a slide (`self_steer`), the
+gearbox listens to the pedal (`by_pedal`), and sliding tyres leave marks (`skid_marks`).
+
 ## Limits worth knowing
 
+- No car has anti-lock brakes, traction or stability control, tyre or brake temperature, or damage yet.
+  A wet road looks wet and grips as a dry one.
 - The cars and the motorcycle brake less hard from low speeds, in low gears, than from high ones.
 - The motorcycle falls when braked fully while it steers at speed: ease `brake`, or steer straight first.
 - With anti-roll bars the car leans less, and slides out at full steer and full throttle at speed.
 - A wheel needs ground: a vehicle with `y` far above it falls.
+
+## `hot_hatch`
+
+- Top speed: 250 km/h.
+- From rest to 100 km/h: 5.7 s.
+- Stops from 36 km/h in 6.1 m.
+- Stops from 72 km/h in 21.1 m.
+- Stops from 108 km/h in 42.3 m.
+
+| `steer` 1 at | Turning radius | Speed it holds | Lean or roll |
+|---|---|---|---|
+| 3 m/s | 5.3 m | 2.9 m/s | 0 deg |
+| 10 m/s | 9.7 m | 9.2 m/s | 0 deg |
+| 20 m/s | 38.3 m | 18.6 m/s | 0 deg |
+
+## `sport_coupe`
+
+- Top speed: 245 km/h.
+- From rest to 100 km/h: 6.4 s.
+- Stops from 36 km/h in 5.2 m.
+- Stops from 72 km/h in 20.0 m.
+- Stops from 108 km/h in 42.2 m.
+
+| `steer` 1 at | Turning radius | Speed it holds | Lean or roll |
+|---|---|---|---|
+| 3 m/s | 5.1 m | 2.8 m/s | 0 deg |
+| 10 m/s | slides out | 4.4 m/s | 1 deg |
+| 20 m/s | slides out | 4.4 m/s | 1 deg |
+
+## `electric_sedan`
+
+- Top speed: 266 km/h.
+- From rest to 100 km/h: 3.1 s.
+- Stops from 36 km/h in 4.5 m.
+- Stops from 72 km/h in 17.3 m.
+- Stops from 108 km/h in 37.0 m.
+
+| `steer` 1 at | Turning radius | Speed it holds | Lean or roll |
+|---|---|---|---|
+| 3 m/s | 5.7 m | 2.9 m/s | 0 deg |
+| 10 m/s | 9.7 m | 9.5 m/s | 0 deg |
+| 20 m/s | 38.3 m | 19.4 m/s | 0 deg |
 
 ## `car`
 

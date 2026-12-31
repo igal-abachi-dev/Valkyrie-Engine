@@ -1,7 +1,7 @@
-//! A car on a block course by the sea, by day, at sunset and by night. It shows what the engine
-//! draws so far, in plain shapes.
+//! Three cars on a block course by the sea, by day, at sunset and by night. It shows what the
+//! engine draws and drives so far, in plain shapes.
 
-use valkyrie_game::{Actions, Query, component, game, system};
+use valkyrie_game::{Actions, Id, Query, component, game, system};
 
 /// The part of the engine's `VehicleInput` this game sets.
 #[component(engine = "VehicleInput")]
@@ -35,9 +35,36 @@ struct Day {
     rain: f32,
 }
 
-/// The car the player drives.
+/// The part of the engine's `FollowCamera` this game sets.
+#[component(engine = "FollowCamera")]
+struct Follow {
+    target: Id,
+}
+
+/// The part of the engine's `Light` this game sets.
+#[component(engine = "Light")]
+struct Beam {
+    strength: f32,
+}
+
+/// A car's headlamp, lit when the day is over.
+#[component]
+struct Headlight {
+    /// Its strength when lit.
+    #[field(units = "cd")]
+    full: f32,
+}
+
+/// The HUD is not there yet, so this is how the game knows its cars.
 #[component]
 struct Driven {
+    /// The car's own ID, for the camera to follow.
+    me: Id,
+    /// Its place in the row, from 0.
+    #[field(units = "1")]
+    number: u32,
+    /// Whether the player drives this one.
+    active: bool,
     /// Where R puts it back.
     #[field(units = "m")]
     home: [f64; 3],
@@ -47,10 +74,16 @@ struct Driven {
 }
 
 /// W and S drive both ways: the pedal against the way the car rolls brakes first.
-#[system]
+#[system(after = "swap")]
 fn drive(cars: Query<(&mut Controls, &mut Place, &mut Speed, &mut Driven)>, actions: Actions) {
     let (ahead, back) = (actions.value("forward"), actions.value("back"));
     for (controls, place, speed, driven) in cars {
+        driven.ahead = place.position[2] - driven.home[2];
+        if !driven.active {
+            // Parked: held by both brakes.
+            (controls.throttle, controls.brake, controls.steer, controls.handbrake) = (0.0, 1.0, 0.0, 1.0);
+            continue;
+        }
         let [x, y, z, w] = place.rotation;
         let front = [2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)];
         let rolling: f32 = (0..3).map(|i| front[i] * speed.linear[i]).sum();
@@ -75,7 +108,24 @@ fn drive(cars: Query<(&mut Controls, &mut Place, &mut Speed, &mut Driven)>, acti
             place.rotation = [0.0, 0.0, 0.0, 1.0];
             speed.linear = [0.0; 3];
         }
-        driven.ahead = place.position[2] - driven.home[2];
+    }
+}
+
+/// C moves to the next car, and the camera with it.
+#[system]
+fn swap(cars: Query<&mut Driven>, cameras: Query<&mut Follow>, actions: Actions) {
+    if !actions.pressed("next_car") {
+        return;
+    }
+    let mut all: Vec<&mut Driven> = cars.into_iter().collect();
+    all.sort_by_key(|car| car.number);
+    let Some(now) = all.iter().position(|car| car.active) else { return };
+    let next = (now + 1) % all.len();
+    all[now].active = false;
+    all[next].active = true;
+    let target = all[next].me;
+    for camera in cameras {
+        camera.target = target;
     }
 }
 
@@ -99,7 +149,16 @@ fn hours(days: Query<&mut Day>, actions: Actions) {
     }
 }
 
+/// Headlamps come on in the evening, and in rain.
+#[system(after = "hours")]
+fn headlamps(days: Query<&Day>, lamps: Query<(&mut Beam, &Headlight)>) {
+    let dark = days.into_iter().any(|day| !(7.0..17.0).contains(&day.hour) || day.rain > 0.0);
+    for (beam, lamp) in lamps {
+        beam.strength = if dark { lamp.full } else { 0.0 };
+    }
+}
+
 game! {
-    components: [Driven],
-    systems: [drive, hours],
+    components: [Driven, Headlight],
+    systems: [swap, drive, hours, headlamps],
 }

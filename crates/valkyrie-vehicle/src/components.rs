@@ -499,6 +499,47 @@ pub struct VehicleInput {
     pub clutch: f32,
 }
 
+/// What makes a car behave like a road car: how its tyres share their grip, what the air and
+/// the road take from it, and how its gearbox and steering treat the driver. All zero, as here,
+/// leaves them as the plain model has them.
+///
+/// ```
+/// use valkyrie_vehicle::Handling;
+///
+/// assert_eq!(Handling::default().combined, 0.0);
+/// ```
+#[derive(Component, Clone, Copy, PartialEq, Default, Debug)]
+pub struct Handling {
+    /// How much the grip spent driving or braking is taken from turning: 0 none, 1 all of it.
+    /// With it, braking or powering hard in a turn lets an end slide.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub combined: f32,
+    /// Part of its grip per newton a tyre loses when it carries twice its share of the weight.
+    #[field(units = "1", min = 0.0, max = 0.5)]
+    pub load_sensitivity: f32,
+    /// Drag coefficient times frontal area; it sets the top speed.
+    #[field(units = "m2", min = 0.0)]
+    pub drag_area: f32,
+    /// Lift coefficient times area, pushing down.
+    #[field(units = "m2", min = 0.0)]
+    pub downforce_area: f32,
+    /// Rolling resistance as a part of the weight; 0.012 on a road.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub rolling: f32,
+    /// The speed at which full lock turns the wheels half as far; 0: the same at any speed.
+    #[field(units = "m/s", min = 0.0)]
+    pub steer_fade: f32,
+    /// How far the front wheels swing towards where the car is going when it slides, as a loose
+    /// steering wheel does: 0 not at all, 1 all the way. It catches a tail that has come round.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub self_steer: f32,
+    /// A sliding tyre leaves a dark mark on the road, which stays 20 s. Only for show.
+    pub skid_marks: bool,
+    /// The automatic gearbox changes up early under a light foot, holds a gear to the top
+    /// under a heavy one, drops a gear when the pedal is floored and matches the revs.
+    pub by_pedal: bool,
+}
+
 /// Engine, gearbox and balance of a vehicle as they run. The engine writes it.
 ///
 /// ```
