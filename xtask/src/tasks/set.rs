@@ -827,6 +827,82 @@ fn course_solve(tool: &Valk) -> Outcome {
     play_course(tool, &drive).map(drop)
 }
 
+// 13: find an object in a picture and move it.
+
+const BLUE_BALL: u64 = 0x5d1e;
+const YELLOW_BOX: [f64; 3] = [3.0, 0.5, -1.0];
+
+fn thing(id: u64, shape: u32, colour: [f32; 3], size: f64, at: [f64; 3]) -> Entity {
+    let [r, g, b] = colour;
+    let lines = [
+        format!("Model.colour = [{r:?}, {g:?}, {b:?}]"),
+        format!("Model.shape = {shape}"),
+        format!("Model.size = [{size:?}, {size:?}, {size:?}]"),
+        place(at[0], at[1], at[2]),
+    ];
+    entity(id, &lines)
+}
+
+fn find_setup(tool: &Valk) -> Outcome {
+    const RED: [f32; 3] = [0.8, 0.03, 0.02];
+    const GREEN: [f32; 3] = [0.03, 0.5, 0.06];
+    const BLUE: [f32; 3] = [0.02, 0.08, 0.8];
+    const YELLOW: [f32; 3] = [0.85, 0.65, 0.02];
+    const GREY: [f32; 3] = [0.35, 0.35, 0.35];
+    let ground = entity(
+        0x1a40,
+        &[
+            "Model.colour = [0.2, 0.2, 0.2]".to_string(),
+            "Model.shape = 0".to_string(),
+            "Model.size = [30.0, 1.0, 30.0]".to_string(),
+            place(0.0, -0.5, 0.0),
+        ],
+    );
+    // Shapes: 0 is a box, 1 a ball. The IDs say nothing about which is which.
+    let all = [
+        ground,
+        thing(0x9a31, 0, YELLOW, 1.0, YELLOW_BOX),
+        thing(0x1c07, 0, GREY, 1.0, [-4.0, 0.5, 2.0]),
+        thing(0x7b22, 0, RED, 1.0, [0.0, 0.5, 3.0]),
+        thing(0x3f88, 0, BLUE, 1.0, [-2.0, 0.5, -3.0]),
+        thing(0x88c4, 1, RED, 0.8, [-3.0, 0.4, -1.0]),
+        thing(0x2e59, 1, GREEN, 0.8, [1.0, 0.4, -3.0]),
+        thing(BLUE_BALL, 1, BLUE, 0.8, [4.0, 0.4, 3.0]),
+        thing(0x6a13, 1, GREEN, 0.8, [-1.0, 0.4, 1.0]),
+    ];
+    tool.scene("town.valk", &all)
+}
+
+fn find_check(tool: &Valk) -> Outcome {
+    let (before, after) = (tool.blocks("town.valk")?, tool.blocks("answer.valk")?);
+    same("entities", after.keys().collect::<Vec<_>>(), before.keys().collect())?;
+    let ball = hex(BLUE_BALL);
+    for (id, lines) in &before {
+        if *id != ball && after.get(id) != Some(lines) {
+            return Err(format!("{id} was changed and should not have been"));
+        }
+    }
+    let not_the_place = |lines: &[String]| -> Vec<String> {
+        lines.iter().filter(|l| !l.starts_with("Transform.position")).cloned().collect()
+    };
+    same("the ball itself", not_the_place(&after[&ball]), not_the_place(&before[&ball]))?;
+    let line = after[&ball].iter().find_map(|l| l.strip_prefix("Transform.position = "));
+    let at: Vec<f64> = serde_json::from_str(line.ok_or("the ball has no place")?).map_err(|e| e.to_string())?;
+    let [x, y, z] = at[..] else { return Err("the ball's place is not three numbers".into()) };
+    // On a box whose top is at 1 m, a ball of 0.4 m radius has its middle at 1.4 m.
+    let off = (x - YELLOW_BOX[0]).hypot(z - YELLOW_BOX[2]);
+    if off > 0.35 || !(1.3..=1.6).contains(&y) {
+        return Err(format!("the blue ball is at [{x}, {y}, {z}], not on the yellow box"));
+    }
+    Ok(())
+}
+
+fn find_solve(tool: &Valk) -> Outcome {
+    let up = json!([{"op": "set", "id": hex(BLUE_BALL), "field": "Transform.position",
+                     "value": [YELLOW_BOX[0], 1.4, YELLOW_BOX[2]]}]);
+    tool.patch("town.valk", "answer.valk", &up)
+}
+
 macro_rules! task {
     ($name:literal, $setup:ident, $check:ident, $solve:ident) => {
         Task { name: $name, setup: $setup, check: $check, solve: $solve }
@@ -846,4 +922,5 @@ pub const TASKS: &[Task] = &[
     task!("10-survey", survey_setup, survey_check, survey_solve),
     task!("11-drive", drive_setup, drive_check, drive_solve),
     task!("12-course", course_setup, course_check, course_solve),
+    task!("13-find", find_setup, find_check, find_solve),
 ];

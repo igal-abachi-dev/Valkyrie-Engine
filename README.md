@@ -19,7 +19,7 @@ it has:
 64-bit world, Fixed 60 Hz steps and Work stealing (rayon) queue scheduling for jobs,
 32-bit physics and rendering around a local origin
 
-> **Status:** this page describes version 1.0. Until it is released, [`backlog.md`](backlog.md) shows which parts already work.
+> **Status (December 2026): in development, not released.** The headless core, the agent tools, physics, vehicles, game code in Wasm and a first renderer work; you can drive in the [demo](#try-the-demo). Asset import, world streaming, animation, sound, menus and multiplayer are not built yet. Where this page describes version 1.0, it says *planned*. [`backlog.md`](backlog.md) has every task and its state.
 
 [Why](#why-valkyrie) · [Features](#features) · [Quick start](#quick-start) · [How agents use it](#how-agents-use-it) · [Architecture](#architecture) · [Performance](#performance) · [Documentation](#documentation) · [Contributing](#contributing)
 
@@ -32,8 +32,6 @@ Most engines are built around an editor and a person with a mouse. An agent can 
 - **Errors say what to do.** Each has a code, the object, the file and line, and a suggested fix.
 - **Realistic light without baking.** Shadows, bounce light and reflections are ray traced while the game runs, on an 8 GB graphics card.
 
-Valkyrie engine is a rust game-engine for windows/xbox with DirectX 12 graphics and PhysX 5 TGS solver physics on cpu, hlsl shaders  , the engine is for AI agents to build games rapidly
-
 | Part | Choice |
 | :--- | :--- |
 | Platform | Windows 11 first, Xbox possibly later |
@@ -45,27 +43,26 @@ Valkyrie engine is a rust game-engine for windows/xbox with DirectX 12 graphics 
 ## Why an AI Agent Would Prefer Valkyrie for Fast, License-Free AAA Game Creation
 
 - **Zero License Royalties or Seat Fees:** Unlike Unreal Engine (5% gross revenue royalty above $1M) or Unity (subscription tiers and runtime/enterprise terms), Valkyrie is completely free to build, fork, and ship without commercial overhead or licensing changes.
-- **100,000x Faster Iteration via Headless Check-and-Replay:** Your `18-agent-test` proved the biggest advantage—an AI agent cannot efficiently click through Unreal's Blueprint graphs or Unity's visual Inspector, whereas Valkyrie lets an agent run thousands of headless physics, vehicle, and mission rollouts in minutes with deterministic pass/fail grading.
+- **Much Faster Iteration via Headless Check-and-Replay:** this is the biggest advantage. An AI agent cannot efficiently click through Unreal's Blueprint graphs or Unity's visual Inspector, whereas Valkyrie lets an agent run thousands of headless physics, vehicle, and mission rollouts in minutes with deterministic pass/fail grading.
 - **Clean, Frozen Rust + Wasm + HLSL Contracts:** Because Valkyrie enforces POD components, a single Rust-to-Wasm gameplay ABI, and standard HLSL shaders—backed by your `.claude/skills` and `fresh-agent-test` gates—an agent writes deterministic, memory-safe gameplay systems on the first pass instead of fighting C++ header bloat or engine version drift.
-- **Built-In AAA Open-World Primitives:** Having DX12 Ultimate mesh shaders, visibility buffer, hybrid `RayQuery` lighting, `CLAS/PTLAS` cluster ray tracing, `f64` world origin shifting, and tuned CPU PhysX 5 TGS out of the box gives you everything needed for a Tel Aviv-scale open-world game without paying Unreal's memory or compile-time tax.
+- **Built-In AAA Open-World Primitives:** Having DX12 Ultimate mesh shaders, visibility buffer, hybrid `RayQuery` lighting, `f64` world origin shifting, and tuned CPU PhysX 5 TGS out of the box is the base for a Tel Aviv-scale open-world game (streaming and assets are planned) without paying Unreal's memory or compile-time tax.
 
 
 ## Features
 
-| Area | What you get |
-|---|---|
-| **Agents** | MCP server and command line with the same tools, transactions with undo, permissions, labelled screenshots, rules checked at every tick |
-| **World** | Fast entity system, 64-bit world positions, prefabs with overrides, `.valk` text scenes with a git merge driver |
-| **Game code** | Rust compiled to WebAssembly, sandboxed, reloaded while the game runs |
-| **Graphics** | Mesh shaders, visibility buffer, ray-traced shadows, bounce light and reflections, moving clouds, day and night, upscaling to 1440p and 4K, path tracing for the highest setting |
-| **Physics** | PhysX 5 on the processor, so it works with every graphics card. Breakable buildings, ragdolls, ropes, floating objects |
-| **Movement** | Cars, motorcycles and tracked vehicles; characters that walk, climb, swing and run along walls |
-| **Worlds** | Streaming, city and landscape recipes, terrain, plants placed by rules, weather |
-| **Game systems** | Animation, navigation, 3D sound, particles, menus and text in left-to-right and right-to-left languages |
-| **Multiplayer** | Server decides, client predicts, only nearby changes are sent |
-| **Shipping** | Saves that survive a crash, one command to package a game |
-
-
+| Area | What you get | Today |
+|---|---|---|
+| **Agents** | MCP server and command line with the same tools, transactions with undo, permissions, labelled screenshots, rules checked at every tick | Works |
+| **World** | Fast entity system, 64-bit world positions, prefabs with overrides, `.valk` text scenes with a git merge driver | Works |
+| **Game code** | Rust compiled to WebAssembly, sandboxed, reloaded while the game runs, values tuned in a file | Works |
+| **Graphics** | Mesh shaders, visibility buffer, ray-traced shadows, bounce light and reflections, clouds, day and night, wet roads and puddles, glass, light in fog, colour grade, lens and camera rigs, [nine looks](#nine-looks) | Works in part: upscaling is not judged in motion; cut-out leaves and fences, decals and path tracing are planned |
+| **Physics** | PhysX 5 on the processor, so it works with every graphics card. Breakable buildings, ragdolls, joints and ropes | Works; floating objects are planned |
+| **Movement** | Cars, motorcycles and tracked vehicles; characters that walk, climb, swing and run along walls | Works |
+| **Saves** | Saves that survive a crash | The save crate works; game code cannot save yet |
+| **Worlds** | Streaming, city and landscape recipes, terrain, plants placed by rules, weather | Planned |
+| **Game systems** | Animation, navigation, 3D sound, particles, menus and text in left-to-right and right-to-left languages | Planned |
+| **Multiplayer** | Server decides, client predicts, only nearby changes are sent | Planned |
+| **Shipping** | One command to package a game | Planned |
 
 ## Crates:
 • valkyrie-core & valkyrie-ecs (+ derive): Complete deterministic POD ECS with event logging (log.rs), deterministic replay (replay.rs), live world inspection (inspect.rs), binary snapshots (snapshot.rs), and interface.txt locks.
@@ -74,11 +71,15 @@ Valkyrie engine is a rust game-engine for windows/xbox with DirectX 12 graphics 
 
 • valkyrie-control: Full transactional agent control plane (session.rs, command.rs, apply.rs, observe.rs, query.rs, journal.rs, rules.rs, tools.rs) allowing an AI agent to query world state, apply edits, enforce scene rules, and roll back mistakes cleanly.
 
+• valkyrie-physics & valkyrie-vehicle: PhysX 5 behind a thin C layer in `native/` (bodies, joints, ragdolls, breaking, characters, queries), and our own vehicle model with presets and driving aids.
+
+• valkyrie-save: crash-safe save files with a backup.
+
 • valkyrie-engine & valk (CLI + MCP Server): Top-level engine runner (pipe.rs) plus the valk binary (mcp.rs, errors.rs, docs.rs) and full agent evaluation suite
 
 • DX12 GPU & Visibility-Buffer Renderer (valkyrie-gpu + valkyrie-render):
 	• valkyrie-gpu wraps native DirectX 12 (device.rs, commands.rs, pipeline.rs, resource.rs, shader.rs, frame.rs) with hardware ray-tracing tests (tests/shaders/rays.hlsl), device-lost recovery (tests/lost.rs), and leak checks (tests/leak.rs).
-	• valkyrie-render implements a render graph (graph.rs), visibility-buffer shading (shaders/visibility.hlsl, paint.hlsl), live shader hot-reload (reload.rs), offscreen/headless screenshot capture (offscreen.rs, shot.rs), and a city benchmark (examples/city.rs).
+	• valkyrie-render implements a render graph (graph.rs), visibility-buffer shading (shaders/visibility.hlsl, paint.hlsl), live shader hot-reload (reload.rs), offscreen/headless screenshot capture (offscreen.rs, shot.rs), see-through surfaces, fog, colour grade and lens, and a city benchmark (examples/city.rs).
 	
 • Sandboxed Gameplay & Game SDK (valkyrie-script, valkyrie-game, valkyrie-game-derive):
 	• valkyrie-script provides isolated guest execution (host.rs, system.rs, bytes.rs) with resource/stopping guardrails (examples/stopping.rs).
@@ -86,7 +87,32 @@ Valkyrie engine is a rust game-engine for windows/xbox with DirectX 12 graphics 
 
 
 
+## Try the demo
+
+A car on a block course by the sea, drawn by the engine, with day, sunset, night and rain. Double-click `games\demo\view.cmd` after `cargo xtask setup`; the first start builds the engine, which takes a few minutes. Keys are in [`games/demo/Readme.md`](games/demo/Readme.md).
+
+## Nine looks
+
+An agent gives a scene a mood by name, then changes any value of it:
+
+```json
+{"op": "call", "name": "look", "args": {"recipe": "neon_rain"}}
+```
+
+These are drawn by the engine, all on the same test scene (`tests/images/looks.valk`), and a test draws them again and compares. A look sets the sky, grade, lens, follow camera and the colour of lamps named `key`, `fill` and `accent`. It does not place lamps or props; rain drops, smoke and sparks wait for particles. See [`docs/looks.md`](docs/looks.md).
+
+| | | |
+|---|---|---|
+| <img alt="The test scene in the torch_woods look" src="tests/images/look-torch_woods.png" /> | <img alt="The test scene in the grey_town look" src="tests/images/look-grey_town.png" /> | <img alt="The test scene in the neon_rain look" src="tests/images/look-neon_rain.png" /> |
+| `torch_woods` | `grey_town` | `neon_rain` |
+| <img alt="The test scene in the candle_house look" src="tests/images/look-candle_house.png" /> | <img alt="The test scene in the raw_concrete look" src="tests/images/look-raw_concrete.png" /> | <img alt="The test scene in the golden_coast look" src="tests/images/look-golden_coast.png" /> |
+| `candle_house` | `raw_concrete` | `golden_coast` |
+| <img alt="The test scene in the ink_rain look" src="tests/images/look-ink_rain.png" /> | <img alt="The test scene in the painted_dream look" src="tests/images/look-painted_dream.png" /> | <img alt="The test scene in the smoke_front look" src="tests/images/look-smoke_front.png" /> |
+| `ink_rain` | `painted_dream` | `smoke_front` |
+
 ## Example: A street in the Tel Aviv scene at sunset, with cars, trees, crates and long soft shadows...
+
+*These five are from the prototype in `spikes/09-combined`, not yet from the engine.*
 
 <img width="2564" height="1500" alt="image" src="https://github.com/user-attachments/assets/8a2a8259-81ed-4381-972b-afe1355d338f" />
 
@@ -121,7 +147,8 @@ cargo install --path crates/valk
 ```sh
 valk new my-game
 cd my-game
-valk dev                          # play it; code changes load while it runs
+valk play --game .                # play it in a window
+valk dev --game .                 # serve it to an agent; code changes load while it runs
 ```
 
 **A scene is text**
@@ -129,9 +156,11 @@ valk dev                          # play it; code changes load while it runs
 ```
 entity 3f2a91c07be4d815
 
-  Body.mass = 1200.0
+  Model.size = [4.4, 1.3, 1.9]
 
-  Mesh.asset = "cars/sedan"
+  Name.name = "crate"
+
+  RigidBody.mass = 1200.0
 
   Transform.position = [412.5, 0.0, -88.25]
 ```
@@ -140,10 +169,11 @@ entity 3f2a91c07be4d815
 
 ```rust
 #[system]
-fn brake_for_obstacles(cars: Query<(&Route, &Speed, &mut Pedals)>, rays: RayResults) {
-    for (route, speed, pedals) in cars {
-        let gap = rays.distance(route.probe);
-        pedals.brake = if gap < speed.stopping_distance() { 1.0 } else { 0.0 };
+fn drive(carts: Query<(&mut Cart, &mut Place)>, actions: Actions, tuning: Tuning, time: Time) {
+    let step = f64::from(actions.value("accelerate") * tuning.get("cart_speed") * time.step_seconds);
+    for (cart, place) in carts {
+        place.position[2] += step;
+        cart.travelled += step;
     }
 }
 ```
@@ -172,13 +202,14 @@ Everything an agent can do is also a command:
 
 | Command | Does |
 |---|---|
-| `valk run` | Run a game: in a window, without one, or without a graphics card |
+| `valk play` | Play a game in a window |
+| `valk run`, `step` | Run it without a window |
 | `valk query`, `get`, `patch`, `undo` | Look at the world and change it |
 | `valk record`, `replay`, `fork` | Record a run, repeat it exactly, branch from a checkpoint |
 | `valk check` | Test the rules of a game |
-| `valk cook` | Build assets, only those that changed |
+| `valk merge` | Merge two changed scenes in git |
 | `valk api dump` | Every component, tool and error code as JSON |
-| `valk package` | Make a folder you can send to a player |
+| `valk cook`, `valk package` | *Planned:* build assets; make a folder you can send to a player |
 
 ## Architecture
 
@@ -203,17 +234,17 @@ flowchart TD
 
 | Folder | Holds |
 |---|---|
-| `crates/` | The engine, one crate per job |
-| `shaders/` | HLSL, one file per pass |
+| `crates/` | The engine, one crate per job; shaders are in `crates/valkyrie-render/shaders/` |
 | `native/` | The small C++ layer around PhysX |
-| `games/telaviv` | The reference game: 2 km of Tel Aviv to walk, drive and break |
+| `games/demo` | The driving demo |
 | `games/empty` | The smallest game, and the template for new ones |
+| `games/telaviv` | *Planned:* the reference game, 2 km of Tel Aviv to walk, drive and break |
 | `tests/` | Recorded runs, reference pictures and agent tasks |
 | `spikes/` | The experiments behind the design |
 
 ## The reference game
 
-A slice of Tel Aviv made from map data and rules, with traffic, people, a marina and buildings that break. It is the engine's largest test.
+*Planned (M8).* A slice of Tel Aviv made from map data and rules, with traffic, people, a marina and buildings that break. It will be the engine's largest test.
 
 | | |
 |---|---|

@@ -110,8 +110,9 @@ fn agent(task: &set::Task, workspace: &Path, base: &Path, model: &str) -> Result
     if game {
         server.extend(["--game".into(), "course".into()]);
     }
-    // Writing a whole game takes more than one change to a scene.
-    let budget = if game { GAME_BUDGET_USD } else { BUDGET_USD };
+    // Writing a whole game takes more than one change to a scene, and pictures cost more to read
+    // than numbers.
+    let budget = if game || task.name == "13-find" { GAME_BUDGET_USD } else { BUDGET_USD };
     let config = base.join(format!("{}.mcp.json", task.name));
     let program = workspace.join("valk.exe").to_string_lossy().replace('\\', "/");
     let servers = json!({"mcpServers": {"valkyrie": {"command": program, "args": server}}});
