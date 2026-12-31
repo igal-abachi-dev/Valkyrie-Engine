@@ -161,6 +161,8 @@ impl Game for Empty {
 /// The named points of a tick, in order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stage {
+    /// Caches built from the World catch up with it, before game code asks them anything.
+    Prepare,
     /// Game code and AI.
     Game,
     /// Vehicles, characters and forces, before physics.
@@ -175,10 +177,12 @@ pub enum Stage {
 
 impl Stage {
     /// All stages, in the order they run.
-    pub const ALL: [Stage; 5] = [Stage::Game, Stage::PrePhysics, Stage::Physics, Stage::PostPhysics, Stage::Animation];
+    pub const ALL: [Stage; 6] =
+        [Stage::Prepare, Stage::Game, Stage::PrePhysics, Stage::Physics, Stage::PostPhysics, Stage::Animation];
 
     fn marker(self) -> &'static str {
         match self {
+            Stage::Prepare => "stage.prepare",
             Stage::Game => "stage.game",
             Stage::PrePhysics => "stage.pre_physics",
             Stage::Physics => "stage.physics",

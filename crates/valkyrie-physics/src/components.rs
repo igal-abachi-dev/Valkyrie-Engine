@@ -4,6 +4,7 @@
 //! Lengths are metres, masses kilograms and angles radians. The `scale` of a `Transform`
 //! stretches boxes, hulls and meshes; spheres and capsules take its largest part.
 
+use valkyrie_core::StableId;
 use valkyrie_ecs::{Component, List};
 
 /// Makes a shape move: it falls, is pushed and pushes. A moving body has no `Parent`.
@@ -51,6 +52,18 @@ pub struct Velocity {
     pub linear: [f32; 3],
     /// Around each axis.
     #[field(units = "rad/s")]
+    pub angular: [f32; 3],
+}
+
+/// A push applied once, at the next step, then cleared. Set it to kick something, or add to it
+/// to sum several pushes. It wakes the body.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct Impulse {
+    /// Change of momentum through the centre of mass.
+    #[field(units = "N*s")]
+    pub linear: [f32; 3],
+    /// Change of turning momentum about the centre of mass.
+    #[field(units = "N*m*s")]
     pub angular: [f32; 3],
 }
 
@@ -217,4 +230,74 @@ impl Default for GravityArea {
     fn default() -> Self {
         GravityArea { acceleration: [0.0, -9.81, 0.0], radius: 0.0 }
     }
+}
+
+/// A part of the world far from the rest, simulated on its own around its own centre, so that
+/// positions stay exact there. Bodies of different areas do not touch. A small game needs
+/// none. The entity's position is the area's centre.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct PhysicsArea {
+    /// How far the area reaches; 0 is the area that holds everything outside the others.
+    #[field(units = "m", min = 0.0)]
+    pub radius: f32,
+    /// The area's centre of precision moves with this entity, such as the player.
+    pub follow: StableId,
+}
+
+/// A person or creature that walks: a capsule that slides along walls, climbs low steps and
+/// stands on moving things. Its `Transform` is the middle of the capsule. It is not a
+/// `RigidBody` and has no shape component.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub struct Character {
+    /// Of the capsule.
+    #[field(units = "m", min = 0.05)]
+    pub radius: f32,
+    /// Half the length of the capsule's cylinder, without the round ends.
+    #[field(units = "m", min = 0.001)]
+    pub half_height: f32,
+    /// Ledges up to this height are walked onto.
+    #[field(units = "m", min = 0.0)]
+    pub step_height: f32,
+    /// Ground steeper than this is not walked up.
+    #[field(units = "rad", min = 0.0, max = 1.57)]
+    pub slope_limit: f32,
+    /// Which way is up for it.
+    #[field(units = "1")]
+    pub up: [f32; 3],
+    /// Its own gravity, against `up`.
+    #[field(units = "m/s2")]
+    pub gravity: f32,
+}
+
+impl Default for Character {
+    fn default() -> Self {
+        Character { radius: 0.3, half_height: 0.6, step_height: 0.3, slope_limit: 0.79, up: [0.0, 1.0, 0.0], gravity: 9.81 }
+    }
+}
+
+/// What a character is asked to do. Game code and agents write it.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct CharacterControl {
+    /// Where to walk, along the ground. Its part along `up` is ignored.
+    #[field(units = "m/s")]
+    pub walk: [f32; 3],
+    /// Set above 0 to jump at that speed. Cleared once the character has left the ground.
+    #[field(units = "m/s", min = 0.0)]
+    pub jump: f32,
+}
+
+/// What a character is doing. Physics writes it.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct CharacterState {
+    /// Speed along `up`: above 0 rising, below 0 falling.
+    #[field(units = "m/s")]
+    pub rise: f32,
+    /// Standing on something.
+    pub grounded: bool,
+    /// Its head is against something.
+    pub ceiling: bool,
+    /// Its side is against something.
+    pub wall: bool,
+    /// What it stands on.
+    pub standing_on: StableId,
 }

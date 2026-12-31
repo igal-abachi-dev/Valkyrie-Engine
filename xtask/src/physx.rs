@@ -220,6 +220,21 @@ impl Manifest {
     }
 }
 
+/// Tells `valkyrie-physics`'s build script where the library is and how it was compiled, so
+/// that the code around PhysX is built the same way.
+fn record(llvm: &Llvm, store: &Path, variant: Variant, folder: &Path) -> Result {
+    let mut lines = format!(
+        "folder={}\nclang_cl={}\nllvm_lib={}\n",
+        folder.display(),
+        llvm.clang_cl.display(),
+        llvm.llvm_lib.display()
+    );
+    for flag in flags(variant) {
+        lines.push_str(&format!("flag={flag}\n"));
+    }
+    util::write(&store.join(format!("build-{}.txt", variant.name())), &lines)
+}
+
 /// The library for one variant, compiled only if no cached one matches.
 pub fn library(llvm: &Llvm, physx: &Path, variant: Variant) -> Result<Library> {
     let found = sources(physx);
@@ -241,6 +256,7 @@ pub fn library(llvm: &Llvm, physx: &Path, variant: Variant) -> Result<Library> {
     if done.is_file() && lib.is_file() {
         println!("physx {}: up to date ({})", variant.name(), folder.display());
         util::write(&latest, &json)?;
+        record(llvm, &store, variant, &folder)?;
         return Ok(library());
     }
     let previous = std::fs::read_to_string(&latest).ok().and_then(|t| serde_json::from_str::<Manifest>(&t).ok());
@@ -258,6 +274,7 @@ pub fn library(llvm: &Llvm, physx: &Path, variant: Variant) -> Result<Library> {
     compile(llvm, physx, &found, variant, &folder, &lib)?;
     util::write(&done, &json)?;
     util::write(&latest, &json)?;
+    record(llvm, &store, variant, &folder)?;
     Ok(library())
 }
 
