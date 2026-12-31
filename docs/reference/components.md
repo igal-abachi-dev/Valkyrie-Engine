@@ -246,7 +246,7 @@ The gravity of the world, or of a part of it. Without any, gravity is 9.81 m/s2 
 
 ## Handling
 
-What makes a car behave like a road car: how its tyres share their grip, what the air and the road take from it, and how its gearbox and steering treat the driver. All zero, as here, leaves them as the plain model has them.  ``` use valkyrie_vehicle::Handling;  assert_eq!(Handling::default().combined, 0.0); ``` Version 1.
+What makes a car behave like a road car: how its tyres share their grip, what the air and the road take from it, and how its gearbox and steering treat the driver. All zero, as here, leaves them as the plain model has them.  ``` use valkyrie_vehicle::Handling;  assert_eq!(Handling::default().combined, 0.0); ``` Motorcycles use all of it but `steer_fade` and `self_steer`. Tracked vehicles use only the air, `rolling`, `stability` and `skid_marks`. Version 1.
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
@@ -501,6 +501,14 @@ Makes a shape move: it falls, is pushed and pushes. A moving body has no `Parent
 | `angular_damping` | F32 | 1/s | 0.0 to  | How fast turning dies down. |
 | `weightless` | Bool |  |  | Gravity does not act on it. |
 | `always_awake` | Bool |  |  | It never goes to sleep, so it costs the same when it lies still. |
+
+## RoadWetness
+
+How wet the roads are. Wet ground grips less, for every vehicle: put one on any entity, such as the one that sets the weather. Of several, the wettest counts; with none the roads are dry.  ``` use valkyrie_vehicle::RoadWetness;  assert_eq!(RoadWetness::default().amount, 0.0); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `amount` | F32 | 1 | 0.0 to 1.0 | 0 is dry. 1 is wet through, where a tyre has about 0.7 of its grip: an estimate for road tyres on wet asphalt. |
 
 ## Sleep
 

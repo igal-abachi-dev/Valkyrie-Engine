@@ -58,6 +58,7 @@ struct components::Differentials { count: u32, left: [i32; 4], right: [i32; 4], 
 struct components::Gearbox { automatic: bool, forward: [f32; 8], forward_gears: u32, reverse: [f32; 4], reverse_gears: u32, switch_time: f32, clutch_release_time: f32, switch_latency: f32, shift_up_rpm: f32, shift_down_rpm: f32, clutch_strength: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
 struct components::Handling { combined: f32, load_sensitivity: f32, drag_area: f32, downforce_area: f32, rolling: f32, steer_fade: f32, self_steer: f32, traction: f32, stability: f32, abs: bool, skid_marks: bool, by_pedal: bool } derives(Component, Clone, Copy, PartialEq, Default, Debug)
 struct components::LeanControl { max_lean: f32, spring: f32, damping: f32, integration: f32, integration_decay: f32, smoothing: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
+struct components::RoadWetness { amount: f32 } derives(Component, Clone, Copy, PartialEq, Default, Debug)
 struct components::Tracks { inertia: [f32; 2], angular_damping: [f32; 2], brake_torque: [f32; 2], ratio: [f32; 2], driven_wheel: [u32; 2], count: [u32; 2], left: [u32; 12], right: [u32; 12] } derives(Component, Clone, Copy, PartialEq, Debug)
 struct components::Vehicle { kind: u8, cast: u8, cast_radius: f32, max_pitch_roll: f32, grip: f32, ground_friction: bool, own_gravity: [f32; 3], check_ground_every: u32 } derives(Component, Clone, Copy, PartialEq, Debug)
 struct components::VehicleEngine { max_torque: f32, min_rpm: f32, max_rpm: f32, inertia: f32, angular_damping: f32, torque: [[f32; 2]; 4], torque_points: u32 } derives(Component, Clone, Copy, PartialEq, Debug)
@@ -69,7 +70,7 @@ struct desc::AntiRollBarDesc { left: i32, right: i32, stiffness: f32 } derives(C
 struct desc::Curve { n: i32, points: [[f32; 2]; MAX_CURVE] } derives(Clone, Copy, Debug)
 struct desc::DifferentialDesc { left: i32, right: i32, ratio: f32, split: f32, limited_slip: f32, torque_ratio: f32 } derives(Clone, Copy, Debug)
 struct desc::EngineDesc { max_torque: f32, min_rpm: f32, max_rpm: f32, inertia: f32, angular_damping: f32, torque: Curve } derives(Clone, Copy, Debug)
-struct desc::HandlingDesc { combined: f32, load_sensitivity: f32, drag_area: f32, downforce_area: f32, rolling: f32, steer_fade: f32, self_steer: f32, traction: f32, stability: f32, abs: bool, skid_marks: bool, by_pedal: bool } derives(Clone, Copy, Debug, Default)
+struct desc::HandlingDesc { wet: f32, combined: f32, load_sensitivity: f32, drag_area: f32, downforce_area: f32, rolling: f32, steer_fade: f32, self_steer: f32, traction: f32, stability: f32, abs: bool, skid_marks: bool, by_pedal: bool } derives(Clone, Copy, Debug, Default)
 struct desc::Input { forward: f32, right: f32, brake: f32, handbrake: f32, left_ratio: f32, right_ratio: f32 } derives(Clone, Copy, Debug, Default, PartialEq)
 struct desc::LeanDesc { max_lean: f32, spring: f32, damping: f32, integration: f32, integration_decay: f32, smoothing: f32 } derives(Clone, Copy, Debug)
 struct desc::TrackDesc { inertia: f32, angular_damping: f32, brake_torque: f32, ratio: f32, driven_wheel: i32, n_wheels: i32, wheels: [i32; 12] } derives(Clone, Copy, Debug)
@@ -88,5 +89,5 @@ trait model::Ground: Sync
 trait model::Ground::fn body(&self, id: StableId) -> Body
 trait model::Ground::fn cast(&self, probe: Probe, origin: Vec3, direction: Vec3, length: f32, up: Vec3, min_up: f32) -> Option<Hit>
 trait model::Ground::fn gravity(&self) -> Vec3
-use : components::{ AntiRollBars, Differentials, Gearbox, Handling, LeanControl, Tracks, Vehicle, VehicleEngine, VehicleInput, VehicleState, Wheel, WheelState, }
+use : components::{ AntiRollBars, Differentials, Gearbox, Handling, LeanControl, RoadWetness, Tracks, Vehicle, VehicleEngine, VehicleInput, VehicleState, Wheel, WheelState, }
 use : design::{ Design, spawn }
