@@ -50,12 +50,13 @@ pub mod pipe;
 /// Errors: `engine.no_window` without a Windows desktop, and whatever the card or a tick gives.
 ///
 /// ```no_run
-/// use valkyrie_engine::{Empty, Engine, Play, Settings, play};
+/// use valkyrie_engine::{Play, Playable, play};
 ///
-/// let mut engine = Engine::start(Settings::default(), std::sync::Arc::new(Empty))?;
-/// let played = play(&mut engine, &Play::default())?;
-/// println!("{} ticks, {} pictures", played.ticks, played.frames);
-/// # Ok::<(), valkyrie_core::Error>(())
+/// fn run(session: &mut dyn Playable) -> valkyrie_core::Result<()> {
+///     let played = play(session, &Play::default())?;
+///     println!("{} ticks, {} pictures", played.ticks, played.frames);
+///     Ok(())
+/// }
 /// ```
 pub fn play(game: &mut dyn Playable, options: &Play) -> valkyrie_core::Result<Played> {
     #[cfg(windows)]

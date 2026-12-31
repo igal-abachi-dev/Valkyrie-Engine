@@ -770,7 +770,6 @@ fn seen_at(x: f64, size: f64) -> Json {
 }
 
 #[cfg(windows)]
-#[cfg(windows)]
 #[test]
 fn a_session_played_in_a_window_replays_without_one() {
     let dir = folder("play");
@@ -784,6 +783,33 @@ fn a_session_played_in_a_window_replays_without_one() {
     assert_eq!(replayed.status.code(), Some(0), "{}", text(&replayed));
 }
 
+/// What cannot be kept is refused before anyone has played: not after.
+#[cfg(windows)]
+#[test]
+fn a_play_that_could_not_be_recorded_does_not_start() {
+    let dir = folder("play-refused");
+    std::fs::write(dir.join("notes.json"), "{}").unwrap();
+    let play = |more: &[&str]| {
+        // Ten seconds of game, were it to start.
+        let mut args = vec!["play", "--hidden", "--ticks", "600", "--scene"];
+        let scene = town();
+        args.push(&scene);
+        args.extend_from_slice(more);
+        let started = std::time::Instant::now();
+        let out = valk(&dir, &args);
+        assert!(started.elapsed().as_secs() < 8, "{more:?} played first");
+        assert_ne!(out.status.code(), Some(0), "{more:?}");
+        format!("{}{}", text(&out), String::from_utf8_lossy(&out.stderr))
+    };
+    assert!(play(&["--journal", "session.txt"]).contains("api.bad_path"));
+    assert!(play(&["--journal", "runs/session.json"]).contains("api.file"));
+    assert!(play(&["--journal", "notes.json"]).contains("api.bad_path"));
+    assert!(play(&["--allow", "read"]).contains("api.not_allowed"));
+    assert!(play(&["--connect", "elsewhere"]).contains("--connect"));
+    assert_eq!(std::fs::read_to_string(dir.join("notes.json")).unwrap(), "{}");
+}
+
+#[cfg(windows)]
 #[test]
 fn an_agent_gets_a_labelled_picture_and_finds_what_it_shows() {
     let dir = folder("pictures");

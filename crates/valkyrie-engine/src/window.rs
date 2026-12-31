@@ -22,7 +22,7 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, SetThreadDpiAwarenessContext,
 };
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture};
 use windows_sys::Win32::UI::Input::XboxController::{XINPUT_STATE, XInputGetState};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -39,7 +39,8 @@ unsafe extern "system" fn procedure(window: HWND, message: u32, w: WPARAM, l: LP
     match message {
         // The loop closes the window itself, once the card has let go of it.
         WM_CLOSE | WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP | WM_LBUTTONDOWN | WM_LBUTTONUP
-        | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN | WM_MBUTTONUP | WM_MOUSEMOVE | WM_KILLFOCUS => {
+        | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN | WM_MBUTTONUP | WM_MOUSEMOVE | WM_KILLFOCUS
+        | WM_CAPTURECHANGED | WM_ENTERSIZEMOVE => {
             MESSAGES.with_borrow_mut(|m| m.push((window as isize, message, w, l)));
             // Alt+F4 is Windows' own; the rest ends here.
             if matches!(message, WM_SYSKEYDOWN | WM_SYSKEYUP) && w == 0x73 {
@@ -89,6 +90,10 @@ pub(crate) struct Events {
     pub pressed: BTreeSet<u16>,
     /// The way the mouse was dragged with its right button, in pixels.
     pub turned: Vec2,
+    /// How often full screen was asked for (F11, or Enter with Alt held).
+    pub full_screen: u32,
+    /// How often the free camera was asked for (F1).
+    pub fly: u32,
 }
 
 /// An open window.
@@ -96,11 +101,16 @@ pub(crate) struct Window {
     handle: HWND,
     /// What keyboard and mouse hold now.
     pub keys: BTreeSet<u16>,
+    /// Of those, the ones the window has taken for itself, until they are let go.
+    taken: BTreeSet<u16>,
     mouse: Option<(i32, i32)>,
     full: Option<Placed>,
 }
 
 const STYLE: u32 = WS_OVERLAPPEDWINDOW;
+
+/// The mouse buttons as virtual keys: left, right, middle.
+const BUTTONS: [u16; 3] = [1, 2, 4];
 
 impl Window {
     pub(crate) fn open(play: &Play) -> Result<Window> {
@@ -144,7 +154,7 @@ impl Window {
         if handle.is_null() {
             return Err(failed("the window could not be made"));
         }
-        let mut window = Window { handle, keys: BTreeSet::new(), mouse: None, full: None };
+        let mut window = Window { handle, keys: BTreeSet::new(), taken: BTreeSet::new(), mouse: None, full: None };
         if play.full_screen {
             window.toggle_full_screen();
         }
@@ -225,21 +235,24 @@ impl Window {
             match message {
                 WM_CLOSE => events.closed = true,
                 WM_KEYDOWN | WM_SYSKEYDOWN => self.down(w as u16, &mut events),
-                WM_KEYUP | WM_SYSKEYUP => drop(self.keys.remove(&(w as u16))),
-                WM_LBUTTONDOWN => self.down(1, &mut events),
-                WM_LBUTTONUP => drop(self.keys.remove(&1)),
-                WM_MBUTTONDOWN => self.down(4, &mut events),
-                WM_MBUTTONUP => drop(self.keys.remove(&4)),
-                WM_RBUTTONDOWN => {
-                    self.down(2, &mut events);
-                    self.mouse = Some(at);
-                    // SAFETY: keeps the mouse's moves coming while the button is held.
-                    unsafe { SetCapture(self.handle) };
+                WM_KEYUP | WM_SYSKEYUP => {
+                    self.keys.remove(&(w as u16));
+                    self.taken.remove(&(w as u16));
                 }
-                WM_RBUTTONUP => {
-                    self.keys.remove(&2);
-                    // SAFETY: gives the mouse back.
-                    unsafe { ReleaseCapture() };
+                WM_LBUTTONDOWN => self.button_down(1, &mut events),
+                WM_LBUTTONUP => self.button_up(1),
+                WM_MBUTTONDOWN => self.button_down(4, &mut events),
+                WM_MBUTTONUP => self.button_up(4),
+                WM_RBUTTONDOWN => {
+                    self.mouse = Some(at);
+                    self.button_down(2, &mut events);
+                }
+                WM_RBUTTONUP => self.button_up(2),
+                // Another window took the mouse: a release will not be heard of. Letting go of it
+                // ourselves says the same, and is told apart by who holds it now.
+                // SAFETY: a plain query.
+                WM_CAPTURECHANGED if unsafe { GetCapture() } != self.handle => {
+                    self.keys.retain(|k| !BUTTONS.contains(k));
                 }
                 WM_MOUSEMOVE => {
                     if let (true, Some(from)) = (self.keys.contains(&2), self.mouse) {
@@ -247,18 +260,57 @@ impl Window {
                     }
                     self.mouse = Some(at);
                 }
-                // What is let go elsewhere is never heard of, so nothing stays held.
-                WM_KILLFOCUS => self.keys.clear(),
+                // What is let go elsewhere, or while the frame is dragged, is never heard of,
+                // so nothing stays held.
+                WM_KILLFOCUS | WM_ENTERSIZEMOVE => {
+                    self.keys.clear();
+                    self.taken.clear();
+                }
                 _ => {}
             }
         }
         events
     }
 
+    /// Whose a key is, is settled as it goes down: by the next look, Alt may be up again.
     fn down(&mut self, key: u16, events: &mut Events) {
         // Windows repeats a held key; only the first press counts as one.
-        if self.keys.insert(key) {
-            events.pressed.insert(key);
+        if !self.keys.insert(key) {
+            return;
+        }
+        match key {
+            0x70 => events.fly += 1,
+            0x7A => events.full_screen += 1,
+            13 if self.keys.contains(&18) => {
+                events.full_screen += 1;
+                events.pressed.remove(&18);
+                self.taken.insert(18);
+            }
+            _ => {
+                events.pressed.insert(key);
+                return;
+            }
+        }
+        self.taken.insert(key);
+    }
+
+    /// The held keys that are the game's.
+    pub(crate) fn game_keys(&self) -> impl Iterator<Item = u16> + '_ {
+        self.keys.difference(&self.taken).copied()
+    }
+
+    /// A held button keeps the mouse, so that its release is heard of even outside the window.
+    fn button_down(&mut self, button: u16, events: &mut Events) {
+        self.down(button, events);
+        // SAFETY: the window is alive.
+        unsafe { SetCapture(self.handle) };
+    }
+
+    fn button_up(&mut self, button: u16) {
+        self.keys.remove(&button);
+        if !BUTTONS.iter().any(|b| self.keys.contains(b)) {
+            // SAFETY: gives the mouse back.
+            unsafe { ReleaseCapture() };
         }
     }
 
@@ -361,12 +413,10 @@ pub(crate) fn run(game: &mut dyn Playable, play: &Play) -> Result<Played> {
         if events.closed {
             break;
         }
-        let pressed = |key: u16| events.pressed.contains(&key);
-        // F11, or Alt held with Enter.
-        if pressed(0x7A) || (pressed(13) && window.keys.contains(&18)) {
+        if events.full_screen % 2 == 1 {
             window.toggle_full_screen();
         }
-        if pressed(0x70) {
+        if events.fly % 2 == 1 {
             let from = timeline.at(started.elapsed()).and_then(|b| b.newer.camera.or(Some(framing(&b.newer))));
             fly = match fly {
                 Some(_) => None,
@@ -391,8 +441,13 @@ pub(crate) fn run(game: &mut dyn Playable, play: &Play) -> Result<Played> {
             // The free camera has the keys to itself; a window in the back has none.
             let listening = fly.is_none() && (window.focused() || play.hidden);
             let held = Held {
-                keys: if listening { window.keys.union(&tapped).copied().collect() } else { BTreeSet::new() },
-                pad: if listening { controller.read() } else { None },
+                keys: if listening {
+                    window.game_keys().chain(tapped.iter().copied()).collect()
+                } else {
+                    BTreeSet::new()
+                },
+                // A hidden window is a check, which must not depend on what is plugged in.
+                pad: if listening && !play.hidden { controller.read() } else { None },
             };
             tapped.clear();
             for binding in &bindings {
@@ -462,10 +517,128 @@ mod tests {
         post(&window, WM_MOUSEMOVE, 0, at(-5, 4));
         assert_eq!(window.pump().turned, Vec2::new(-15.0, -6.0));
 
+        // Alt+Enter, pressed and let go between two looks, is the window's all the same.
+        post(&window, WM_SYSKEYDOWN, 18, 0);
+        post(&window, WM_SYSKEYDOWN, 13, 0);
+        post(&window, WM_SYSKEYUP, 18, 0);
+        post(&window, WM_KEYUP, 13, 0);
+        post(&window, WM_KEYDOWN, 0x70, 0);
+        post(&window, WM_KEYUP, 0x70, 0);
+        let events = window.pump();
+        assert_eq!((events.full_screen, events.fly, events.pressed.len()), (1, 1, 0));
+
         post(&window, WM_KILLFOCUS, 0, 0);
         post(&window, WM_CLOSE, 0, 0);
         assert!(window.pump().closed);
         assert!(window.keys.is_empty());
+    }
+
+    #[test]
+    fn a_held_mouse_button_keeps_the_mouse_and_is_let_go_when_it_is_taken_away() {
+        let mut window = Window::open(&hidden([320, 200])).unwrap();
+        window.pump();
+        let handle = window.handle;
+        // SAFETY: a plain query.
+        let captured = || unsafe { GetCapture() } == handle;
+        post(&window, WM_LBUTTONDOWN, 0, 0);
+        post(&window, WM_MBUTTONDOWN, 0, 0);
+        window.pump();
+        assert!(captured(), "a release outside the window has to be heard of");
+        post(&window, WM_MBUTTONUP, 0, 0);
+        window.pump();
+        assert!(captured(), "the left button is still held");
+        post(&window, WM_LBUTTONUP, 0, 0);
+        window.pump();
+        assert!(!captured() && window.keys.is_empty());
+
+        post(&window, WM_LBUTTONDOWN, 0, 0);
+        post(&window, WM_KEYDOWN, usize::from(b'W'), 0);
+        window.pump();
+        // SAFETY: as another window taking the mouse would.
+        unsafe { ReleaseCapture() };
+        window.pump();
+        assert_eq!(window.keys, BTreeSet::from([u16::from(b'W')]));
+
+        post(&window, WM_ENTERSIZEMOVE, 0, 0);
+        window.pump();
+        assert!(window.keys.is_empty(), "keys let go while the frame is dragged are not heard of");
+    }
+
+    /// An engine that notes what the window presses.
+    struct Noting {
+        engine: Engine,
+        pressed: Vec<(String, f32)>,
+    }
+
+    impl Playable for Noting {
+        fn rate(&self) -> u32 {
+            60
+        }
+
+        fn bindings(&self) -> Vec<crate::Binding> {
+            self.engine.world().resource::<crate::Input>().unwrap().bindings().to_vec()
+        }
+
+        fn press(&mut self, action: &str, value: f32) -> Result<()> {
+            self.pressed.push((action.into(), value));
+            Ok(())
+        }
+
+        fn tick(&mut self) -> Result<()> {
+            self.engine.tick()
+        }
+
+        fn snapshot(&mut self) -> Result<valkyrie_render::Snapshot> {
+            crate::snapshot(self.engine.world_mut())
+        }
+    }
+
+    #[test]
+    fn keys_reach_the_game_and_the_windows_own_keys_do_not() {
+        let input = r#"{"go": {"keys": ["W"]}, "restart": {"keys": ["Enter"]}, "help": {"keys": ["F1", "F11"]}}"#;
+        let settings = Settings { input: Some(input.into()), ..Settings::default() };
+        let engine = Engine::start(settings, std::sync::Arc::new(crate::Empty)).unwrap();
+        let mut game = Noting { engine, pressed: Vec::new() };
+        let play = Play { title: "keys_reach_the_game".into(), ..hidden([320, 200]) };
+        let title = wide(&play.title);
+        let player = std::thread::spawn(move || {
+            let pause = || std::thread::sleep(Duration::from_millis(100));
+            let window = (0..100).find_map(|_| {
+                pause();
+                // SAFETY: looks a window up by its class and title, which live through the call.
+                let found = unsafe { FindWindowW(wide("valkyrie").as_ptr(), title.as_ptr()) };
+                (!found.is_null()).then_some(found)
+            });
+            let window = window.expect("the window of this test");
+            let post = |message, key: usize| {
+                // SAFETY: posts a plain message; the window lives until it is closed below.
+                unsafe { PostMessageW(window, message, key, 0) };
+                pause();
+            };
+            pause();
+            post(WM_KEYDOWN, usize::from(b'W'));
+            post(WM_KEYUP, usize::from(b'W'));
+            // Alt+Enter is the window's: it must not restart the game, nor may Enter still held
+            // once Alt is up.
+            post(WM_SYSKEYDOWN, 18);
+            post(WM_SYSKEYDOWN, 13);
+            post(WM_KEYUP, 18);
+            post(WM_KEYUP, 13);
+            post(WM_KEYDOWN, 0x70);
+            post(WM_KEYUP, 0x70);
+            post(WM_KEYDOWN, 0x70);
+            post(WM_KEYUP, 0x70);
+            post(WM_KEYDOWN, 0x7A);
+            post(WM_KEYUP, 0x7A);
+            // Enter on its own is the game's.
+            post(WM_KEYDOWN, 13);
+            post(WM_KEYUP, 13);
+            post(WM_CLOSE, 0);
+        });
+        run(&mut game, &play).unwrap();
+        player.join().unwrap();
+        let expected = [("go", 1.0), ("go", 0.0), ("restart", 1.0), ("restart", 0.0)];
+        assert_eq!(game.pressed, expected.map(|(n, v)| (n.to_string(), v)));
     }
 
     #[test]
@@ -541,12 +714,13 @@ entity 0000000000000002
 
     #[test]
     fn a_hidden_window_runs_ticks_on_time_and_shows_them() {
-        let mut engine = town();
+        let engine = town();
         let play = Play { ticks: Some(30), ..hidden([320, 200]) };
         let started = Instant::now();
-        let played = run(&mut engine, &play).unwrap();
+        let mut game = Noting { engine, pressed: Vec::new() };
+        let played = run(&mut game, &play).unwrap();
         let took = started.elapsed();
-        assert_eq!((played.ticks, engine.world().clock().tick().0), (30, 30));
+        assert_eq!((played.ticks, game.engine.world().clock().tick().0), (30, 30));
         assert!(played.frames > 0, "{played:?}");
         // Half a second of game time cannot be over in less.
         assert!(took >= Duration::from_millis(450), "{took:?}");

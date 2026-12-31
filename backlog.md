@@ -1457,7 +1457,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | High | To do | M | `valkyrie-render`, `xtask` | M5-09 | Automatic | - |
+| Enabler | High | In review | M | `valkyrie-render`, `xtask` | M5-09 | Automatic | Claude |
 
 **What:** Notice when a change alters the picture, and show where.
 
@@ -1465,14 +1465,16 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-10.1 | Compare two pictures with a tolerance. Return a score, the worst area and a difference picture. | High | - | To do |
-| M5-10.2 | Reference pictures in `tests/images/`. Accepting a new one is a visible change. | High | M5-10.1 | To do |
-| M5-10.3 | Add it to `cargo xtask check` on a PC with a graphics card. | High | M5-10.1 | To do |
-| M5-10.4 | Try Microsoft's software renderer for PCs without one. | Medium | M5-10.1 | To do |
+| M5-10.1 | Compare two pictures with a tolerance. Return a score, the worst area and a difference picture. | High | - | Done |
+| M5-10.2 | Reference pictures in `tests/images/`. Accepting a new one is a visible change. | High | M5-10.1 | Done |
+| M5-10.3 | Add it to `cargo xtask check` on a PC with a graphics card. | High | M5-10.1 | Done |
+| M5-10.4 | Try Microsoft's software renderer for PCs without one. | Medium | M5-10.1 | Done |
 
 **Done when:**
 
 - A moved wall fails the check. Noise between two equal runs does not.
+
+**Result:** `valkyrie_render::compare` gives the share of differing pixels, the worst square of 32 pixels and a difference picture. Three pictures of `tests/images/room.valk` are references; `cargo xtask check` compares them as one of its tests, and `cargo xtask pictures --accept` writes them anew. A wall moved by a quarter of a metre fails; two equal runs differ in no pixel. Microsoft's software renderer draws all three within the tolerance (about 1 pixel in 100,000 differs, at edges; 16 to 45 ms a picture); the check does not use it. **For you:** the three pictures are new and wait for your yes.
 
 ### M5-11 Draw what the physics sees
 

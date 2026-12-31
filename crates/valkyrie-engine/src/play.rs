@@ -2,23 +2,22 @@
 //! window itself is in `window.rs`, which only exists on Windows.
 
 use crate::devices::key_code;
-use crate::{Binding, Engine, Input, Look, snapshot};
+use crate::{Binding, Look};
 use std::collections::BTreeSet;
 use std::time::Duration;
 use valkyrie_core::Result;
 use valkyrie_core::{Vec2, Vec3};
 use valkyrie_render::{Camera, Snapshot};
 
-/// What a window runs: the engine itself, or a session that also records what was pressed.
+/// What a window runs. A recording session is one: every press is then a command in its journal,
+/// so that a replay needs no keyboard. The engine alone is not, as it would record nothing.
 ///
 /// ```
-/// use valkyrie_engine::{Empty, Engine, Playable, Settings};
+/// use valkyrie_engine::Playable;
 ///
-/// let mut engine = Engine::start(Settings::default(), std::sync::Arc::new(Empty))?;
-/// assert_eq!((engine.rate(), engine.bindings().len()), (60, 0));
-/// Playable::tick(&mut engine)?;
-/// assert_eq!(Playable::snapshot(&mut engine)?.tick, 1);
-/// # Ok::<(), valkyrie_core::Error>(())
+/// fn seconds(game: &dyn Playable, ticks: u64) -> f64 {
+///     ticks as f64 / f64::from(game.rate())
+/// }
 /// ```
 pub trait Playable {
     /// Ticks in a second.
@@ -31,31 +30,6 @@ pub trait Playable {
     fn tick(&mut self) -> Result<()>;
     /// What there is to draw now.
     fn snapshot(&mut self) -> Result<Snapshot>;
-}
-
-impl Playable for Engine {
-    fn rate(&self) -> u32 {
-        self.world().clock().rate()
-    }
-
-    fn bindings(&self) -> Vec<Binding> {
-        self.world().resource::<Input>().map(|i| i.bindings().to_vec()).unwrap_or_default()
-    }
-
-    fn press(&mut self, action: &str, value: f32) -> Result<()> {
-        match self.world_mut().resource_mut::<Input>() {
-            Some(input) => input.set(action, value),
-            None => Ok(()),
-        }
-    }
-
-    fn tick(&mut self) -> Result<()> {
-        Engine::tick(self)
-    }
-
-    fn snapshot(&mut self) -> Result<Snapshot> {
-        snapshot(self.world_mut())
-    }
 }
 
 /// How to run a game in a window.

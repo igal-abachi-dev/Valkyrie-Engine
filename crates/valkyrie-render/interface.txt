@@ -7,6 +7,7 @@ call mesh::shader_struct!(#[doc = " A corner of a triangle."] pub struct Vertex 
 call shared::scalar!(f32, "float")
 call shared::scalar!(i32, "int")
 call shared::scalar!(u32, "uint")
+compare::fn compare(expected: &Image, found: &Image, tolerance: Tolerance) -> Result<Comparison>
 const mesh::CLUSTER_TRIANGLES: usize = 124
 const mesh::CLUSTER_VERTICES: usize = 64
 enum shapes::Shape { Box, Ball, Cylinder, Plane } derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)
@@ -18,6 +19,7 @@ impl Camera: fn point(&self, size: [u32; 2], pixel: [u32; 2], distance: f32) -> 
 impl Capture: fn at(&self, x: u32, y: u32) -> Option<(usize, f32)>
 impl Default for Executor
 impl Default for Thing
+impl Default for Tolerance
 impl Executor: fn new() -> Executor
 impl Executor: fn release(&mut self, gpu: &mut Gpu) -> Result<()>
 impl Executor: fn report(&self) -> &Report
@@ -98,6 +100,8 @@ macro_rules shader_struct
 shared::fn header(name: &str, structures: &[String]) -> String
 struct camera::Camera { position: [f64; 3], forward: Vec3, fov_degrees: f32, near: f32 } derives(Clone, Copy, PartialEq, Debug)
 struct camera::Instance { mesh: MeshId, coarse: Option<MeshId>, position: [f64; 3], rotation: Quat, scale: Vec3, previous_position: [f64; 3], previous_rotation: Quat } derives(Clone, Copy, PartialEq, Debug)
+struct compare::Comparison { same: bool, share: f32, largest: u8, worst: Option<[u32; 4]>, worst_share: f32, difference: Image } derives(Clone, Debug)
+struct compare::Tolerance { channel: u8, share: f32, tile: f32 } derives(Clone, Copy, PartialEq, Debug)
 struct graph::Executor { .. }
 struct graph::Graph<'a> { .. } derives(Default)
 struct graph::PassBuilder<'g, 'a> { .. }
@@ -136,6 +140,7 @@ trait shared::ShaderStruct::const BYTES: usize
 trait shared::ShaderStruct::fn hlsl() -> String
 trait shared::ShaderStruct::fn put(&self, out: &mut Vec<u8>)
 use : camera::{ Camera, Instance }
+use : compare::{ Comparison, Tolerance, compare }
 use : graph::{ Executor, Graph, PassBuilder, PassContext, PassReport, Report, ResourceId }
 use : image::Image
 use : mesh::{ CLUSTER_TRIANGLES, CLUSTER_VERTICES, Cluster, MeshId, MeshRange, Meshes, Vertex }
