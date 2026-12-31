@@ -16,7 +16,7 @@ Processor only. Tag `110.3-omni-and-physx-5.9.1`. Only `valkyrie-physics` touche
 | Continuous collision | `eENABLE_CCD` on the scene, `eDETECT_CCD_CONTACT` in the filter, and on each body while it is faster than 10 m/s | Fast balls pass through walls |
 | `setMaxDepenetrationVelocity` | 5 m/s | A car hitting a wall is thrown back at 15 m/s. At 3 m/s heavy loads sink 7 cm |
 | `eENABLE_ACTIVE_ACTORS` | on | You would have to copy every body, not only those that moved |
-| Workers | 8, sleeping, until M3-02 replaces them | On 16, the slowest 1% took 57 ms. Yielding workers keep 8 cores busy |
+| Workers | the engine's pool, through our own `PxCpuDispatcher`; the stepping thread sleeps outside the pool and helps inside it | PhysX's own sleeping workers took 50 to 70 ms in the slowest 1% on 16 threads |
 | Build | Clang, AVX2, C++17, `-ffp-contract=off` | Newer C++ standards reject some PhysX code; contraction can change results |
 
 ## Traps

@@ -2,9 +2,8 @@
 //! thread count; of two hits at the same distance the smaller entity ID wins.
 
 use crate::ffi;
-use crate::math;
 use crate::sync::{Cache, world_position};
-use valkyrie_core::{StableId, WorldPos};
+use valkyrie_core::{StableId, Vec3, WorldPos};
 
 /// A line to look or sweep along.
 ///
@@ -117,7 +116,7 @@ fn cast(cache: &mut Cache, probe: Option<&ffi::Probe>, rays: &[Ray]) -> Vec<Opti
                     && ray.direction != [0.0; 3];
                 ffi::Ray {
                     from: ray.from.to_local(area.origin),
-                    direction: math::unit(ray.direction, [0.0, -1.0, 0.0]),
+                    direction: Vec3::from(ray.direction).normalize_or(Vec3::new(0.0, -1.0, 0.0)).to_array(),
                     distance: if usable { ray.distance } else { 0.0 },
                     ignore: ray.ignore.get(),
                     layers: if usable { ray.layers } else { 0 },

@@ -1,0 +1,20 @@
+[package]
+name = "valkyrie-vehicle"
+description = "Cars, motorcycles and tracked vehicles; the driving model follows Jolt's (MIT, see LICENSE-JOLT)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+valkyrie-core.workspace = true
+valkyrie-ecs.workspace = true
+valkyrie-scene.workspace = true
+valkyrie-physics.workspace = true
+
+[dev-dependencies]
+valkyrie-engine.workspace = true
+
+[lints]
+workspace = true

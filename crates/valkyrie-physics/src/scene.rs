@@ -42,9 +42,11 @@ pub(crate) struct Scene {
     workers: Box<Workers>,
 }
 
-// SAFETY: PhysX lets any thread use a scene as long as only one does at a time, which `&mut`
-// gives. Queries take `&mut` too.
+// SAFETY: PhysX lets any thread use a scene, and every call that changes it takes `&mut`.
 unsafe impl Send for Scene {}
+// SAFETY: the calls that take `&self` only read, and PhysX allows any number of threads to
+// read and query a scene while nothing changes it.
+unsafe impl Sync for Scene {}
 
 impl Scene {
     pub fn new(gravity: [f32; 3], pool: Option<Arc<ThreadPool>>) -> Result<Self> {
@@ -206,18 +208,30 @@ impl Scene {
         }
     }
 
-    pub fn motion_of(&mut self, handle: i32) -> ffi::Motion {
+    /// Only reads, so it may run on several threads at once.
+    pub fn motion_of(&self, handle: i32) -> ffi::Motion {
         let mut out = ffi::Motion::default();
-        // SAFETY: a live body handle, one result out.
-        unsafe { ffi::vp_motion_of(self.raw(), handle, &raw mut out) };
+        // SAFETY: a live body handle, one result out; the call changes nothing.
+        unsafe { ffi::vp_motion_of(self.raw.as_ptr(), handle, &raw mut out) };
         out
     }
 
-    pub fn cast_wheel(&mut self, cast: &ffi::WheelCast) -> ffi::Ground {
+    /// Only reads, so it may run on several threads at once.
+    pub fn cast_wheel(&self, cast: &ffi::WheelCast) -> ffi::Ground {
         let mut out = ffi::Ground::default();
-        // SAFETY: one description in, one result out.
-        unsafe { ffi::vp_cast_wheel(self.raw(), cast, &raw mut out) };
+        // SAFETY: one description in, one result out; a query changes nothing.
+        unsafe { ffi::vp_cast_wheel(self.raw.as_ptr(), cast, &raw mut out) };
         out
+    }
+
+    pub fn change_velocity(&mut self, handle: i32, linear: [f32; 3], angular: [f32; 3]) {
+        // SAFETY: a live body handle and two triples.
+        unsafe { ffi::vp_change_velocity(self.raw(), handle, linear.as_ptr(), angular.as_ptr()) }
+    }
+
+    pub fn shift_body(&mut self, handle: i32, by: [f32; 3]) {
+        // SAFETY: a live body handle and one triple.
+        unsafe { ffi::vp_shift_body(self.raw(), handle, by.as_ptr()) }
     }
 
     pub fn shift(&mut self, by: [f32; 3]) {

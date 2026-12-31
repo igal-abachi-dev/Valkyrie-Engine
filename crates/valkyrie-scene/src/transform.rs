@@ -2,7 +2,7 @@
 //! relative to it; its place in the world is computed.
 
 use std::collections::{BTreeMap, BTreeSet};
-use valkyrie_core::{Error, Hasher64, Result, StableId};
+use valkyrie_core::{Error, Hasher64, Quat, Result, StableId};
 use valkyrie_ecs::{Changed, Component, Entity, Resource, With, World};
 
 /// Place, turn and size, relative to the parent, or to the world without one.
@@ -73,14 +73,7 @@ pub fn compose(parent: &GlobalTransform, local: &Transform) -> GlobalTransform {
     let turned = cross(u, t);
     let position = std::array::from_fn(|i| parent.position[i] + v[i] + q[3] * t[i] + turned[i]);
 
-    let [ax, ay, az, aw] = parent.rotation;
-    let [bx, by, bz, bw] = local.rotation;
-    let rotation = [
-        aw * bx + ax * bw + ay * bz - az * by,
-        aw * by - ax * bz + ay * bw + az * bx,
-        aw * bz + ax * by - ay * bx + az * bw,
-        aw * bw - ax * bx - ay * by - az * bz,
-    ];
+    let rotation = (Quat::from_array(parent.rotation) * Quat::from_array(local.rotation)).to_array();
     GlobalTransform { position, rotation, scale: std::array::from_fn(|i| parent.scale[i] * local.scale[i]) }
 }
 

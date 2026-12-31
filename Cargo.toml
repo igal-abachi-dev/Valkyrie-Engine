@@ -21,6 +21,7 @@ valkyrie-scene = { path = "crates/valkyrie-scene" }
 valkyrie-engine = { path = "crates/valkyrie-engine" }
 valkyrie-control = { path = "crates/valkyrie-control" }
 valkyrie-physics = { path = "crates/valkyrie-physics" }
+valkyrie-vehicle = { path = "crates/valkyrie-vehicle" }
 # Settled in the plan.
 glam = "0.34"
 wasmtime = "=52.0.1"

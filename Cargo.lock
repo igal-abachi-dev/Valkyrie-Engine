@@ -319,6 +319,7 @@ dependencies = [
  "valkyrie-core",
  "valkyrie-ecs",
  "valkyrie-engine",
+ "valkyrie-physics",
  "valkyrie-scene",
 ]
 
@@ -370,6 +371,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "valkyrie-physics"
+version = "0.1.0"
+dependencies = [
+ "valkyrie-core",
+ "valkyrie-ecs",
+ "valkyrie-engine",
+ "valkyrie-scene",
+]
+
+[[package]]
 name = "valkyrie-save"
 version = "0.1.0"
 dependencies = [
@@ -388,6 +399,17 @@ version = "0.1.0"
 dependencies = [
  "valkyrie-core",
  "valkyrie-ecs",
+]
+
+[[package]]
+name = "valkyrie-vehicle"
+version = "0.1.0"
+dependencies = [
+ "valkyrie-core",
+ "valkyrie-ecs",
+ "valkyrie-engine",
+ "valkyrie-physics",
+ "valkyrie-scene",
 ]
 
 [[package]]

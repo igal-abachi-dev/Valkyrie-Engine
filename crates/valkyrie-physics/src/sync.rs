@@ -8,11 +8,10 @@ use crate::components::*;
 use crate::events::{Contact, JointBroke, TriggerEvent};
 use crate::ffi;
 use crate::joints::{BallJoint, DistanceJoint, HingeJoint, Joint, SliderJoint};
-use crate::math;
 use crate::scene::Scene;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use valkyrie_core::{Error, Origin, Result, StableId, ThreadPool, WorldPos};
+use valkyrie_core::{Error, Origin, Quat, Result, StableId, ThreadPool, Vec3, WorldPos};
 use valkyrie_ecs::{Component, Entity, Events, With, Without, World};
 use valkyrie_scene::{GlobalTransform, Parent, Transform};
 
@@ -88,6 +87,18 @@ pub(crate) struct Area {
     gravity: [f32; 3],
     /// By handle.
     pub(crate) bodies: Vec<Option<Tracked>>,
+}
+
+impl Area {
+    /// The gravity the step gives the body with this handle.
+    pub(crate) fn gravity_of(&self, handle: i32) -> [f32; 3] {
+        let Some(Some(tracked)) = self.bodies.get(handle as usize) else { return [0.0; 3] };
+        match tracked.local_gravity {
+            Some(local) => local,
+            None if tracked.make.body.is_some_and(|b| b.weightless) => [0.0; 3],
+            None => self.gravity,
+        }
+    }
 }
 
 /// Everything PhysX holds. Dropped whole, and built again from the World.
@@ -671,8 +682,11 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
             return Err(wrong("physics.bad_joint", id, message, "give one of its bodies a RigidBody"));
         }
         let scene = cache.areas.get_mut(&area).expect("a tracked body's area exists");
-        let turn = math::from_x_to(joint.axis);
-        let other_turn = math::multiply(math::conjugate(joint.rest_turn), turn);
+        // PhysX's joints turn about their x axis.
+        let axis = Vec3::from(joint.axis).normalize_or(Vec3::X);
+        let frame = Quat::from_rotation_arc(Vec3::X, axis);
+        let turn = frame.to_array();
+        let other_turn = (Quat::from_array(joint.rest_turn).conjugate() * frame).to_array();
         let at_second = WorldPos::new(joint.anchor_second[0], joint.anchor_second[1], joint.anchor_second[2]);
         let second_position = if second < 0 {
             at_second.to_local(scene.origin)
@@ -715,10 +729,14 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
 }
 
 /// Steps every area once and writes what moved back into the World.
-pub(crate) fn step(world: &mut World, cache: &mut Cache, seconds: f32) -> Result<()> {
+pub(crate) fn step(world: &mut World, cache: &mut Cache, drivers: &[crate::Driver], seconds: f32) -> Result<()> {
     let places = sync(world, cache)?;
     accelerate(cache, &places);
     impulses(world, cache)?;
+    let mut driving = crate::Driving::new(cache, seconds);
+    for driver in drivers {
+        driver(world, &mut driving)?;
+    }
     crate::character::step(world, cache, &places, seconds)?;
     let mut moved: Vec<(StableId, Held)> = Vec::new();
     let (mut contacts, mut triggers, mut breaks) = (Vec::new(), Vec::new(), Vec::new());

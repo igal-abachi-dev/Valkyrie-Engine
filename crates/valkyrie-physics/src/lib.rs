@@ -44,14 +44,15 @@
 
 mod character;
 mod components;
+mod drive;
 mod events;
 mod ffi;
 mod joints;
-mod math;
 mod query;
 mod scene;
 mod sync;
 
+pub use drive::{Driver, Driving, GroundHit, Motion, Sweep, SweepShape, add_driver};
 pub use components::{
     BoxShape, CapsuleShape, Character, CharacterControl, CharacterState, CollisionLayers, GravityArea, HeightFieldShape,
     HullShape, Impulse, MassProperties, MeshShape, PhysicsArea, RigidBody, Sleep, SphereShape, Surface, Trigger, Velocity,
@@ -60,6 +61,7 @@ pub use events::{Contact, JointBroke, TriggerEvent};
 pub use joints::{BallJoint, DistanceJoint, HingeJoint, Joint, SliderJoint};
 pub use query::{Hit, Probe, Ray};
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use valkyrie_core::{Hasher64, Result, StableId, WorldPos};
 use valkyrie_ecs::{Events, Resource, Schedule, World};
@@ -80,11 +82,13 @@ use valkyrie_engine::{InStage, Stage};
 #[derive(Default)]
 pub struct Physics {
     cache: Mutex<Option<Box<sync::Cache>>>,
+    /// By name, so that their order does not depend on who registered first.
+    drivers: BTreeMap<&'static str, Driver>,
 }
 
 impl Clone for Physics {
     fn clone(&self) -> Self {
-        Physics::default()
+        Physics { cache: Mutex::default(), drivers: self.drivers.clone() }
     }
 }
 
@@ -248,7 +252,8 @@ pub fn add_systems(schedule: &mut Schedule) {
     schedule
         .add_exclusive("physics.step", |world| {
             let seconds = world.clock().step_seconds() as f32;
-            with_cache(world, |w, c| sync::step(w, c, seconds))
+            let drivers: Vec<Driver> = world.resource::<Physics>().map_or_else(Vec::new, |p| p.drivers.values().copied().collect());
+            with_cache(world, |w, c| sync::step(w, c, &drivers, seconds))
         })
         .in_stage(Stage::Physics);
 }

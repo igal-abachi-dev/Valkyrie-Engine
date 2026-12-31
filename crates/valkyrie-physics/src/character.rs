@@ -3,10 +3,9 @@
 
 use crate::components::{Character, CharacterControl, CharacterState};
 use crate::ffi;
-use crate::math;
 use crate::sync::{Cache, Places, world_position};
 use std::collections::{BTreeMap, BTreeSet};
-use valkyrie_core::{Error, Result, StableId, WorldPos};
+use valkyrie_core::{Error, Result, StableId, Vec3, WorldPos};
 use valkyrie_ecs::World;
 use valkyrie_scene::Transform;
 
@@ -67,7 +66,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
             let fix = "set Character and CharacterControl to real numbers, with sizes above 0";
             return Err(Error::new("physics.bad_character", "the character cannot be moved", fix).entity(w.id));
         }
-        let up = math::unit(c.up, [0.0, 1.0, 0.0]);
+        let up = Vec3::from(c.up).normalize_or(Vec3::Y).to_array();
         let make = ffi::Character {
             radius: c.radius,
             half_height: c.half_height,
@@ -105,7 +104,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
             rise = w.control.jump;
         }
         rise -= c.gravity * seconds;
-        let along = math::dot(w.control.walk, up);
+        let along = Vec3::from(w.control.walk).dot(Vec3::from(up));
         let displacement =
             std::array::from_fn(|i| (w.control.walk[i] - up[i] * along) * seconds + up[i] * rise * seconds);
         let moved = area.scene.move_character(tracked.handle, displacement, seconds);

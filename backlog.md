@@ -737,7 +737,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In progress | M | experiment | M1-02, M0-03 | Automatic | Claude |
+| Enabler | Critical | Done | M | experiment | M1-02, M0-03 | Automatic | Claude |
 
 **What:** Replace PhysX's own worker threads with ours, through `PxCpuDispatcher`.
 
@@ -745,10 +745,10 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-02.1 | Implement `submitTask` and `getWorkerCount` on the shared pool. | Critical | - | In progress |
-| M3-02.2 | Time 5,000 bodies on 8 and 16 threads: typical and slowest 1%, and how many cores stay busy. | High | M3-02.1 | To do |
-| M3-02.3 | Repeat with other game work running at the same time, as in `spikes/09-combined/physics-compare.sh`. | High | M3-02.1 | To do |
-| M3-02.4 | Check that results are identical to PhysX's own workers. | Critical | M3-02.1 | To do |
+| M3-02.1 | Implement `submitTask` and `getWorkerCount` on the shared pool. | Critical | - | Done |
+| M3-02.2 | Time 5,000 bodies on 8 and 16 threads: typical and slowest 1%, and how many cores stay busy. | High | M3-02.1 | Done |
+| M3-02.3 | Repeat with other game work running at the same time, as in `spikes/09-combined/physics-compare.sh`. | High | M3-02.1 | Done |
+| M3-02.4 | Check that results are identical to PhysX's own workers. | Critical | M3-02.1 | Done |
 
 **Done when:**
 

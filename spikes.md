@@ -789,6 +789,32 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 - Floating: sample the wave height at 4 to 8 points on a hull and push up at each. Not built.
 - Unreal's physics computes in 64-bit (`Chaos/Real.h`); keeping PhysX in 32-bit around a shifted origin is our own choice, not Unreal's pattern.
 
+## PhysX on the engine's thread pool (`spikes/20-dispatcher`, M3-02, 31 December 2026)
+
+The 5,000-body arena of spike 2, 1,800 ticks, five runs of each, one at a time, on a PC using under half a core beforehand. `gw` is milliseconds of other work per tick and thread. Medians of the five runs, in milliseconds.
+
+| Threads | gw | Who runs PhysX's tasks | Step: typical / slowest 1% | Tick: typical / slowest 1% | Busy cores |
+|---|---|---|---|---|---|
+| 8 | 0 | PhysX, sleeping | 7.21 / 12.71 | 7.21 / 12.71 | 5.6 |
+| 8 | 0 | PhysX, yielding | 8.30 / 10.08 | 8.30 / 10.08 | 8.0 |
+| 8 | 0 | engine pool, stepping thread waits | **7.04 / 10.07** | 7.04 / 10.07 | 5.6 |
+| 8 | 0 | engine pool, stepping thread helps | 8.22 / 10.77 | 8.22 / 10.77 | 5.8 |
+| 8 | 2 | PhysX, sleeping | 7.76 / 14.20 | 7.80 / 14.24 | 7.6 |
+| 8 | 2 | PhysX, yielding | 8.50 / 10.63 | 8.55 / 10.68 | 10.0 |
+| 8 | 2 | engine pool, stepping thread waits | 9.01 / 12.16 | 9.04 / 12.22 | 6.0 |
+| 8 | 2 | engine pool, stepping thread helps | 9.69 / 12.65 | 9.72 / 12.68 | 6.2 |
+| 16 | 0 | PhysX, sleeping | 8.53 / 73.26 | 8.53 / 73.26 | 8.0 |
+| 16 | 0 | PhysX, yielding | 7.05 / 10.71 | 7.05 / 10.71 | 15.9 |
+| 16 | 0 | engine pool, stepping thread waits | 7.22 / 13.21 | 7.22 / 13.22 | 10.0 |
+| 16 | 2 | PhysX, sleeping | 7.78 / 52.69 | 7.86 / 52.78 | 12.2 |
+| 16 | 2 | PhysX, yielding | 7.35 / 10.85 | 7.44 / 10.92 | 18.0 |
+| 16 | 2 | engine pool, stepping thread waits | 9.21 / 15.07 | 9.28 / 15.14 | 11.5 |
+
+- All 80 runs ended in the same hash, so the dispatcher changes no result.
+- **Chosen: the engine's pool.** The stepping thread waits when it is outside the pool and helps when it is one of its threads. The slowest 1% is 10.1 to 12.2 ms on 8 threads (the target was under 16), there is one set of threads instead of two, and it has no 50 to 70 ms steps at 16 threads.
+- **It costs time when other work fills the pool:** 9.0 ms typical against 7.8 with PhysX's own sleeping threads at 8 threads and 2 ms of other work. Yielding workers are faster there, at 10 busy cores.
+- The other work is made up (a spin per thread), not real game code.
+
 ## Still unknown
 
 1. **Agent success rate on real work.** The main selling point. Ten fresh agents passed ten small tasks (M2-12, above); repeated runs, larger tasks and writing game code are still to do.

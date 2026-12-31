@@ -746,11 +746,26 @@ void vp_motion_of(vp_scene* s, int32_t handle, vp_motion* out) {
     put(out->linear, body->getLinearVelocity());
     put(out->angular, body->getAngularVelocity());
     if (body->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC) return;  // it moves, but takes no push
+    out->asleep = body->isSleeping() ? 1 : 0;
     out->inverse_mass = body->getInvMass();
     const PxMat33 turn(mass_frame.q);
     const PxMat33 inertia = turn * PxMat33::createDiagonal(body->getMassSpaceInvInertiaTensor()) * turn.getTranspose();
     for (int column = 0; column < 3; ++column)
         for (int row = 0; row < 3; ++row) out->inverse_inertia[column * 3 + row] = inertia(row, column);
+}
+
+void vp_change_velocity(vp_scene* s, int32_t handle, const float linear[3], const float angular[3]) {
+    if (s->bodies[size_t(handle)].motion != VP_DYNAMIC) return;
+    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor);
+    body->addForce(vec(linear), PxForceMode::eVELOCITY_CHANGE);
+    body->addTorque(vec(angular), PxForceMode::eVELOCITY_CHANGE);
+}
+
+void vp_shift_body(vp_scene* s, int32_t handle, const float by[3]) {
+    PxRigidActor* actor = s->bodies[size_t(handle)].actor;
+    PxTransform pose = actor->getGlobalPose();
+    pose.p += vec(by);
+    actor->setGlobalPose(pose, false);
 }
 
 void vp_cast_wheel(vp_scene* s, const vp_wheel_cast* cast, vp_ground* out) {

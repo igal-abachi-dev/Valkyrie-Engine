@@ -83,6 +83,7 @@ pub struct Motion {
     pub angular: [f32; 3],
     pub inverse_mass: f32,
     pub inverse_inertia: [f32; 9],
+    pub asleep: u32,
 }
 
 pub const CAST_RAY: u32 = 0;
@@ -254,6 +255,8 @@ unsafe extern "C" {
         capacity: u32,
     ) -> u32;
     pub fn vp_motion_of(scene: *mut Scene, handle: i32, out: *mut Motion);
+    pub fn vp_change_velocity(scene: *mut Scene, handle: i32, linear: *const f32, angular: *const f32);
+    pub fn vp_shift_body(scene: *mut Scene, handle: i32, by: *const f32);
     pub fn vp_cast_wheel(scene: *mut Scene, cast: *const WheelCast, out: *mut Ground);
     pub fn vp_shift(scene: *mut Scene, shift: *const f32);
     pub fn vp_add_character(scene: *mut Scene, key: u64, character: *const Character, position: *const f32) -> i32;

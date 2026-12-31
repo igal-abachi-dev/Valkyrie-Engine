@@ -123,6 +123,7 @@ typedef struct {
     float linear[3], angular[3];
     float inverse_mass;          // 0 for what nothing can push
     float inverse_inertia[9];    // column by column, along the scene's axes
+    uint32_t asleep;
 } vp_motion;
 
 enum { VP_CAST_RAY, VP_CAST_SPHERE, VP_CAST_CYLINDER };
@@ -183,6 +184,10 @@ uint32_t vp_overlap(vp_scene*, const vp_probe*, const float at[3], uint64_t igno
                     uint64_t* keys, uint32_t capacity);
 
 void vp_motion_of(vp_scene*, int32_t handle, vp_motion* out);
+// Adds to how a dynamic body moves, and wakes it.
+void vp_change_velocity(vp_scene*, int32_t handle, const float linear[3], const float angular[3]);
+// Moves a body without giving it speed.
+void vp_shift_body(vp_scene*, int32_t handle, const float by[3]);
 // The nearest surface under a wheel.
 void vp_cast_wheel(vp_scene*, const vp_wheel_cast*, vp_ground* out);
 
