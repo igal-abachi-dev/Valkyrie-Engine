@@ -18,6 +18,8 @@ entity 00000000d0000001
 
   Name.name = "day"
 
+  RoadWetness.amount = 0.0
+
 entity 00000000d0000002
 
   Lens.bloom = 0.06

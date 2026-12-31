@@ -2420,6 +2420,7 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 | M8-02.2 | Drivers as Wasm game code: follow, brake, turn, give way. | High | M8-02.1 | To do |
 | M8-02.3 | Near cars use the vehicle module, far cars move along their route. Switching is not visible. | High | M8-02.1 | To do |
 | M8-02.4 | Cars that are stuck or overturned recover or leave, without blinking. | High | M8-02.2 | To do |
+| M8-02.5 | Racing lines as splines, for rival drivers and for a route drawn on the road. | Medium | M8-02.1 | To do |
 
 **Done when:**
 
@@ -2630,6 +2631,8 @@ and each car behaves like its kind. Asked for after driving the demo (2026-12-31
 | M8-12.6 | A car that looks like a car. | Medium | - | Done |
 | M8-12.7 | Anti-lock brakes, traction and stability control, each switchable. | Medium | M8-12.1 | Done |
 | M8-12.8 | Wet and loose ground take grip. | Medium | M8-12.1 | To do |
+| M8-12.9 | The kind of ground decides a tyre's marks, dust and drag: tarmac, dirt, gravel, sand. Grip already follows `Surface.friction`. | Medium | M8-12.8 | To do |
+| M8-12.10 | A helper that holds a drift, off by default, and a boost shown in a game (an `Impulse` does the push). | Low | M8-12.1 | To do |
 
 **Done when:**
 
