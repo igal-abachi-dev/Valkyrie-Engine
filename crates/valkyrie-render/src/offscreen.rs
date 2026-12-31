@@ -119,6 +119,10 @@ impl Drawer {
 pub struct Offscreen(Drawer);
 
 impl Offscreen {
+    pub fn zz_times(&self) -> Vec<(String, f64)> {
+        self.0.gpu.pass_times().iter().map(|p| (p.name.clone(), p.milliseconds)).collect()
+    }
+
     /// Opens a card and compiles what drawing needs.
     ///
     /// ```no_run

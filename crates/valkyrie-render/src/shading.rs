@@ -11,6 +11,9 @@ use valkyrie_gpu::{Buffer, BufferDesc, Category, Format, Gpu, Pipeline, State, T
 /// Columns and rows of the sky's picture, and in how many frames all of it is made again.
 const DOME: [u32; 2] = [512, 256];
 const DOME_FRAMES: u32 = 8;
+/// The cells thick air is lit in, as `air.hlsli` has them, and the thinnest air that is.
+const AIR: [u32; 3] = [160, 90, 48];
+const THICK_AIR: f32 = 0.001;
 /// Half, quarter and so on: the sizes the glow around bright things is made in.
 const BLOOMS: usize = 5;
 
@@ -139,6 +142,13 @@ pub(crate) struct Shading {
     mirror: Pipeline,
     mirror_temporal: Pipeline,
     sky: Pipeline,
+    air_light: Pipeline,
+    air_sum: Pipeline,
+    /// The cells of this frame and the last, and their sums from the eye outwards.
+    air_cells: [Grown; 2],
+    air_sums: Grown,
+    /// The number of the last frame that lit the air, whose cells can be blended with.
+    air_frame: Option<u32>,
     tone: Pipeline,
     meter_sum: Pipeline,
     meter_adapt: Pipeline,
@@ -178,6 +188,11 @@ impl Shading {
             mirror: shaders.compute(gpu, "mirror rays", "bounce.hlsl", "mirror")?,
             mirror_temporal: shaders.compute(gpu, "mirrors over time", "bounce.hlsl", "mirror_temporal")?,
             sky: shaders.compute(gpu, "sky", "sky.hlsl", "sky")?,
+            air_light: shaders.compute(gpu, "air light", "air.hlsl", "air_light")?,
+            air_sum: shaders.compute(gpu, "air sum", "air.hlsl", "air_sum")?,
+            air_cells: Default::default(),
+            air_sums: Grown::default(),
+            air_frame: None,
             tone: shaders.compute(gpu, "tone", "tone.hlsl", "tone")?,
             meter_sum: shaders.compute(gpu, "meter", "post.hlsl", "meter_sum")?,
             meter_adapt: shaders.compute(gpu, "eye", "post.hlsl", "meter_adapt")?,
@@ -205,6 +220,7 @@ impl Shading {
     /// Throws away what earlier frames left, as after a jump to another place or time.
     pub fn forget(&mut self) {
         self.frames = 0;
+        self.air_frame = None;
     }
 
     /// Puts a texture on the card with all its sizes. Called between frames.
@@ -397,6 +413,18 @@ impl Shading {
         let cells = self.cells.write(gpu, "lamp cells", 8, &words(grid.cells.as_flattened()))?;
         let cell_lamps = self.cell_lamps.write(gpu, "cell lamps", 4, &words(&grid.list))?;
 
+        let cells_of_air = (AIR[0] * AIR[1] * AIR[2]) as usize;
+        let thick = lit.sky.fog > THICK_AIR;
+        let air = match thick {
+            true => Some([
+                self.air_cells[now].room(gpu, "air cells", 16, cells_of_air)?,
+                self.air_cells[before].room(gpu, "air cells before", 16, cells_of_air)?,
+                self.air_sums.room(gpu, "air sums", 16, cells_of_air)?,
+            ]),
+            false => None,
+        };
+        let air_has_before = air.is_some() && self.air_frame.is_some_and(|f| f.wrapping_add(1) == self.frames);
+
         let sun = Vec3::from_array(lit.sun.towards).normalize_or_zero();
         let wide = |v: [f32; 3], w: f32| [v[0], v[1], v[2], w];
         let half = GRID as f32 * CELL * 0.5;
@@ -415,11 +443,18 @@ impl Shading {
             lamps: gpu.read_index(lamps)?,
             cells: gpu.read_index(cells)?,
             cell_lamps: gpu.read_index(cell_lamps)?,
+            air: match air {
+                Some(air) => gpu.read_index(air[2])?,
+                None => u32::MAX,
+            },
         };
         let mut bytes = Vec::with_capacity(Scene::BYTES);
         constants.put(&mut bytes);
         let scene = self.scene.write(gpu, "scene", Scene::BYTES, &bytes)?;
         let number = self.frames;
+        if air.is_some() {
+            self.air_frame = Some(number);
+        }
         let sum = match lit.reference {
             true => Some(self.sum.room(gpu, "reference sum", 16, (size[0] * size[1]) as usize)?),
             false => None,
@@ -431,6 +466,9 @@ impl Shading {
         let scene = graph.import("scene", scene);
         let lists = [graph.import("lamps", lamps), graph.import("lamp cells", cells)];
         let cell_lamps = graph.import("cell lamps", cell_lamps);
+        let air = air.map(|[cells, before, sums]| {
+            [graph.import("air cells", cells), graph.import("air cells before", before), graph.import("air sums", sums)]
+        });
         let meter = graph.import("meter", self.meter.room(gpu, "meter", 4, 2)?);
         let exposure = graph.import("exposure", self.exposure.room(gpu, "exposure", 4, 1)?);
         let mut texture = |name: &str, texture: Texture| graph.import(name, texture);
@@ -535,12 +573,23 @@ impl Shading {
         ];
         let with = |more: &[ResourceId]| [shared.as_slice(), more].concat();
         let gathering = [traced.scene, lists[0], lists[1], cell_lamps];
+        if let Some([cells, cells_before, sums]) = air {
+            let reads = [seen.frame, scene, traced.scene, cells_before];
+            let groups = [AIR[0].div_ceil(8), AIR[1].div_ceil(8), AIR[2]];
+            let also = [lists[0], lists[1], cell_lamps, dome];
+            let has_before = [u32::from(air_has_before)];
+            add_pass(graph, "air light", self.air_light, groups, &reads, &[cells], &also, &has_before);
+            let groups = [AIR[0].div_ceil(8), AIR[1].div_ceil(8), 1];
+            add_pass(graph, "air sum", self.air_sum, groups, &[seen.frame, scene, cells], &[sums], &[], &[]);
+        }
+        // What the picture is put together from reaches the sums through the scene.
+        let airy: Vec<ResourceId> = air.iter().map(|a| a[2]).collect();
         if let Some(sum) = sum {
             let sum = graph.import("reference sum", sum);
             let reads = with(&[none, glow]);
             add_pass(graph, "reference light", self.reference, groups, &reads, &[sum], &gathering, &[number]);
             let reads = [seen.frame, scene, distance, normal, colour, extra, glow, none, none, none, dome, sum, none];
-            add_pass(graph, "reference picture", self.composite_reference, groups, &reads, &[hdr], &[], &[]);
+            add_pass(graph, "reference picture", self.composite_reference, groups, &reads, &[hdr], &airy, &[]);
             self.end(graph, &ending, lit.lens, number == 0, size);
             return Ok(picture);
         }
@@ -562,7 +611,7 @@ impl Shading {
             seen.frame, scene, distance, normal, colour, extra, glow, sun_light, lamp_light, smooth, dome, blurred[0],
             mirrored,
         ];
-        add_pass(graph, "composite", self.composite, groups, &reads, &[hdr], &[], &[]);
+        add_pass(graph, "composite", self.composite, groups, &reads, &[hdr], &airy, &[]);
         self.end(graph, &ending, lit.lens, number == 0, size);
         Ok(picture)
     }

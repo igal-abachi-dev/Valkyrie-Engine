@@ -95,6 +95,7 @@ struct Scene
     uint lamps;
     uint cells;
     uint cell_lamps;
+    uint air;
 };
 
 struct LampRow

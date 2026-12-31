@@ -3,6 +3,7 @@
 
 #include "light.hlsli"
 #include "sky.hlsli"
+#include "air.hlsli"
 
 struct Constants
 {
@@ -82,6 +83,28 @@ float3 bounced_at(Frame f, Scene s, int2 pixel, float distance, float3 normal)
     return weight > 1e-6 ? sum / weight : bounced[clamp(pixel / 2, 0, last)].rgb;
 }
 
+// What a surface or the sky at `depth` shows through the air: `seen` is its own light, and
+// `solid` is false for the sky, which has its haze already.
+float3 through_air(Frame f, Scene s, Texture2D<float4> dome, float2 uv, float3 ray, float depth, float3 seen, bool solid)
+{
+    float3 direction = normalize(ray);
+    float4 near = float4(0, 0, 0, 1);
+    float from = 0;
+    // Thick air has been lit cell by cell as far as the grid goes.
+    if (s.air != NO_AIR)
+    {
+        StructuredBuffer<float4> sums = ResourceDescriptorHeap[s.air];
+        near = air_between(sums, uv, min(depth, AIR_FAR));
+        from = min(depth, AIR_FAR);
+    }
+    if (solid)
+    {
+        float clear = clear_air(s.fog, s.eye_world.y + ray.y * from, direction, (depth - from) * length(ray));
+        seen = lerp(haze_at(dome, direction), seen, clear);
+    }
+    return seen * near.a + near.rgb;
+}
+
 // The sky or the air over what the reference added up in `bounced`.
 [numthreads(8, 8, 1)]
 void composite_reference(uint3 id : SV_DispatchThreadID)
@@ -98,10 +121,12 @@ void composite_reference(uint3 id : SV_DispatchThreadID)
     RWTexture2D<float4> into = ResourceDescriptorHeap[c.into];
     float3 ray = ray_through(f.view, id.xy, uint2(f.width, f.height));
     float3 direction = normalize(ray);
+    float2 uv = (id.xy + 0.5) / float2(f.width, f.height);
     float distance = distances[id.xy];
     if (distance <= 0)
     {
-        into[id.xy] = float4(sky_colour(s, dome, direction, 2 * length(f.view.right.xyz) / f.width), 0);
+        float3 sky = sky_colour(s, dome, direction, 2 * length(f.view.right.xyz) / f.width);
+        into[id.xy] = float4(through_air(f, s, dome, uv, ray, AIR_FAR, sky, false), 0);
         return;
     }
     if (extras[id.xy].b > 0.5)
@@ -114,8 +139,7 @@ void composite_reference(uint3 id : SV_DispatchThreadID)
     }
     StructuredBuffer<float4> sum = ResourceDescriptorHeap[c.bounced];
     float4 total = sum[id.y * f.width + id.x];
-    float clear = clear_air(s.fog, s.eye_world.y, direction, distance * length(ray));
-    into[id.xy] = float4(lerp(haze_at(dome, direction), total.rgb / max(total.a, 1), clear), 0);
+    into[id.xy] = float4(through_air(f, s, dome, uv, ray, distance, total.rgb / max(total.a, 1), true), 0);
 }
 
 [numthreads(8, 8, 1)]
@@ -132,11 +156,13 @@ void composite(uint3 id : SV_DispatchThreadID)
     RWTexture2D<float4> into = ResourceDescriptorHeap[c.into];
     float3 ray = ray_through(f.view, id.xy, uint2(f.width, f.height));
     float3 direction = normalize(ray);
+    float2 uv = (id.xy + 0.5) / float2(f.width, f.height);
     float distance = distances[id.xy];
     if (distance <= 0)
     {
         float pixel = 2 * length(f.view.right.xyz) / f.width;
-        into[id.xy] = float4(sky_colour(s, dome, direction, pixel), 0);
+        float3 sky = sky_colour(s, dome, direction, pixel);
+        into[id.xy] = float4(through_air(f, s, dome, uv, ray, AIR_FAR, sky, false), 0);
         return;
     }
     Texture2D<float4> colours = ResourceDescriptorHeap[c.colour];
@@ -168,7 +194,5 @@ void composite(uint3 id : SV_DispatchThreadID)
     // Metal has no colour of its own to scatter light with: where it is rough, its surroundings
     // are tinted by it instead.
     lit += albedo * metal * soft * saturate(rough * 1.8);
-    float away = distance * length(ray);
-    float clear = clear_air(s.fog, s.eye_world.y, direction, away);
-    into[id.xy] = float4(lerp(haze_at(dome, direction), lit, clear), 0);
+    into[id.xy] = float4(through_air(f, s, dome, uv, ray, distance, lit, true), 0);
 }

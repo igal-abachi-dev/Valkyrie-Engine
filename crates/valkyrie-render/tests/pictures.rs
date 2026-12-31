@@ -522,3 +522,48 @@ fn a_moving_thing_smears_along_its_way_when_asked_to() {
     assert!(apart(&smeared) < apart(&sharp) * 2 / 3, "{} {}", apart(&smeared), apart(&sharp));
     assert!(offscreen.messages().unwrap().is_empty());
 }
+
+#[test]
+fn thick_air_shows_a_beam_and_the_shadow_in_it() {
+    let mut offscreen = open();
+    // A dark, foggy night and a torch 3.5 m up that points down, seen from the side.
+    let torch =
+        Lamp { position: [0.0, 3.5, 0.0], strength: 30.0, size: 0.05, cone: 45.0, soft: 0.2, ..Lamp::default() };
+    let lid = block([0.0, 2.4, 0.0], [1.4, 0.1, 1.4]);
+    let mut air = |fog: f32, things: Vec<Thing>| {
+        let sky = valkyrie_render::Sky { night: 1.0, fog, clouds: 0.0, ..Default::default() };
+        let night = Sun { colour: [0.0; 3], ..Sun::default() };
+        let snapshot = Snapshot { things, sun: night, sky, lamps: vec![torch], ..seen() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let camera = Camera::looking_at([0.0, 1.5, 10.0], [0.0, 1.5, 0.0], 60.0);
+        // The same picture several times, so that the blend over frames settles.
+        let mut capture = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+        for _ in 0..16 {
+            capture = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+        }
+        capture
+    };
+    // 22.2 pixels to the metre around the middle of the view.
+    let at = |c: &Capture, x: f32, y: f32| {
+        let [r, g, b] = pixel(c, (128.0 + x * 22.2) as u32, (64.0 - (y - 1.5) * 22.2) as u32);
+        u32::from(r) + u32::from(g) + u32::from(b)
+    };
+    let clear = air(0.0002, Vec::new());
+    let thick = air(0.06, Vec::new());
+    assert!(
+        at(&thick, 0.0, 1.8) > at(&thick, 3.5, 1.8) + 30,
+        "beam {}, beside it {}",
+        at(&thick, 0.0, 1.8),
+        at(&thick, 3.5, 1.8)
+    );
+    let (in_line, aside) = (at(&clear, 0.0, 1.8), at(&clear, 3.5, 1.8));
+    assert!(in_line.abs_diff(aside) < 8, "clear air shows no beam: {in_line} and {aside} beside it");
+    let lidded = air(0.06, vec![lid]);
+    assert!(
+        at(&thick, 0.0, 1.2) > at(&lidded, 0.0, 1.2) + 30,
+        "open {}, under the lid {}",
+        at(&thick, 0.0, 1.2),
+        at(&lidded, 0.0, 1.2)
+    );
+    assert!(offscreen.messages().unwrap().is_empty());
+}

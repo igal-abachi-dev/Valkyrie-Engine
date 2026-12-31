@@ -190,6 +190,7 @@ shader_struct! {
         lamps: u32,
         cells: u32,
         cell_lamps: u32,
+        air: u32, // the sums of the lit air, or `NO_AIR`
     }
 }
 
