@@ -12,7 +12,7 @@ use crate::scene::Scene;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use valkyrie_core::{Error, Origin, Quat, Result, StableId, ThreadPool, Vec3, WorldPos};
-use valkyrie_ecs::{Component, Events, With, Without, World};
+use valkyrie_ecs::{Changed, Component, Events, With, Without, World};
 use valkyrie_scene::{GlobalTransform, Parent, Transform};
 
 /// A scene's origin moves to what it follows once that is this far away, in metres.
@@ -244,6 +244,10 @@ pub(crate) struct Cache {
     pub(crate) bodies: BTreeMap<StableId, (StableId, i32)>,
     joints: BTreeMap<StableId, TrackedJoint>,
     pub(crate) characters: crate::character::Characters,
+    /// What the World asked for at the last copy, in ID order.
+    wanted: Vec<Wanted>,
+    /// When the last copy was made, if it was finished.
+    seen: Option<Seen>,
 }
 
 impl Cache {
@@ -253,6 +257,8 @@ impl Cache {
             bodies: BTreeMap::new(),
             joints: BTreeMap::new(),
             characters: Default::default(),
+            wanted: Vec::new(),
+            seen: None,
         }
     }
 
@@ -465,28 +471,199 @@ fn wanted(world: &mut World) -> Result<Vec<Wanted>> {
         return Err(wrong("physics.two_shapes", two[0].id, message, "give each shape an entity of its own"));
     }
     for w in &wanted {
-        let moves = w.make.body.is_some_and(|b| !b.kinematic);
-        if moves && parented.contains_key(&w.id) {
-            let message = "a moving body hangs on a parent".into();
-            return Err(wrong("physics.parented_body", w.id, message, "remove its Parent, or make it kinematic"));
-        }
-        if w.make.body.is_some() && matches!(w.make.geometry, Geometry::Mesh(_) | Geometry::HeightField(_)) {
-            let message = "a mesh or a height field can only be part of the fixed world".into();
-            return Err(wrong("physics.mesh_moves", w.id, message, "remove its RigidBody, or use a box or a hull"));
-        }
-        let finite = w.held.position.iter().all(|x| x.is_finite())
-            && w.held
-                .rotation
-                .iter()
-                .chain(&w.held.velocity.linear)
-                .chain(&w.held.velocity.angular)
-                .all(|x| x.is_finite());
-        if !finite {
-            let message = "its place or speed is not a number".into();
-            return Err(wrong("physics.not_finite", w.id, message, "set its Transform and Velocity to real numbers"));
-        }
+        check(w, parented.contains_key(&w.id))?;
     }
     Ok(wanted)
+}
+
+fn check(w: &Wanted, parented: bool) -> Result<()> {
+    let moves = w.make.body.is_some_and(|b| !b.kinematic);
+    if moves && parented {
+        let message = "a moving body hangs on a parent".into();
+        return Err(wrong("physics.parented_body", w.id, message, "remove its Parent, or make it kinematic"));
+    }
+    if w.make.body.is_some() && matches!(w.make.geometry, Geometry::Mesh(_) | Geometry::HeightField(_)) {
+        let message = "a mesh or a height field can only be part of the fixed world".into();
+        return Err(wrong("physics.mesh_moves", w.id, message, "remove its RigidBody, or use a box or a hull"));
+    }
+    let finite = w.held.position.iter().all(|x| x.is_finite())
+        && w.held.rotation.iter().chain(&w.held.velocity.linear).chain(&w.held.velocity.angular).all(|x| x.is_finite());
+    if !finite {
+        let message = "its place or speed is not a number".into();
+        return Err(wrong("physics.not_finite", w.id, message, "set its Transform and Velocity to real numbers"));
+    }
+    Ok(())
+}
+
+/// When the World was last copied, and how many entities had each component then.
+#[derive(Clone, PartialEq)]
+struct Seen {
+    stamp: u64,
+    counts: Vec<usize>,
+}
+
+/// Calls `$each` with every component a body is made of, and with whether it is one of joints.
+macro_rules! read_by_physics {
+    ($each:ident) => {
+        $each!(
+            Transform,
+            GlobalTransform,
+            Parent,
+            RigidBody,
+            Velocity,
+            Sleep,
+            Surface,
+            CollisionLayers,
+            Trigger,
+            MassProperties,
+            BoxShape,
+            SphereShape,
+            CapsuleShape,
+            HullShape,
+            MeshShape,
+            HeightFieldShape,
+            Joint,
+            HingeJoint,
+            SliderJoint,
+            BallJoint,
+            DistanceJoint,
+            Ragdoll
+        )
+    };
+}
+
+fn counts(world: &mut World) -> Result<Vec<usize>> {
+    macro_rules! count {
+        ($($c:ty),*) => {
+            vec![$(world.query::<&$c>()?.len()),*]
+        };
+    }
+    Ok(read_by_physics!(count))
+}
+
+/// What one entity with a shape asks for, read on its own: the same as `wanted` gives.
+fn wanted_one(world: &World, id: StableId) -> Option<(Wanted, bool)> {
+    let entity = world.entity(id)?;
+    let geometry = (world.get::<BoxShape>(entity).map(|&s| Geometry::Box(s)))
+        .or_else(|| world.get::<SphereShape>(entity).map(|&s| Geometry::Sphere(s)))
+        .or_else(|| world.get::<CapsuleShape>(entity).map(|&s| Geometry::Capsule(s)))
+        .or_else(|| world.get::<HullShape>(entity).map(|&s| Geometry::Hull(s)))
+        .or_else(|| world.get::<MeshShape>(entity).map(|&s| Geometry::Mesh(s)))
+        .or_else(|| world.get::<HeightFieldShape>(entity).map(|&s| Geometry::HeightField(s)))?;
+    let own = world.get::<Transform>(entity)?;
+    let parented = world.get::<Parent>(entity).and_then(|_| world.get::<GlobalTransform>(entity));
+    let (position, rotation, scale) = match parented {
+        Some(g) => (g.position, g.rotation, g.scale),
+        None => (own.position, own.rotation, own.scale),
+    };
+    let make = Make {
+        geometry,
+        scale,
+        body: world.get::<RigidBody>(entity).copied(),
+        mass: world.get::<MassProperties>(entity).copied().unwrap_or_default(),
+        surface: world.get::<Surface>(entity).copied().unwrap_or_default(),
+        layers: world.get::<CollisionLayers>(entity).copied().unwrap_or_default(),
+        trigger: world.get::<Trigger>(entity).is_some(),
+        limb: None,
+    };
+    let held = Held {
+        position,
+        rotation,
+        velocity: world.get::<Velocity>(entity).copied().unwrap_or_default(),
+        sleep: world.get::<Sleep>(entity).copied().unwrap_or_default(),
+    };
+    Some((Wanted { id, make, held }, parented.is_some()))
+}
+
+/// Which entries of the last copy to bring up to date, if all that happened since is that
+/// places, speeds or sleep changed. None when anything else may have, and then the World is
+/// read as a whole. It costs as much as what changed, not as much as there is.
+fn only_moved(world: &mut World, cache: &Cache, seen: &Seen) -> Result<Option<Vec<(usize, Held)>>> {
+    if counts(world)? != seen.counts {
+        return Ok(None);
+    }
+    let since = seen.stamp;
+    macro_rules! joints_changed {
+        ($($c:ty),*) => {
+            false $(|| !world.query_since::<StableId, Changed<$c>>(since)?.is_empty())*
+        };
+    }
+    if joints_changed!(Joint, HingeJoint, SliderJoint, BallJoint, DistanceJoint, Ragdoll) {
+        return Ok(None);
+    }
+    let mut dirty: Vec<StableId> = Vec::new();
+    macro_rules! gather_changed {
+        ($($c:ty),*) => {
+            $(world.query_since::<StableId, Changed<$c>>(since)?.for_each_page(|ids| dirty.extend(ids));)*
+        };
+    }
+    gather_changed!(RigidBody, Velocity, Sleep, Surface, CollisionLayers, Trigger, MassProperties, Parent);
+    gather_changed!(BoxShape, SphereShape, CapsuleShape, HullShape, MeshShape, HeightFieldShape);
+    // Places also change on things physics knows nothing of; only those with a shape are asked for.
+    macro_rules! gather_placed {
+        ($($shape:ty),*) => {
+            $(
+                world
+                    .query_since::<StableId, (With<$shape>, Changed<Transform>)>(since)?
+                    .for_each_page(|ids| dirty.extend(ids));
+                world
+                    .query_since::<StableId, (With<$shape>, Changed<GlobalTransform>)>(since)?
+                    .for_each_page(|ids| dirty.extend(ids));
+            )*
+        };
+    }
+    gather_placed!(BoxShape, SphereShape, CapsuleShape, HullShape, MeshShape, HeightFieldShape);
+    dirty.sort_unstable();
+    dirty.dedup();
+
+    let mut moved = Vec::new();
+    for id in dirty {
+        let at = cache.wanted.binary_search_by_key(&id, |w| w.id);
+        match (wanted_one(world, id), at) {
+            (None, Err(_)) => {}
+            (Some((mut now, parented)), Ok(at)) => {
+                let was = &cache.wanted[at];
+                now.make.limb = was.make.limb;
+                if now.make != was.make {
+                    return Ok(None);
+                }
+                check(&now, parented)?;
+                if now.held != was.held {
+                    moved.push((at, now.held));
+                }
+            }
+            _ => return Ok(None),
+        }
+    }
+    Ok(Some(moved))
+}
+
+/// Tells PhysX that the World now holds `held` for a body it has.
+fn follow_world(cache: &mut Cache, id: StableId, held: Held) {
+    let Some(&(key, handle)) = cache.bodies.get(&id) else { return };
+    let area = cache.areas.get_mut(&key).expect("a tracked body's area exists");
+    let tracked = area.bodies[handle as usize].as_mut().expect("in step with `bodies`");
+    let was = tracked.held;
+    if was == held {
+        return;
+    }
+    tracked.held = held;
+    let kinematic = tracked.make.body.is_some_and(|b| b.kinematic);
+    let origin = area.origin;
+    if was.position != held.position || was.rotation != held.rotation {
+        let pose = local_pose(origin, held.position, held.rotation);
+        if kinematic {
+            area.scene.set_target(handle, &pose);
+        } else {
+            area.scene.set_pose(handle, &pose);
+        }
+    }
+    if was.velocity != held.velocity {
+        area.scene.set_velocity(handle, held.velocity.linear, held.velocity.angular);
+    }
+    if was.sleep != held.sleep {
+        area.scene.set_sleep(handle, held.sleep.asleep, held.sleep.time_left, false);
+    }
 }
 
 fn local_pose(origin: Origin, position: [f64; 3], rotation: [f32; 4]) -> ffi::Pose {
@@ -698,15 +875,10 @@ fn frames(joint: &Joint, second_position: [f32; 3]) -> ffi::Joint {
 
 /// Brings PhysX up to date with the World without stepping it.
 pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
+    // Forgotten now and remembered at the end: after an error the World is read as a whole.
+    let seen = cache.seen.take();
     complete(world)?;
     let places = Places::read(world)?;
-    let mut wanted = wanted(world)?;
-    ragdolls(world, &mut wanted)?;
-    // A ragdoll is in one area, that of its root.
-    let area_of = |w: &Wanted| {
-        let root = w.make.limb.and_then(|l| wanted.binary_search_by_key(&l.root, |w| w.id).ok());
-        places.area_of(root.map_or(w.held.position, |at| wanted[at].held.position))
-    };
 
     // Areas follow what they are told to, before anything is placed in them.
     for (&key, area) in &mut cache.areas {
@@ -722,6 +894,33 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
             area.origin = to;
         }
     }
+    for area in cache.areas.values_mut() {
+        if area.gravity != places.gravity {
+            area.gravity = places.gravity;
+            area.scene.set_gravity(places.gravity);
+        }
+    }
+
+    // With areas of their own, bodies move between scenes, which only the whole copy does.
+    if let Some(seen) = seen
+        && places.areas.is_empty()
+        && let Some(moved) = only_moved(world, cache, &seen)?
+    {
+        for (at, held) in moved {
+            cache.wanted[at].held = held;
+            follow_world(cache, cache.wanted[at].id, held);
+        }
+        cache.seen = Some(Seen { stamp: world.change_stamp(), ..seen });
+        return Ok(places);
+    }
+
+    let mut wanted = wanted(world)?;
+    ragdolls(world, &mut wanted)?;
+    // A ragdoll is in one area, that of its root.
+    let area_of = |w: &Wanted| {
+        let root = w.make.limb.and_then(|l| wanted.binary_search_by_key(&l.root, |w| w.id).ok());
+        places.area_of(root.map_or(w.held.position, |at| wanted[at].held.position))
+    };
 
     // What is gone, changed or moved to another area is taken out first.
     let gone: Vec<StableId> = {
@@ -742,39 +941,10 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
     gone.iter().for_each(|&id| cache.remove_joints_of(id));
     gone.into_iter().for_each(|id| cache.remove_body(id));
 
-    for area in cache.areas.values_mut() {
-        if area.gravity != places.gravity {
-            area.gravity = places.gravity;
-            area.scene.set_gravity(places.gravity);
-        }
-    }
-
     let mut fresh = Vec::new();
     for w in &wanted {
-        if let Some(&(key, handle)) = cache.bodies.get(&w.id) {
-            let area = cache.areas.get_mut(&key).expect("a tracked body's area exists");
-            let tracked = area.bodies[handle as usize].as_mut().expect("in step with `bodies`");
-            let was = tracked.held;
-            if was == w.held {
-                continue;
-            }
-            tracked.held = w.held;
-            let kinematic = w.make.body.is_some_and(|b| b.kinematic);
-            let origin = area.origin;
-            if was.position != w.held.position || was.rotation != w.held.rotation {
-                let pose = local_pose(origin, w.held.position, w.held.rotation);
-                if kinematic {
-                    area.scene.set_target(handle, &pose);
-                } else {
-                    area.scene.set_pose(handle, &pose);
-                }
-            }
-            if was.velocity != w.held.velocity {
-                area.scene.set_velocity(handle, w.held.velocity.linear, w.held.velocity.angular);
-            }
-            if was.sleep != w.held.sleep {
-                area.scene.set_sleep(handle, w.held.sleep.asleep, w.held.sleep.time_left, false);
-            }
+        if cache.bodies.contains_key(&w.id) {
+            follow_world(cache, w.id, w.held);
             continue;
         }
         let key = area_of(w);
@@ -815,6 +985,8 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
         }
     }
 
+    cache.wanted = wanted;
+    cache.seen = Some(Seen { stamp: world.change_stamp(), counts: counts(world)? });
     Ok(places)
 }
 

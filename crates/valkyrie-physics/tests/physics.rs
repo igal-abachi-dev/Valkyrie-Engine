@@ -359,3 +359,34 @@ fn a_body_at_rest_falls_asleep_and_an_impulse_wakes_it() {
     assert!(!get::<Sleep>(&e, it).asleep);
     assert!(position(&e, it)[0] > 0.2, "{:?}", position(&e, it));
 }
+
+#[test]
+fn changes_are_seen_after_quiet_ticks() {
+    let mut e = engine(8, |w| {
+        floor(w)?;
+        w.spawn((at([0.0, 0.5, 0.0]), cube([0.5; 3]), loose(), rough()))?;
+        w.spawn((at([10.0, 3.0, 0.0]), cube([2.0, 0.5, 2.0]), rough())).map(drop)
+    });
+    let mut all: Vec<Entity> = e.world().ids().map(|i| entity(&e, i)).collect();
+    all.sort_unstable();
+    let [ground, resting, shelf] = [all[0], all[1], all[2]];
+    e.step(120).unwrap();
+    // A fixed thing moved by hand is moved in PhysX too: the box on it goes down with the floor.
+    e.world_mut().get_mut::<valkyrie_scene::Transform>(ground).unwrap().position[1] = -3.0;
+    e.world_mut().get_mut::<Sleep>(resting).unwrap().asleep = false;
+    e.step(90).unwrap();
+    assert!(position(&e, resting)[1] < -1.0, "the box stayed at {:?}", position(&e, resting));
+    // One shape gone and another made: as many as before, and the ball still lands on the new one.
+    e.world_mut().despawn(shelf);
+    e.world_mut().spawn((at([20.0, 3.0, 0.0]), cube([2.0, 0.5, 2.0]), rough())).unwrap();
+    let dropped = e.world_mut().spawn((at([20.0, 6.0, 0.0]), ball(0.5), loose())).unwrap();
+    let through = e.world_mut().spawn((at([10.0, 6.0, 0.0]), ball(0.5), loose())).unwrap();
+    e.step(90).unwrap();
+    assert!((position(&e, dropped)[1] - 4.0).abs() < 0.2, "it is at {:?}", position(&e, dropped));
+    assert!(position(&e, through)[1] < 3.0, "the old shelf still holds it: {:?}", position(&e, through));
+    // A size changed by hand.
+    e.world_mut().get_mut::<valkyrie_physics::BoxShape>(ground).unwrap().half = [1.0, 1.0, 1.0];
+    let far = e.world_mut().spawn((at([30.0, 6.0, 0.0]), ball(0.5), loose())).unwrap();
+    e.step(150).unwrap();
+    assert!(position(&e, far)[1] < -4.0, "the floor did not shrink: {:?}", position(&e, far));
+}

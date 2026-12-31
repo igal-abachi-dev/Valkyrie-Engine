@@ -94,8 +94,7 @@ impl Builder<'_> {
     fn person(&mut self, x: f32, floor: f32, z: f32) -> Result<()> {
         let torso = self.part([x, floor + 1.125, z], [0.17, 0.29, 0.11])?;
         let head = SphereShape { radius: 0.12, ..SphereShape::default() };
-        let head =
-            self.world.spawn((Piece { of: self.of }, at(x, floor + 1.545, z), head, held(), surface()))?;
+        let head = self.world.spawn((Piece { of: self.of }, at(x, floor + 1.545, z), head, held(), surface()))?;
         let mut links = vec![(head, [x, floor + 1.42, z])];
         for side in [-1.0f32, 1.0] {
             for (radius, half_height, across, height, joint_across, joint_height) in
@@ -162,36 +161,37 @@ fn build(world: &mut World, vehicle: Vehicle) -> Result<()> {
         }
 
         // Outer walls: in each bay a pier, a window with sill and lintel, a pier.
-        let mut outer = |along_x: bool,
-                         start: f32,
-                         line: f32,
-                         columns: [Entity; 2],
-                         below: Entity,
-                         above: Entity|
-         -> Result<()> {
-            let mut piece = |centre: f32, half: f32, cy: f32, hy: f32| {
-                if along_x {
-                    b.part([start + centre, y + cy, line], [half, hy, 0.1])
-                } else {
-                    b.part([line, y + cy, start + centre], [0.1, hy, half])
+        let mut outer =
+            |along_x: bool, start: f32, line: f32, columns: [Entity; 2], below: Entity, above: Entity| -> Result<()> {
+                let mut piece = |centre: f32, half: f32, cy: f32, hy: f32| {
+                    if along_x {
+                        b.part([start + centre, y + cy, line], [half, hy, 0.1])
+                    } else {
+                        b.part([line, y + cy, start + centre], [0.1, hy, half])
+                    }
+                };
+                let left = piece(0.63, 0.448, 1.474, 1.472)?;
+                let right = piece(3.37, 0.448, 1.474, 1.472)?;
+                let sill = piece(2.0, 0.918, 0.451, 0.449)?;
+                let lintel = piece(2.0, 0.918, 2.647, 0.299)?;
+                for wall in [left, right, sill] {
+                    b.weld(wall, below)?;
                 }
+                b.weld(left, columns[0])?;
+                b.weld(right, columns[1])?;
+                for (first, second) in [
+                    (left, above),
+                    (right, above),
+                    (sill, left),
+                    (sill, right),
+                    (lintel, left),
+                    (lintel, right),
+                    (lintel, above),
+                ] {
+                    b.weld(first, second)?;
+                }
+                Ok(())
             };
-            let left = piece(0.63, 0.448, 1.474, 1.472)?;
-            let right = piece(3.37, 0.448, 1.474, 1.472)?;
-            let sill = piece(2.0, 0.918, 0.451, 0.449)?;
-            let lintel = piece(2.0, 0.918, 2.647, 0.299)?;
-            for wall in [left, right, sill] {
-                b.weld(wall, below)?;
-            }
-            b.weld(left, columns[0])?;
-            b.weld(right, columns[1])?;
-            for (first, second) in
-                [(left, above), (right, above), (sill, left), (sill, right), (lintel, left), (lintel, right), (lintel, above)]
-            {
-                b.weld(first, second)?;
-            }
-            Ok(())
-        };
         for i in 0..4 {
             let start = -8.0 + 4.0 * i as f32;
             outer(true, start, 6.0, [column[i][3], column[i + 1][3]], slab_below[i][2], slab[i][2])?;
