@@ -85,6 +85,24 @@ pub trait Component: Copy + Default + Send + Sync + 'static {
     fn set_field_bytes(&mut self, _index: usize, _bytes: &[u8]) -> bool {
         false
     }
+
+    #[doc(hidden)]
+    /// Stores field `index` of every value whose bytes in `new` differ from those in `old`, both
+    /// laid out as [`field_bytes`](Self::field_bytes) gives them. False when some are no value of
+    /// the field; the rest are stored.
+    fn set_column_bytes(column: &mut [Self], index: usize, new: &[u8], old: &[u8]) -> bool {
+        if column.is_empty() || new.is_empty() {
+            return true;
+        }
+        let size = new.len() / column.len();
+        let mut fine = true;
+        for (row, (new, old)) in column.iter_mut().zip(new.chunks_exact(size).zip(old.chunks_exact(size))) {
+            if new != old {
+                fine &= row.set_field_bytes(index, new);
+            }
+        }
+        fine
+    }
 }
 
 /// The description of one field.
@@ -235,6 +253,10 @@ impl<C: Component> Column for Vec<C> {
 
     fn write_bytes(&mut self, row: usize, field: usize, bytes: &[u8]) -> bool {
         self[row].set_field_bytes(field, bytes)
+    }
+
+    fn write_rows(&mut self, field: usize, _size: usize, new: &[u8], old: &[u8]) -> bool {
+        C::set_column_bytes(self, field, new, old)
     }
 }
 

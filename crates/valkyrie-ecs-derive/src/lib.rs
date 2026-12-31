@@ -194,6 +194,14 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
             }
 
             #[allow(unused_variables)]
+            fn set_column_bytes(column: &mut [Self], index: usize, new: &[u8], old: &[u8]) -> bool {
+                match index {
+                    #(#indices => ::valkyrie_ecs::column_from_bytes(column, new, old, |c: &mut Self| &mut c.#idents),)*
+                    _ => false,
+                }
+            }
+
+            #[allow(unused_variables)]
             fn set_field_bytes(&mut self, index: usize, bytes: &[u8]) -> bool {
                 match index {
                     #(#indices => match ::valkyrie_ecs::Field::from_bytes(bytes) {

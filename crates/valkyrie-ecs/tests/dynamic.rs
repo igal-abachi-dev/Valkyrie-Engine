@@ -326,3 +326,53 @@ fn a_change_that_leaves_the_layout_leaves_the_values_alone() {
     let new = world.spawn_data(StableId::new(2), &data).unwrap();
     assert_eq!(world.field(new, "Odometer", "metres").unwrap(), Value::F64(7.0));
 }
+
+#[test]
+fn a_compiled_column_stores_what_differs_and_refuses_what_is_no_value() {
+    struct Spoil;
+    impl DynSystem for Spoil {
+        fn access(&self) -> DynAccess {
+            let columns = vec![ask("Odometer", &[("metres", FieldKind::F64), ("on", FieldKind::Bool)], true)];
+            DynAccess { queries: vec![DynQuery { columns, ..DynQuery::default() }], ..DynAccess::default() }
+        }
+
+        fn run(&mut self, run: &mut DynRun<'_, '_>) {
+            let query = &mut run.queries[0];
+            let (mut metres, mut on) = (Vec::new(), Vec::new());
+            query.read(0, 0, &mut metres);
+            query.read(0, 1, &mut on);
+            // Every third distance changes, and every switch is turned on but the first of each
+            // thousand, which gets a byte that is neither.
+            for (row, metres) in metres.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+                if row % 3 == 0 {
+                    *metres = (row as f64).to_le_bytes();
+                }
+            }
+            for (row, on) in on.iter_mut().enumerate() {
+                *on = if row % 1000 == 1 { 2 } else { 1 };
+            }
+            assert!(query.write(0, 0, &metres));
+            assert!(!query.write(0, 1, &on), "2 is no bool");
+        }
+    }
+    let thirds: f64 = (0..5000).step_by(3).map(f64::from).sum();
+    // A compiled component and one made at run time are stored differently.
+    let hashes = [true, false].map(|compiled| {
+        let (mut world, mut schedule) = world(true, compiled);
+        schedule.add_dynamic("spoil", Spoil);
+        schedule.run(&mut world).unwrap();
+        let sum: f64 = (world.column_values("Odometer", "metres").unwrap().into_iter())
+            .map(|(_, value)| match value {
+                Value::F64(metres) => metres,
+                other => panic!("{other} is no distance"),
+            })
+            .sum();
+        let off = (world.column_values("Odometer", "on").unwrap().into_iter())
+            .filter(|(_, value)| *value == Value::Bool(false))
+            .count();
+        // Rows 1, 1001, ... were off at the start, being odd, and keep that.
+        assert_eq!((sum, off), (thirds, 5), "compiled: {compiled}");
+        world.state_hash()
+    });
+    assert_eq!(hashes[0], hashes[1]);
+}

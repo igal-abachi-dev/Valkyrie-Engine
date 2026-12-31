@@ -86,6 +86,16 @@ impl FieldKind {
         }
     }
 
+    /// Whether every pattern of the right number of bytes is a value of this kind, so that
+    /// there is nothing to check.
+    fn takes_any_bytes(self) -> bool {
+        match self {
+            FieldKind::Bool | FieldKind::Text | FieldKind::List(_) => false,
+            FieldKind::Array(item, _) => item.takes_any_bytes(),
+            _ => true,
+        }
+    }
+
     /// The value those bytes hold, or `None` when they are not a value of this kind.
     pub fn read(self, bytes: &[u8]) -> Option<Value> {
         fn whole<T: Field>(bytes: &[u8]) -> Option<Value> {
@@ -340,6 +350,16 @@ impl Column for DynColumn {
         let Some(&(kind, at, width)) = self.layout.fields.get(field) else { return false };
         if width != size {
             return false;
+        }
+        // Rows that are the same get the bytes they have, so numbers need no look at each.
+        if kind.takes_any_bytes() {
+            if size == self.layout.stride && new.len() == self.bytes.len() {
+                self.bytes.copy_from_slice(new);
+            } else {
+                let rows = self.bytes.chunks_exact_mut(self.layout.stride);
+                rows.zip(new.chunks_exact(size)).for_each(|(row, new)| row[at..at + size].copy_from_slice(new));
+            }
+            return true;
         }
         let mut fine = true;
         let rows = self.bytes.chunks_exact_mut(self.layout.stride);
