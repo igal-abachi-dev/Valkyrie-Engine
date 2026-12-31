@@ -309,7 +309,7 @@ fn replay_setup(tool: &Valk) -> Outcome {
     ]);
     tool.play("town.valk", &turns)?;
     let journal = tool.read("journal.json")?;
-    let spoiled = journal.replace("[7.0,0.0,0.0]", "[7.5,0.0,0.0]");
+    let spoiled = journal.replace("\"7.0\",\"0.0\",\"0.0\"", "\"7.5\",\"0.0\",\"0.0\"");
     if spoiled == journal {
         return Err("the journal does not hold the value to spoil".into());
     }

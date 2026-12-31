@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 /// Options that stand alone; every other option takes a value.
-const FLAGS: [&str; 4] = ["json", "write", "dry-run", "install"];
+const FLAGS: [&str; 5] = ["json", "write", "dry-run", "install", "help"];
 /// Every option there is.
 const OPTIONS: [&str; 22] = [
     "scene", "connect", "name", "folder", "allow", "ticks", "seconds", "seed", "threads", "commands", "rules",

@@ -48,7 +48,10 @@ pub(crate) fn to_json(raw: &Raw) -> Json {
         Raw::Word(w) => {
             if let Ok(n) = w.parse::<u64>() {
                 Json::from(n)
-            } else if let Ok(n) = w.parse::<i64>() {
+            } else if let Ok(n) = w.parse::<i64>()
+                // `-0` is a fraction; as a whole number it would lose its sign.
+                && n != 0
+            {
                 Json::from(n)
             } else {
                 let finite = w.parse::<f64>().ok().and_then(Number::from_f64);

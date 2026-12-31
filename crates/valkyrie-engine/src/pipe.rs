@@ -6,11 +6,20 @@
 use std::fs::{File, OpenOptions};
 use std::os::windows::io::FromRawHandle;
 use valkyrie_core::{Error, Result};
-use windows_sys::Win32::Foundation::{ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    ERROR_NO_DATA, ERROR_PIPE_CONNECTED, GetLastError, INVALID_HANDLE_VALUE, LocalFree,
+};
+use windows_sys::Win32::Security::Authorization::{
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+};
+use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
 use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
 use windows_sys::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
+
+/// Full access for the owner of the pipe and for the system, and none for anyone else.
+const OWNER_ONLY: &str = "D:P(A;;GA;;;OW)(A;;GA;;;SY)";
 
 /// The first instance fails when the name is taken, so two sessions cannot share it.
 const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
@@ -51,9 +60,29 @@ impl Listener {
     }
 
     fn instance(&self, flags: u32) -> Result<File> {
-        // SAFETY: the path is a NUL-terminated UTF-16 string that lives across the call, and a
-        // null security attributes pointer asks for the default, which gives others read
-        // access only.
+        let rule: Vec<u16> = OWNER_ONLY.encode_utf16().chain([0]).collect();
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        // SAFETY: `rule` is a NUL-terminated UTF-16 string and `descriptor` is a place for the
+        // result; the size is not asked for.
+        let made = unsafe {
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                rule.as_ptr(),
+                SDDL_REVISION_1,
+                &mut descriptor,
+                std::ptr::null_mut(),
+            )
+        };
+        if made == 0 {
+            let fix = "run on Windows 10 or later";
+            return Err(Error::new("engine.pipe_failed", "the pipe cannot be protected", fix));
+        }
+        let security = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor,
+            bInheritHandle: 0,
+        };
+        // SAFETY: the path is a NUL-terminated UTF-16 string, and `security` with its
+        // descriptor lives across the call.
         let handle = unsafe {
             CreateNamedPipeW(
                 self.path.as_ptr(),
@@ -63,9 +92,12 @@ impl Listener {
                 64 * 1024,
                 64 * 1024,
                 0,
-                std::ptr::null(),
+                &security,
             )
         };
+        // SAFETY: the descriptor was allocated by the conversion above and is no longer used;
+        // the pipe keeps its own copy.
+        unsafe { LocalFree(descriptor) };
         if handle == INVALID_HANDLE_VALUE {
             let fix = "choose another name, or stop the session that has it";
             let message = format!("the session name `{}` cannot be used", self.name);
@@ -75,23 +107,31 @@ impl Listener {
         Ok(unsafe { File::from_raw_handle(handle.cast()) })
     }
 
-    /// Waits for the next program to connect.
+    /// Waits for the next program to connect. A program that connected and left again is
+    /// passed over.
     pub fn accept(&mut self) -> Result<File> {
         use std::os::windows::io::AsRawHandle;
-        let pipe = match self.waiting.take() {
-            Some(pipe) => pipe,
-            None => self.instance(0)?,
-        };
-        // SAFETY: the handle belongs to `pipe`, which lives across the call; no overlapped
-        // structure is given, so the call blocks until a client is there.
-        let connected = unsafe { ConnectNamedPipe(pipe.as_raw_handle().cast(), std::ptr::null_mut()) };
-        // SAFETY: reading the last error of this thread has no preconditions.
-        if connected == 0 && unsafe { GetLastError() } != ERROR_PIPE_CONNECTED {
-            let fix = "try again";
-            return Err(Error::new("engine.pipe_failed", "a connection could not be taken", fix));
+        loop {
+            let pipe = match self.waiting.take() {
+                Some(pipe) => pipe,
+                None => self.instance(0)?,
+            };
+            // SAFETY: the handle belongs to `pipe`, which lives across the call; no overlapped
+            // structure is given, so the call blocks until a client is there.
+            let connected = unsafe { ConnectNamedPipe(pipe.as_raw_handle().cast(), std::ptr::null_mut()) };
+            // SAFETY: reading the last error of this thread has no preconditions.
+            let error = if connected == 0 { unsafe { GetLastError() } } else { ERROR_PIPE_CONNECTED };
+            // The next instance exists before this one can close, so the name is never free.
+            self.waiting = self.instance(0).ok();
+            match error {
+                ERROR_PIPE_CONNECTED => return Ok(pipe),
+                ERROR_NO_DATA => continue,
+                _ => {
+                    let fix = "try again";
+                    return Err(Error::new("engine.pipe_failed", "a connection could not be taken", fix));
+                }
+            }
         }
-        self.waiting = self.instance(0).ok();
-        Ok(pipe)
     }
 }
 

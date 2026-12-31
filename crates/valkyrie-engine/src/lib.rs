@@ -328,10 +328,11 @@ impl Engine {
             let fix = "fix the system; go on from a checkpoint before this tick";
             Err(Error::new("engine.system_panicked", format!("a system panicked: {said}"), fix))
         });
-        if let Err(error) = &ran {
-            self.failed = Some(error.clone());
+        // A tick that failed is half done, and readers never see one.
+        match &ran {
+            Ok(()) => self.publish(),
+            Err(error) => self.failed = Some(error.clone()),
         }
-        self.publish();
         ran
     }
 
@@ -377,10 +378,15 @@ impl Engine {
         self.pool.threads()
     }
 
-    /// A reader of finished states. From the first call on, every tick publishes a copy.
+    /// A reader of finished states. From the first call on, every tick publishes a copy. When
+    /// the first call comes after a failed tick there is no whole state left, and the reader
+    /// holds an empty World at tick 0.
     pub fn reader(&mut self) -> Reader {
         if self.reader.is_none() {
-            let now = Published { tick: self.world.clock().tick().0, world: self.world.fork() };
+            let now = match self.failed {
+                None => Published { tick: self.world.clock().tick().0, world: self.world.fork() },
+                Some(_) => Published { tick: 0, world: World::new(0) },
+            };
             self.reader = Some(Reader(Arc::new(Mutex::new(Arc::new(now)))));
         }
         self.reader.clone().expect("made above")

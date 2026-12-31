@@ -461,7 +461,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | In progress | M | `control`, `engine`, `valk` | M1-10 | You | Claude |
+| Enabler | Critical | In review | M | `control`, `engine`, `valk` | M1-10 | You | Claude |
 
 **What:** The one door for every change from outside. This is the engine's main promise, so it gets its own review.
 
@@ -471,8 +471,8 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-01.1 | Types for command, permission, request number, result, transaction, journal and tool. | Critical | - | In progress |
-| M2-01.2 | Write out five complete agent conversations by hand: inspect, edit, run, fail, fix. Change the interface where they feel clumsy. | High | M2-01.1 | To do |
+| M2-01.1 | Types for command, permission, request number, result, transaction, journal and tool. | Critical | - | Done |
+| M2-01.2 | Write out five complete agent conversations by hand: inspect, edit, run, fail, fix. Change the interface where they feel clumsy. | High | M2-01.1 | Done |
 | M2-01.3 | Review with you and accept. | Critical | M2-01.2 | To do |
 
 **Done when:**
@@ -483,17 +483,17 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-engine` | M2-01 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-engine` | M2-01 | Automatic | Claude |
 
 **What:** Put the core crates together and run ticks in `null` mode.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-02.1 | Start from settings: run mode (`null`, `offscreen`, `window`), tick rate, thread count, scene. Clear error when a mode is not available. | Critical | - | To do |
-| M2-02.2 | The tick order from `PLAN.md` section 4.2, with named points where later crates add their systems. | Critical | M2-02.1 | To do |
-| M2-02.3 | `step(n)`, run until a condition, and run faster than real time. | High | M2-02.1 | To do |
-| M2-02.4 | Publish the finished state after each tick for readers. Readers never see a half-done tick. | High | M2-02.2 | To do |
-| M2-02.5 | Clean shutdown, also after an error. | Medium | M2-02.1 | To do |
+| M2-02.1 | Start from settings: run mode (`null`, `offscreen`, `window`), tick rate, thread count, scene. Clear error when a mode is not available. | Critical | - | Done |
+| M2-02.2 | The tick order from `PLAN.md` section 4.2, with named points where later crates add their systems. | Critical | M2-02.1 | Done |
+| M2-02.3 | `step(n)`, run until a condition, and run faster than real time. | High | M2-02.1 | Done |
+| M2-02.4 | Publish the finished state after each tick for readers. Readers never see a half-done tick. | High | M2-02.2 | Done |
+| M2-02.5 | Clean shutdown, also after an error. | Medium | M2-02.1 | Done |
 
 **Done when:**
 
@@ -503,16 +503,16 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-control` | M2-02 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-control` | M2-02 | Automatic | Claude |
 
 **What:** An agent proposes; the engine decides, applies the command at the next tick, and answers.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-03.1 | Commands for spawn, despawn, set, add, remove, reparent and call, checked against the registry before they are queued. | Critical | - | To do |
-| M2-03.2 | Identity comes from the connection. Each identity has read, write and execute rights. | Critical | M2-03.1 | To do |
-| M2-03.3 | Apply in arrival order at the start of a tick. Answer by request number with accepted, done or refused, and what changed. | Critical | M2-03.1 | To do |
-| M2-03.4 | Limits per connection: queue length, command size, rate. | High | M2-03.3 | To do |
+| M2-03.1 | Commands for spawn, despawn, set, add, remove, reparent and call, checked against the registry before they are queued. | Critical | - | Done |
+| M2-03.2 | Identity comes from the connection. Each identity has read, write and execute rights. | Critical | M2-03.1 | Done |
+| M2-03.3 | Apply in arrival order at the start of a tick. Answer by request number with accepted, done or refused, and what changed. | Critical | M2-03.1 | Done |
+| M2-03.4 | Limits per connection: queue length, command size, rate. | High | M2-03.3 | Done |
 
 **Done when:**
 
@@ -523,17 +523,17 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valkyrie-control` | M2-03 | Automatic | - |
+| Story | Critical | In review | M | `valkyrie-control` | M2-03 | Automatic | Claude |
 
 **What:** As an agent, I can make several changes as one step, look at the result, and keep it or throw it away.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-04.1 | Begin, commit and roll back. Nothing outside sees a change before commit. | Critical | - | To do |
-| M2-04.2 | Revision per field. A commit based on an old value is refused and shows the current one. | Critical | M2-04.1 | To do |
-| M2-04.3 | One undo step per transaction, with a label. Undo and redo. | High | M2-04.1 | To do |
-| M2-04.4 | Dry run: every error the transaction would cause, without applying it. | High | M2-04.1 | To do |
-| M2-04.5 | Port the 8-agent editing test from spike 7. | High | M2-04.2 | To do |
+| M2-04.1 | Begin, commit and roll back. Nothing outside sees a change before commit. | Critical | - | Done |
+| M2-04.2 | Revision per field. A commit based on an old value is refused and shows the current one. | Critical | M2-04.1 | Done |
+| M2-04.3 | One undo step per transaction, with a label. Undo and redo. | High | M2-04.1 | Done |
+| M2-04.4 | Dry run: every error the transaction would cause, without applying it. | High | M2-04.1 | Done |
+| M2-04.5 | Port the 8-agent editing test from spike 7. | High | M2-04.2 | Done |
 
 **Done when:**
 
@@ -543,7 +543,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valkyrie-control` | M2-04 | Automatic | - |
+| Story | Critical | In review | M | `valkyrie-control` | M2-04 | Automatic | Claude |
 
 **What:** As an agent, I can record a failure, replay it exactly, and try several fixes from the same moment.
 
@@ -551,11 +551,11 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-05.1 | Journal: start state, seed, engine version, and every command with its tick. | Critical | - | To do |
-| M2-05.2 | Replay, checking the hash at every tick. Stop at the first difference and name the component. | Critical | M2-05.1 | To do |
-| M2-05.3 | Checkpoints every N ticks, so a replay can start in the middle. | High | M2-05.1 | To do |
-| M2-05.4 | Fork N branches from a checkpoint and run them side by side, each with its own changes. | High | M2-05.3 | To do |
-| M2-05.5 | Refuse a journal from a different engine version, and say so. | Medium | M2-05.1 | To do |
+| M2-05.1 | Journal: start state, seed, engine version, and every command with its tick. | Critical | - | Done |
+| M2-05.2 | Replay, checking the hash at every tick. Stop at the first difference and name the component. | Critical | M2-05.1 | Done |
+| M2-05.3 | Checkpoints every N ticks, so a replay can start in the middle. | High | M2-05.1 | Done |
+| M2-05.4 | Fork N branches from a checkpoint and run them side by side, each with its own changes. | High | M2-05.3 | Done |
+| M2-05.5 | Refuse a journal from a different engine version, and say so. | Medium | M2-05.1 | Done |
 
 **Done when:**
 
@@ -566,15 +566,15 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-control` | M2-05 | Automatic | - |
+| Story | High | In review | M | `valkyrie-control` | M2-05 | Automatic | Claude |
 
 **What:** As an agent, I can state "no car is below the road" and have it checked at every tick.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-06.1 | Rules as data: a query, a comparison, and how long it may fail. No code needed for common cases. | High | - | To do |
-| M2-06.2 | Check after each tick. A failure gives the rule, tick, entity, values and a checkpoint from just before. | High | M2-06.1 | To do |
-| M2-06.3 | Built-in rules: finite numbers, inside the world, parents exist, speed limits. | Medium | M2-06.1 | To do |
+| M2-06.1 | Rules as data: a query, a comparison, and how long it may fail. No code needed for common cases. | High | - | Done |
+| M2-06.2 | Check after each tick. A failure gives the rule, tick, entity, values and a checkpoint from just before. | High | M2-06.1 | Done |
+| M2-06.3 | Built-in rules: finite numbers, inside the world, parents exist, speed limits. | Medium | M2-06.1 | Done |
 
 **Done when:**
 
@@ -584,16 +584,16 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-control` | M2-03 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-control` | M2-03 | Automatic | Claude |
 
 **What:** Define each tool once. The command line and MCP are two ways to call it.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-07.1 | Tool definition: name, purpose, input and output schema, and whether it reads, writes or executes. | Critical | - | To do |
-| M2-07.2 | List, describe and search tools. Only a few are shown at first. | High | M2-07.1 | To do |
-| M2-07.3 | Page and cap every answer. Say when something was cut and how to get the rest. | High | M2-07.1 | To do |
-| M2-07.4 | A test that every tool can be reached both ways and gives the same answer. | High | M2-07.1 | To do |
+| M2-07.1 | Tool definition: name, purpose, input and output schema, and whether it reads, writes or executes. | Critical | - | Done |
+| M2-07.2 | List, describe and search tools. Only a few are shown at first. | High | M2-07.1 | Done |
+| M2-07.3 | Page and cap every answer. Say when something was cut and how to get the rest. | High | M2-07.1 | Done |
+| M2-07.4 | A test that every tool can be reached both ways and gives the same answer. | High | M2-07.1 | Done |
 
 **Done when:**
 
@@ -603,17 +603,17 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valk` | M2-07, M2-05 | Automatic | - |
+| Story | Critical | In review | M | `valk` | M2-07, M2-05 | Automatic | Claude |
 
 **What:** As a person or an agent, I can do everything from a terminal.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-08.1 | `valk run`, `step`, `query`, `get`, `patch`, `undo`, with text for people and JSON for programs. | Critical | - | To do |
-| M2-08.2 | `valk record`, `replay`, `fork`, `check`, with exit codes that a script can rely on. | High | M2-08.1 | To do |
-| M2-08.3 | `valk merge`, usable as a git merge driver for `.valk`. It prints the git settings to add and does not change git itself. | High | M2-08.1 | To do |
-| M2-08.4 | `valk api dump`: every component, tool and error code as JSON. | High | M2-08.1 | To do |
-| M2-08.5 | A long-running session that several commands can talk to, over a local pipe. | Medium | M2-08.1 | To do |
+| M2-08.1 | `valk run`, `step`, `query`, `get`, `patch`, `undo`, with text for people and JSON for programs. | Critical | - | Done |
+| M2-08.2 | `valk record`, `replay`, `fork`, `check`, with exit codes that a script can rely on. | High | M2-08.1 | Done |
+| M2-08.3 | `valk merge`, usable as a git merge driver for `.valk`. It prints the git settings to add and does not change git itself. | High | M2-08.1 | Done |
+| M2-08.4 | `valk api dump`: every component, tool and error code as JSON. | High | M2-08.1 | Done |
+| M2-08.5 | A long-running session that several commands can talk to, over a local pipe. | Medium | M2-08.1 | Done |
 
 **Done when:**
 
@@ -623,7 +623,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valk` | M2-07 | Automatic | - |
+| Story | Critical | In review | M | `valk` | M2-07 | Automatic | Claude |
 
 **What:** As an AI agent, I can connect and use the engine with no setup beyond one command.
 
@@ -631,10 +631,10 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-09.1 | `valk mcp` over stdio, serving the shared tool list. | Critical | - | To do |
-| M2-09.2 | Errors as data with the suggested fix, not as plain text. | High | M2-09.1 | To do |
-| M2-09.3 | Long runs report progress and can be cancelled. | High | M2-09.1 | To do |
-| M2-09.4 | Local pipe or port for a running game. A port needs a token and listens on this PC only. | Medium | M2-09.1 | To do |
+| M2-09.1 | `valk mcp` over stdio, serving the shared tool list. | Critical | - | Done |
+| M2-09.2 | Errors as data with the suggested fix, not as plain text. | High | M2-09.1 | Done |
+| M2-09.3 | Long runs report progress and can be cancelled. | High | M2-09.1 | Done |
+| M2-09.4 | Local pipe or port for a running game. A port needs a token and listens on this PC only. | Medium | M2-09.1 | Done |
 
 **Done when:**
 
@@ -644,17 +644,17 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-control` | M2-07 | Automatic | - |
+| Story | High | In review | M | `valkyrie-control` | M2-07 | Automatic | Claude |
 
 **What:** As an agent, I can find out what is in the world, what went wrong and what is slow.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-10.1 | World summary: counts by kind, size and area, short enough to read in one answer. | High | - | To do |
-| M2-10.2 | Logs by tick, level, system and entity. A system's error is kept as data. | High | - | To do |
-| M2-10.3 | Time per system and memory per category, as JSON. | High | - | To do |
-| M2-10.4 | Watch a query and receive only changes. | Medium | M2-10.1 | To do |
-| M2-10.5 | Which system last wrote this component, and at which tick. | Medium | M2-10.1 | To do |
+| M2-10.1 | World summary: counts by kind, size and area, short enough to read in one answer. | High | - | Done |
+| M2-10.2 | Logs by tick, level, system and entity. A system's error is kept as data. | High | - | Done |
+| M2-10.3 | Time per system and memory per category, as JSON. | High | - | Done |
+| M2-10.4 | Watch a query and receive only changes. | Medium | M2-10.1 | Done |
+| M2-10.5 | Which system last wrote this component, and at which tick. | Medium | M2-10.1 | Done |
 
 **Done when:**
 
@@ -664,7 +664,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `docs` | M2-08, M2-09 | Automatic | - |
+| Story | High | In review | M | `docs` | M2-08, M2-09 | Automatic | Claude |
 
 **What:** No model has seen this engine, so it must explain itself.
 
@@ -672,10 +672,10 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-11.1 | Reference generated from the registry and tool list, checked in `cargo xtask check`. | High | - | To do |
-| M2-11.2 | One short guide per job: inspect, edit a scene, run and check, find a bug. | High | - | To do |
-| M2-11.3 | Every example runs as a test. | High | M2-11.2 | To do |
-| M2-11.4 | Error code pages: cause, example, fix. | Medium | M2-11.1 | To do |
+| M2-11.1 | Reference generated from the registry and tool list, checked in `cargo xtask check`. | High | - | Done |
+| M2-11.2 | One short guide per job: inspect, edit a scene, run and check, find a bug. | High | - | Done |
+| M2-11.3 | Every example runs as a test. | High | M2-11.2 | Done |
+| M2-11.4 | Error code pages: cause, example, fix. | Medium | M2-11.1 | Done |
 
 **Done when:**
 
@@ -685,7 +685,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | L | `tests/tasks` | M2-06, M2-10, M2-11 | You | - |
+| Enabler | Critical | In review | L | `tests/tasks` | M2-06, M2-10, M2-11 | You | Claude |
 
 **What:** Find out whether agents do well with this engine. It is the biggest risk in the plan.
 
@@ -695,11 +695,11 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M2-12.1 | Write ten small tasks with automatic checks the agent does not see, such as find the broken entity, move ten lamps, repair a merge, explain a failed replay. | Critical | - | To do |
-| M2-12.2 | Runner: a clean copy per agent, protected files checked afterwards. It records success, tries, time and tokens. | High | M2-12.1 | To do |
-| M2-12.3 | Try the runner on one task and fix unclear wording. | High | M2-12.2 | To do |
-| M2-12.4 | Run one fresh agent per task, after your yes because it uses your token budget. | Critical | M2-12.3 | To do |
-| M2-12.5 | Fix what confused them, and write the results into `spikes.md`. | High | M2-12.4 | To do |
+| M2-12.1 | Write ten small tasks with automatic checks the agent does not see, such as find the broken entity, move ten lamps, repair a merge, explain a failed replay. | Critical | - | Done |
+| M2-12.2 | Runner: a clean copy per agent, protected files checked afterwards. It records success, tries, time and tokens. | High | M2-12.1 | Done |
+| M2-12.3 | Try the runner on one task and fix unclear wording. | High | M2-12.2 | Done |
+| M2-12.4 | Run one fresh agent per task, after your yes because it uses your token budget. | Critical | M2-12.3 | Done |
+| M2-12.5 | Fix what confused them, and write the results into `spikes.md`. | High | M2-12.4 | Done |
 
 **Done when:**
 

@@ -92,7 +92,7 @@ const WITH: Arg = arg("with", Kind::List, "only entities that have all of these 
 const WITHOUT: Arg = arg("without", Kind::List, "and none of these");
 const WHERE: Arg =
     arg("where", Kind::List, "conditions such as {\"field\":\"Health.points\",\"compare\":\"<\",\"value\":1}");
-const FIELDS: Arg = arg("fields", Kind::List, "fields to show, such as Transform.position");
+const FIELDS: Arg = arg("fields", Kind::List, "fields to show, such as Transform.position, or a whole component");
 const IDS: Arg = arg("ids", Kind::List, "only these entities");
 
 #[rustfmt::skip]
@@ -179,7 +179,8 @@ const TOOLS: &[Def] = &[
             need("branches", Kind::List, "one list of commands per branch")],
         purpose: "Try several changes from the same moment without touching the session." },
     Def { name: "scene_save", right: Right::Write, core: false, paged: false,
-        args: &[arg("path", Kind::Text, "file inside the session folder; the text is returned when not given")],
+        args: &[arg("path", Kind::Text, "a .valk file inside the session folder; the text is returned when not given"),
+            arg("cursor", Kind::Text, "`next` of the part before, when the text came in parts")],
         purpose: "The World as a .valk scene." },
     Def { name: "tools", right: Right::Read, core: true, paged: true,
         args: &[arg("search", Kind::Text, "words to look for"), arg("name", Kind::Text, "one tool, with its arguments")],
@@ -289,16 +290,48 @@ fn check_args(def: &Def, args: &Json) -> Result<(), Error> {
     Ok(())
 }
 
-/// A file inside the session folder, and nowhere else.
-fn within(folder: &Path, path: &str) -> Result<PathBuf, Error> {
+fn bad_path(path: &str, fix: &str) -> Error {
+    Error::new("api.bad_path", format!("`{path}` is not allowed"), fix)
+}
+
+/// A file of the kind `extension` inside the session folder, and nowhere else: no hidden files
+/// or folders, no alternate streams and no links out.
+fn within(folder: &Path, path: &str, extension: &str) -> Result<PathBuf, Error> {
     let relative = Path::new(path);
-    let plain = !path.is_empty() && relative.components().all(|c| matches!(c, PathPart::Normal(_) | PathPart::CurDir));
-    let kind = relative.extension().and_then(|e| e.to_str());
-    if !plain || !matches!(kind, Some("json" | "valk")) {
-        let fix = "give a relative path without `..` that ends in .json or .valk";
-        return Err(Error::new("api.bad_path", format!("`{path}` is not allowed"), fix));
+    let plain = !path.is_empty()
+        && !path.contains(':')
+        && relative.components().all(|c| match c {
+            PathPart::Normal(name) => !name.to_string_lossy().starts_with('.'),
+            PathPart::CurDir => true,
+            _ => false,
+        });
+    let fix = format!("give a relative path without `..` or hidden folders that ends in .{extension}");
+    if !plain || relative.extension().and_then(|e| e.to_str()) != Some(extension) {
+        return Err(bad_path(path, &fix));
     }
-    Ok(folder.join(relative))
+    let file = folder.join(relative);
+    let parent = file.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let real = |p: &Path| p.canonicalize().map_err(|e| file_error(path, e));
+    if !real(parent)?.starts_with(real(folder)?) || file.is_symlink() {
+        return Err(bad_path(path, "that leads outside the session folder"));
+    }
+    Ok(file)
+}
+
+/// Writes a file, but never over one that this tool did not write.
+fn write_new(file: &Path, path: &str, text: &str, ours: fn(&str) -> bool) -> Result<(), Error> {
+    if file.exists() && !std::fs::read_to_string(file).is_ok_and(|old| ours(&old)) {
+        return Err(bad_path(path, "that file holds something else; choose a new name"));
+    }
+    std::fs::write(file, text).map_err(|e| file_error(path, e))
+}
+
+fn is_journal(text: &str) -> bool {
+    serde_json::from_str::<Json>(text).is_ok_and(|j| j.get("valkyrie_journal").is_some())
+}
+
+fn is_scene(text: &str) -> bool {
+    text.starts_with("valk ")
 }
 
 fn file_error(path: &str, error: std::io::Error) -> Error {
@@ -309,8 +342,21 @@ fn outcome(outcome: &Outcome) -> Json {
     outcome.to_json(50)
 }
 
+/// The most failures and errors in one answer.
+const LISTED: usize = 20;
+const ERRORS: usize = 50;
+
 fn failures(list: &[Failure]) -> Vec<Json> {
-    list.iter().map(Failure::to_json).collect()
+    list.iter().take(LISTED).map(Failure::to_json).collect()
+}
+
+/// Adds up to `most` of the failures to an answer, and how many there were.
+fn add_failures(out: &mut Json, list: &[Failure], most: usize) {
+    out["failures"] = json!(list.iter().take(most).map(Failure::to_json).collect::<Vec<_>>());
+    if list.len() > most {
+        out["failures_total"] = json!(list.len());
+        out["cut"] = json!(format!("the first {most} of {} failures are listed", list.len()));
+    }
 }
 
 /// Calls a tool for `caller`. A failure is every error, each with its code and fix.
@@ -347,7 +393,16 @@ pub fn call(
         return Err(vec![Error::new("api.not_allowed", message, "connect with that right")]);
     }
     check_args(def, args).map_err(|e| vec![e])?;
-    let answer = run(session, caller, name, args, around)?;
+    let answer = run(session, caller, name, args, around).map_err(|mut errors| {
+        // `call` passes on what the tool it ran has already cut.
+        if errors.len() > ERRORS && name != "call" {
+            let more = errors.len() - ERRORS;
+            errors.truncate(ERRORS);
+            let message = format!("{more} more errors are not listed");
+            errors.push(Error::new("api.more_errors", message, "fix these first"));
+        }
+        errors
+    })?;
     Ok(if def.paged { page(answer, args).map_err(|e| vec![e])? } else { answer })
 }
 
@@ -445,10 +500,17 @@ fn run(
                 return Err(errors);
             }
             if args["dry_run"] == json!(true) {
-                let (changes, errors) = session.dry_run(&commands);
-                let changes: Vec<Json> = changes.iter().take(50).map(change_json).collect();
-                json!({"dry_run": true, "would_change": changes,
-                    "errors": errors.iter().map(error_json).collect::<Vec<_>>()})
+                let (changes, errors) = match transaction {
+                    Some(n) => session.dry_run_in(caller, n, &commands).map_err(one)?,
+                    None => session.dry_run(&commands),
+                };
+                let shown: Vec<Json> = changes.iter().take(ERRORS).map(change_json).collect();
+                let mut out = json!({"dry_run": true, "would_change": shown,
+                    "errors": errors.iter().take(ERRORS).map(error_json).collect::<Vec<_>>()});
+                if changes.len() > ERRORS || errors.len() > ERRORS {
+                    out["cut"] = json!(format!("of {} changes and {} errors", changes.len(), errors.len()));
+                }
+                out
             } else if let Some(n) = transaction {
                 outcome(&session.stage(caller, n, &commands)?)
             } else {
@@ -485,9 +547,10 @@ fn run(
                 broken = step.failures;
                 matched = select.run(session.world(), None).map_err(one)?;
             }
-            let ids: Vec<String> = matched.iter().take(20).map(|(id, _)| id.to_string()).collect();
-            json!({"ran": ran, "tick": session.tick(), "reached": !ids.is_empty(), "matched": ids,
-                "failures": failures(&broken)})
+            let ids: Vec<String> = matched.iter().take(LISTED).map(|(id, _)| id.to_string()).collect();
+            let mut out = json!({"ran": ran, "tick": session.tick(), "reached": !ids.is_empty(), "matched": ids});
+            add_failures(&mut out, &broken, LISTED);
+            out
         }
         "undo" | "redo" => {
             let turned = if name == "undo" { session.undo(caller)? } else { session.redo(caller)? };
@@ -506,7 +569,9 @@ fn run(
         }
         "rules" => {
             let rules: Vec<Json> = session.rules().iter().map(Rule::to_json).collect();
-            json!({"items": rules, "failures": failures(session.failures())})
+            let all = session.failures();
+            let latest = &all[all.len().saturating_sub(LISTED)..];
+            json!({"items": rules, "failures": failures(latest), "failures_total": session.failed})
         }
         "rule_add" => {
             let rule = Rule::from_json(session.world(), &args["rule"]).map_err(one)?;
@@ -532,17 +597,17 @@ fn run(
             let key = (caller.name.clone(), text("name").to_string());
             items(observe::watch(session, key, args).map_err(one)?)
         }
-        "verify" => replayed(&session.verify(number("from").unwrap_or(0)).map_err(one)?),
+        "verify" => replayed(&session.verify_with(number("from").unwrap_or(0), around.progress).map_err(one)?),
         "journal_save" => {
-            let path = within(around.folder, text("path")).map_err(one)?;
+            let path = within(around.folder, text("path"), "json").map_err(one)?;
             let journal = session.journal();
-            std::fs::write(&path, journal.to_text()).map_err(|e| one(file_error(text("path"), e)))?;
+            write_new(&path, text("path"), &journal.to_text(), is_journal).map_err(one)?;
             json!({"saved": text("path"), "ticks": journal.ticks()})
         }
         "replay" => {
-            let path = within(around.folder, text("path")).map_err(one)?;
+            let path = within(around.folder, text("path"), "json").map_err(one)?;
             let journal = std::fs::read_to_string(&path).map_err(|e| one(file_error(text("path"), e)))?;
-            replayed(&session.replay(&journal)?)
+            replayed(&session.replay_with(&journal, around.progress)?)
         }
         "branch" => {
             let mut branches = Vec::new();
@@ -556,13 +621,20 @@ fn run(
                 return Err(one(bad("more than 64 branches", "fork fewer at a time")));
             }
             let from = number("from").unwrap_or_else(|| session.tick());
-            let ticks = number("ticks").unwrap_or(0).min(MOST_TICKS);
-            let results = session.branch(from, &branches, ticks).map_err(one)?;
+            let ticks = number("ticks").unwrap_or(0);
+            if ticks.saturating_mul(branches.len() as u64) > MOST_TICKS {
+                let fix = format!("at most {MOST_TICKS} ticks in all branches together");
+                return Err(one(bad(format!("{} branches of {ticks} ticks", branches.len()), fix)));
+            }
+            let results = session.branch_with(from, &branches, ticks, around.progress).map_err(one)?;
+            let most = (LISTED / results.len().max(1)).max(1);
             let results: Vec<Json> = results
                 .iter()
                 .map(|r| {
-                    json!({"tick": r.tick, "hash": format!("{:016x}", r.hash), "failures": failures(&r.failures),
-                        "errors": r.errors.iter().map(error_json).collect::<Vec<_>>()})
+                    let mut out = json!({"tick": r.tick, "hash": format!("{:016x}", r.hash),
+                        "errors": r.errors.iter().take(most).map(error_json).collect::<Vec<_>>()});
+                    add_failures(&mut out, &r.failures, most);
+                    out
                 })
                 .collect();
             json!({"from": from, "branches": results})
@@ -573,11 +645,39 @@ fn run(
             let scene = valkyrie_scene::save(session.world(), &prefabs, &game.upgrades()).map_err(one)?.to_text();
             match args["path"].as_str() {
                 Some(path) => {
-                    let file = within(around.folder, path).map_err(one)?;
-                    std::fs::write(file, &scene).map_err(|e| one(file_error(path, e)))?;
+                    let file = within(around.folder, path, "valk").map_err(one)?;
+                    write_new(&file, path, &scene, is_scene).map_err(one)?;
                     json!({"saved": path})
                 }
-                None => json!({"scene": scene}),
+                None => {
+                    // A cursor is good only for the very text its part came from.
+                    let mut hasher = std::hash::DefaultHasher::new();
+                    std::hash::Hash::hash(&scene, &mut hasher);
+                    let version = std::hash::Hasher::finish(&hasher);
+                    let start = match args["cursor"].as_str() {
+                        Some(cursor) => {
+                            let invalid = || one(bad("that cursor is not valid", "use `next` as given"));
+                            let (from, at) = cursor.split_once('.').ok_or_else(invalid)?;
+                            if u64::from_str_radix(from, 16) != Ok(version) {
+                                let fix = "start again without a cursor";
+                                let message = "the World changed since that part was read";
+                                return Err(one(Error::new("api.stale", message, fix)));
+                            }
+                            at.parse::<usize>().ok().filter(|&c| scene.is_char_boundary(c)).ok_or_else(invalid)?
+                        }
+                        None => 0,
+                    };
+                    let mut end = scene.len().min(start + CAP);
+                    while !scene.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    let mut out = json!({"scene": &scene[start..end]});
+                    if end < scene.len() {
+                        out["next"] = json!(format!("{version:016x}.{end}"));
+                        out["cut"] = json!(format!("bytes {start} to {end} of {}; pass cursor", scene.len()));
+                    }
+                    out
+                }
             }
         }
         "tools" => {
@@ -624,7 +724,7 @@ fn report(session: &mut Session, ticks: u64, around: &mut Around<'_>) -> Result<
     let report = session.advance(ticks, around.progress).map_err(|e| vec![e])?;
     let mut out = json!({"ran": report.ran, "tick": report.tick, "hash": format!("{:016x}", report.hash)});
     if !report.failures.is_empty() {
-        out["failures"] = json!(failures(&report.failures));
+        add_failures(&mut out, &report.failures, LISTED);
         out["checkpoint"] = json!(report.tick - 1);
         out["note"] = json!("stopped: a rule broke. branch from `checkpoint` with 1 tick shows it again");
     }

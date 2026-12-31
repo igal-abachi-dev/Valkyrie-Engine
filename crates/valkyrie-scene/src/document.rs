@@ -274,6 +274,9 @@ fn value(text: &str, depth: usize) -> Result<(Raw, &str), String> {
         return Ok((Raw::Id(id), rest));
     }
     if !is_word(word) {
+        if word.len() == 16 && word.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!("`{word}` is not a value; write an entity ID as @{word}"));
+        }
         return Err(format!("`{word}` is not a value; put text in quotes"));
     }
     Ok((Raw::Word(word.to_string()), rest))

@@ -13,14 +13,16 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `api.bad_field` | A field is not written as Component.field, or has no such item. | `Transform.position[3]` | Write `Transform.position[0]` to `[2]`. |
 | `api.bad_id` | An entity ID is not 16 hex digits. | `"id": "12"` | Use the IDs as `query` shows them. |
 | `api.bad_journal` | A journal file cannot be read. | A file cut short | Record it again. |
-| `api.bad_path` | A file path leaves the session folder, or is not .json or .valk. | `../secrets.json` | Give a relative path inside the folder. |
+| `api.bad_path` | A file path leaves the session folder, is hidden, has the wrong ending or names a file of something else. | `../secrets.json` | Give a new relative path inside the folder. |
 | `api.bad_rule` | A rule lacks a name or check, or has keys its check does not take. | `{"check":"speed"}` without `max` | See `tools` for `rule_add`. |
+| `api.cancelled` | A long run was stopped by its caller. | Cancelling a `replay` | Run fewer ticks. |
 | `api.computed_component` | A command writes a component the engine computes. | `set GlobalTransform.position` | Change `Transform` or `Parent`. |
 | `api.conflict` | Something a transaction read was changed before it committed. | Two callers edit one field | Read again and decide anew. |
 | `api.file` | A file could not be read or written. | A missing folder | Check the folder and the name. |
 | `api.has_children` | An entity with children is despawned. | Removing a car whose wheels are its children | Despawn or reparent the children first. |
 | `api.journal_version` | A journal is from another engine or journal format. | Replaying after an update | Use the engine that wrote it, or record again. |
 | `api.nested_call` | A game action answered with another call. | A bug in the game | Actions return plain commands. |
+| `api.more_errors` | More errors than one answer holds. | Thousands of bad commands | Fix the listed ones. |
 | `api.no_checkpoint` | No checkpoint is as early as asked. | A tick before the oldest kept | Start from tick 0. |
 | `api.no_entity` | No entity has this ID. | `get` of a despawned entity | Find it with `query`. |
 | `api.no_rule` | No rule has this name. | A misspelled `rule_remove` | List them with `rules`. |

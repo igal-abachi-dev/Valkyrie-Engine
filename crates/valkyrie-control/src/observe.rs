@@ -38,7 +38,7 @@ pub(crate) fn summary(session: &Session) -> Result<Json> {
         "components": components,
         "kinds": kinds.iter().map(|(k, n)| json!({"components": k, "count": n})).collect::<Vec<_>>(),
         "rules": session.rules().len(),
-        "rule_failures": session.failures().len(),
+        "rule_failures": session.failed,
     });
     if total > 20 {
         out["kinds_cut"] = json!(format!("{} rarer kinds are not listed", total - 20));
@@ -139,6 +139,9 @@ pub(crate) fn history(session: &Session, id: Option<StableId>) -> Vec<Json> {
             }
             entry["by"] = json!(step.by);
             entry["label"] = json!(step.label);
+            if let Some(did) = step.did {
+                entry["did"] = json!(did);
+            }
             entry["tick"] = json!(step.tick);
             out.push(entry);
         }
@@ -220,7 +223,13 @@ pub(crate) fn watch(session: &mut Session, key: (String, String), args: &Json) -
             (Some(_), None) => out.push(json!({"id": id.to_string(), "gone": true})),
             (Some(old), Some(new)) if old != new => {
                 let changed: Map<String, Json> = new.iter().filter(|v| !old.contains(v)).cloned().collect();
-                out.push(json!({"id": id.to_string(), "changed": changed}));
+                let mut entry = json!({"id": id.to_string(), "changed": changed});
+                let removed: Vec<&String> =
+                    old.iter().map(|v| &v.0).filter(|k| new.iter().all(|n| n.0 != **k)).collect();
+                if !removed.is_empty() {
+                    entry["removed"] = json!(removed);
+                }
+                out.push(entry);
             }
             _ => {}
         }

@@ -92,7 +92,7 @@ fn start(args: &Args) -> Result<Start, String> {
 
 fn backend(args: &Args, start: &Start) -> Result<Box<dyn Backend>, Problem> {
     Ok(match args.get("connect") {
-        Some(name) => Box::new(Remote::connect(name)?),
+        Some(name) => Box::new(Remote::connect(name, start.rights)?),
         None => Box::new(Local::new(start, "local")?),
     })
 }
@@ -197,6 +197,31 @@ fn commands(args: &Args) -> Result<Option<Json>, String> {
         json = json!([json]);
     }
     Ok(Some(json))
+}
+
+/// The World as scene text, however many parts it comes in. A World that changes between two
+/// parts is read again from the start.
+fn whole_scene(backend: &mut dyn Backend) -> Result<String, Problem> {
+    let mut tries = 0;
+    let (mut text, mut cursor) = (String::new(), None::<String>);
+    loop {
+        let arguments = cursor.take().map_or_else(|| json!({}), |c| json!({ "cursor": c }));
+        match backend.call("scene_save", &arguments, &mut progress) {
+            Ok(part) => {
+                text.push_str(part["scene"].as_str().unwrap_or_default());
+                cursor = part["next"].as_str().map(String::from);
+                if cursor.is_none() {
+                    return Ok(text);
+                }
+            }
+            Err(errors) if tries < 5 && errors.iter().any(|e| e["code"] == "api.stale") => {
+                tries += 1;
+                text.clear();
+            }
+            // Never write a scene that is only part of one.
+            Err(errors) => return Err(Problem::Tool(errors)),
+        }
+    }
 }
 
 /// `--folder` and a file name for a tool that writes or reads `path`.
@@ -317,7 +342,8 @@ fn merge(args: &Args) -> Result<End, Problem> {
 }
 
 fn run(args: &Args) -> Result<End, Problem> {
-    let Some(command) = args.words.first().map(String::as_str) else {
+    let asked = args.words.first().map(String::as_str).filter(|_| !args.flag("help"));
+    let Some(command) = asked else {
         say(HELP);
         return Ok(End::Done);
     };
@@ -366,10 +392,13 @@ fn run(args: &Args) -> Result<End, Problem> {
             let mut backend = backend(args, &begin)?;
             let value = backend.call("edit", &arguments, &mut progress)?;
             show(args, &value);
+            // A dry run that found errors is a failed check.
+            if value["errors"].as_array().is_some_and(|e| !e.is_empty()) {
+                return Ok(End::CheckFailed);
+            }
             if args.flag("write") && !args.flag("dry-run") {
                 let scene = args.get("scene").ok_or("--write needs --scene".to_string())?;
-                let text = backend.call("scene_save", &json!({}), &mut progress)?;
-                let text = text["scene"].as_str().unwrap_or_default();
+                let text = whole_scene(&mut *backend)?;
                 std::fs::write(scene, text).map_err(|e| format!("{scene}: {e}"))?;
                 eprintln!("wrote {scene}");
             }
@@ -406,7 +435,9 @@ fn run(args: &Args) -> Result<End, Problem> {
             }
             let value = backend.call("branch", &arguments, &mut progress)?;
             show(args, &value);
-            Ok(End::Done)
+            let branches = value["branches"].as_array();
+            let refused = |b: &Json| b["errors"].as_array().is_some_and(|e| !e.is_empty());
+            Ok(if branches.is_some_and(|b| b.iter().any(refused)) { End::CheckFailed } else { End::Done })
         }
         "check" => {
             let rules = json_of(args.get("rules").ok_or("give --rules".to_string())?)?;

@@ -11,6 +11,9 @@ use valkyrie_ecs::World;
 use valkyrie_engine::Engine;
 use valkyrie_scene::Change;
 
+/// The most IDs one op may hand out.
+const MOST_IDS: u64 = 1_000_000;
+
 /// One applied transaction, for undo and for history.
 pub(crate) struct Step {
     pub label: String,
@@ -19,6 +22,8 @@ pub(crate) struct Step {
     pub changes: Vec<Change>,
     /// The World's change stamps before and after, to tell its writes from those of systems.
     pub stamps: (u64, u64),
+    /// `undo` or `redo` when this takes an earlier step back or makes it again.
+    pub did: Option<&'static str>,
 }
 
 pub(crate) struct Core {
@@ -31,18 +36,17 @@ pub(crate) struct Core {
 }
 
 /// Applies commands as one: either all of them, or the World is untouched and every error is
-/// returned. More than one is tried on a copy first, so that a refused batch leaves no trace.
+/// returned. They are tried on a copy first: even putting a change back would move rows, and
+/// what systems do can depend on the order of rows.
 pub(crate) fn batch(
     world: &mut World,
     ids: &mut IdSource,
     actions: &[Action],
     commands: &[Command],
 ) -> std::result::Result<Done, Vec<Error>> {
-    if commands.len() > 1 {
-        let (_, errors) = try_all(world, &mut { *ids }, actions, commands);
-        if !errors.is_empty() {
-            return Err(errors);
-        }
+    let (_, errors) = try_all(world, &mut { *ids }, actions, commands);
+    if !errors.is_empty() {
+        return Err(errors);
     }
     let mut all = Done::default();
     for command in commands {
@@ -99,42 +103,85 @@ impl Core {
         self.engine.world().clock().tick().0
     }
 
-    /// Carries out an op. Returns the step that was applied or taken back.
+    /// Carries out an op. Returns what it did to the World, and the plain commands of it.
     pub fn play(&mut self, actions: &[Action], op: &Op) -> std::result::Result<(Arc<Step>, Vec<Command>), Vec<Error>> {
         let tick = self.tick_number();
         let before = self.engine.world().change_stamp();
+        let step = |label: &str, by: &str, changes, stamps, did| {
+            Arc::new(Step { label: label.to_string(), by: by.to_string(), tick, changes, stamps, did })
+        };
+        let nothing = || (step("", "", Vec::new(), (before, before), None), Vec::new());
         match op {
             Op::Apply { by, label, commands } => {
                 let done = batch(self.engine.world_mut(), &mut self.ids, actions, commands)?;
                 let stamps = (before, self.engine.world().change_stamp());
-                let step = Arc::new(Step { label: label.clone(), by: by.clone(), tick, changes: done.changes, stamps });
-                if !step.changes.is_empty() {
-                    self.undo.push(step.clone());
+                let applied = step(label, by, done.changes, stamps, None);
+                if !applied.changes.is_empty() {
+                    self.undo.push(applied.clone());
                     self.redo.clear();
                 }
-                Ok((step, done.commands))
+                Ok((applied, done.commands))
             }
-            Op::Undo | Op::Redo => {
-                let back = matches!(op, Op::Undo);
+            Op::Undo { by } | Op::Redo { by } => {
+                let back = matches!(op, Op::Undo { .. });
+                let did = if back { "undo" } else { "redo" };
                 let (from, to) = if back { (&mut self.undo, &mut self.redo) } else { (&mut self.redo, &mut self.undo) };
-                let Some(step) = from.last().cloned() else {
-                    let what = if back { "undo" } else { "redo" };
+                let Some(original) = from.last().cloned() else {
                     let fix = "there is only something to take back after a change";
-                    return Err(vec![Error::new("api.nothing_there", format!("there is nothing to {what}"), fix)]);
+                    return Err(vec![Error::new("api.nothing_there", format!("there is nothing to {did}"), fix)]);
+                };
+                let attempt = |world: &mut World| {
+                    if back {
+                        apply::revert(world, &original.changes)?;
+                    } else {
+                        apply::redo(world, &original.changes)?;
+                    }
+                    valkyrie_scene::propagate(world)
                 };
                 let world = self.engine.world_mut();
                 // Tried on a copy: the entity may be gone since.
-                let mut copy = world.fork();
-                let attempt = |world: &mut World| {
-                    if back { apply::revert(world, &step.changes) } else { apply::redo(world, &step.changes) }
-                };
-                attempt(&mut copy).map_err(|e| vec![e])?;
-                attempt(world).and_then(|()| valkyrie_scene::propagate(world)).map_err(|e| vec![e])?;
+                attempt(&mut world.fork()).map_err(|e| vec![e])?;
+                attempt(world).map_err(|e| vec![e])?;
                 from.pop();
-                to.push(step.clone());
-                Ok((step, Vec::new()))
+                to.push(original.clone());
+                let stamps = (before, self.engine.world().change_stamp());
+                let changes = if back { apply::inverse(&original.changes) } else { original.changes.clone() };
+                Ok((step(&original.label, by, changes, stamps, Some(did)), Vec::new()))
+            }
+            Op::Ids(count) => {
+                // One request cannot hand out more than a fraction of this.
+                if count.saturating_sub(self.ids.state().1) > MOST_IDS {
+                    let fix = "record the journal again";
+                    let message = "the journal cannot be read: it hands out too many IDs at once";
+                    return Err(vec![Error::new("api.bad_journal", message, fix)]);
+                }
+                while self.ids.state().1 < *count {
+                    self.ids.next_id();
+                }
+                Ok(nothing())
+            }
+            Op::Rule(rule) => {
+                self.memory.forget(&rule.name);
+                self.rules.retain(|r| r.name != rule.name);
+                self.rules.push(rule.clone());
+                Ok(nothing())
+            }
+            Op::Unrule(name) => {
+                self.memory.forget(name);
+                self.rules.retain(|r| &r.name != name);
+                Ok(nothing())
             }
         }
+    }
+
+    /// Checks `rules` from here on. A rule that is the same as before keeps counting.
+    pub fn use_rules(&mut self, rules: &[Rule]) {
+        for rule in rules {
+            if !self.rules.contains(rule) {
+                self.memory.forget(&rule.name);
+            }
+        }
+        self.rules = rules.to_vec();
     }
 
     /// Runs one tick and checks the rules.

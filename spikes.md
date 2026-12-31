@@ -560,6 +560,37 @@ Reported by the agent, not checked: the car turns wider than its wheelbase and s
 - **Agent tooling (MCP).** An agent has now written working code against one module (below), but the command interface is not built, and one task is not a success rate.
 - **Animation, navigation, particles, audio, game UI.** Established libraries exist, so the risk to the design is low. Still unmeasured.
 
+## Ten tasks for fresh agents (31 December 2026, M2-12)
+
+`cargo xtask tasks --all`. Each agent is `claude -p` with `claude-sonnet-5-6`, in a folder holding
+`valk.exe`, the guides, the reference and the task's files, with no engine source. It reaches the
+engine over MCP and the command line. Checks the agent does not see decide success; one run each.
+
+| Task | Result | Tool calls (failed) | Seconds | Tokens, all | of which written | USD |
+|---|---|---|---|---|---|---|
+| 01 find and fix the sinking entity | pass | 13 (6) | 25 | 148,810 | 2,103 | 0.13 |
+| 02 raise the strong lamps | pass | 11 (2) | 25 | 155,674 | 2,696 | 0.09 |
+| 03 merge two scenes, one conflict | pass | 15 (4) | 29 | 193,410 | 3,545 | 0.12 |
+| 04 explain a failed replay | pass | 7 (3) | 17 | 139,961 | 1,294 | 0.09 |
+| 05 why the plant dies | pass | 9 (3) | 19 | 133,454 | 1,957 | 0.09 |
+| 06 write rules that catch exactly this | pass | 37 (15) | 62 | 262,288 | 9,028 | 0.20 |
+| 07 add a grid of lamps | pass | 8 (1) | 21 | 132,042 | 2,486 | 0.14 |
+| 08 park the car | pass | 12 (1) | 16 | 118,918 | 1,430 | 0.08 |
+| 09 load the crate | pass | 12 (1) | 21 | 143,353 | 2,008 | 0.09 |
+| 10 survey a world | pass | 8 (1) | 18 | 162,676 | 1,988 | 0.14 |
+
+**10 of 10 passed**, none read outside its folder, none changed a file it was given. Most "failed
+calls" are the agent program refusing a shell command, or `valk` exiting 1 for a broken rule, a
+differing replay or a merge conflict.
+
+**Confusion that was ours, and fixed:** asking for a whole component (`fields: ["Name"]`) was an
+error (three agents); `--help` was an error; no guide showed the `.valk` format, and a bare ID was
+answered with "put text in quotes"; a wrong field on `Name` was answered "`Name` has no fields".
+
+**What this does not show:** the tasks are small, minutes of work at most; one run each is not a
+success rate; the same model family wrote the engine, its guides and the tasks; nothing is compared
+with another engine. Tasks 01 to 06 ran before the fixes of the M2 review, 07 to 10 after.
+
 ## What this changes in `idea.md`
 
 - **Drop Vulkan, Linux, SteamOS and io_uring.** Windows 11 only.
@@ -733,7 +764,7 @@ Unity's entity system (DOTS) uses its own stateless physics engine or Havok, par
 
 ## Still unknown
 
-1. **Agent success rate.** The main selling point. One agent did one coding task well (section 11); giving several agents real tasks through MCP and counting what they complete is still to do.
+1. **Agent success rate on real work.** The main selling point. Ten fresh agents passed ten small tasks (M2-12, above); repeated runs, larger tasks and writing game code are still to do.
 2. AMD, Intel and Snapdragon hardware.
 3. Upscaling quality in motion, and DLSS, FSR or XeSS.
 4. Level of detail for rasterised geometry, transparency and animation.

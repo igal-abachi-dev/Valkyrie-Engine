@@ -329,11 +329,11 @@ fn build(world: &mut World, pending: &Pending, errors: &mut Vec<Error>) -> Entit
                     let info = world.registry().info(id);
                     let kind = info.fields[info.field_index(field)?].kind;
                     let value = value_of(raw, kind).ok_or_else(|| {
-                        Error::new(
-                            "scene.wrong_type",
-                            format!("`{key}`: {raw} is not a {kind:?}"),
-                            "write a value of that type",
-                        )
+                        let fix = match kind {
+                            FieldKind::Id => "write an entity ID as @ and 16 hex digits, without quotes",
+                            _ => "write a value of that type",
+                        };
+                        Error::new("scene.wrong_type", format!("`{key}`: {raw} is not a {kind:?}"), fix)
                     })?;
                     Some((field, value))
                 }

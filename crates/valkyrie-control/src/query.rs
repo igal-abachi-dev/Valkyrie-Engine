@@ -190,7 +190,15 @@ impl Select {
             }
         }
         for field in strings(args.get("fields"), "fields")? {
-            select.fields.push(FieldPath::parse(world, &field)?.0);
+            // A component alone stands for all its fields.
+            match world.registry().named(&field) {
+                Ok(id) => {
+                    for each in world.registry().info(id).fields {
+                        select.fields.push(FieldPath::parse(world, &format!("{field}.{}", each.name))?.0);
+                    }
+                }
+                Err(_) => select.fields.push(FieldPath::parse(world, &field)?.0),
+            }
         }
         let ids = match args.get("ids") {
             None => None,

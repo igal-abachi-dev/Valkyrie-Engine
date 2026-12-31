@@ -305,7 +305,7 @@ fn a_session_replays_and_twenty_branches_agree() {
     let other = journal.replace("\"engine\":\"", "\"engine\":\"0.0.0-");
     assert_eq!(s.replay(&other).unwrap_err()[0].code(), "api.journal_version");
     // A journal that was changed is caught at the tick and part where it matters.
-    let tampered = journal.replace("\"step\":0.5", "\"step\":0.25");
+    let tampered = journal.replace("\"step\":\"0.5\"", "\"step\":\"0.25\"");
     assert_ne!(tampered, journal);
     let difference = s.replay(&tampered).unwrap().difference.unwrap();
     assert_eq!(difference.tick, 0);
@@ -404,10 +404,13 @@ fn a_wrong_field_says_which_fields_there_are() {
     let mut fix = |field: &str| {
         let mut yes = |_, _| true;
         let mut around = Around { folder: ".".as_ref(), progress: &mut yes };
-        let args = json!({"fields": [field]});
+        let args = json!({"where": [{"field": field, "compare": ">", "value": 0}]});
         let errors = call(&mut s, &Caller::local("me"), "query", &args, &mut around).unwrap_err();
         errors[0].fix().to_string()
     };
     assert_eq!(fix("Lamp.power"), "`Lamp` has: watts");
     assert_eq!(fix("Lamp"), "name a field of it, such as Lamp.watts");
+    // To show, a component alone means all its fields.
+    let rows = ok(&mut s, "query", json!({"fields": ["Lamp"]}));
+    assert_eq!(rows["items"][0]["Lamp.watts"], 0.0);
 }

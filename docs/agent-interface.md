@@ -18,13 +18,15 @@ Status: **for your review.** It is built, so a change you ask for means rework.
 
 1. **A call to a game action turns into plain commands.** Undo, replay and transactions then need
    no knowledge of actions.
-2. **Stale writes are caught by value, not by a revision number.** `set` can carry `expect`, and a
-   commit compares what the transaction saw with what is there now. A value that changed and
-   changed back is therefore accepted. `backlog.md` said "revision per field".
+2. **A commit is refused in two cases:** a caller has written the same field since the transaction
+   began (a revision per field, so changed-and-changed-back counts), or its value differs because a
+   system changed it. `expect` on a single `set` compares values only.
 3. **A paused session applies a request at once**, which is the same moment as the start of the
    next tick. `Session::queue` is for a session that runs on its own.
 4. **Every client of the pipe is one caller, `local`.** The pipe admits only this Windows user, so
-   there is nothing to tell them apart by.
+   there is nothing to tell them apart by; they share transactions, watches and rate limits. A
+   client can give up rights (`--allow read`) and the server holds it to that, but any program of
+   this user can connect without giving them up.
 5. **Undo is one history for the whole session**, newest first, whoever made the change.
 6. **MCP lists 13 of the 27 tools.** The rest are found with `tools` and run with `call`.
 
@@ -41,3 +43,5 @@ Each is a script that the tests play (`tests/conversations/`), with the answers 
 | `5-fix.json` | tries two fixes side by side, applies one, runs on, replays the session |
 
 Play one with `valk script tests/conversations/4-fail.json --scene tests/conversations/town.valk`.
+7. **Rules are part of a session's history.** A journal holds them, a replay adds them at the
+   same tick, and a branch is held to the rules as they are now.

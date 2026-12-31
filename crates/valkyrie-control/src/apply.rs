@@ -250,6 +250,17 @@ fn call(world: &mut World, ids: &mut IdSource, actions: &[Action], name: &str, a
     Ok(done)
 }
 
+/// The changes that take these back, in the order they happen.
+pub(crate) fn inverse(changes: &[Change]) -> Vec<Change> {
+    let back = |change: &Change| match change.clone() {
+        Change::Add(path, block) => Change::Remove(path, block),
+        Change::Remove(path, block) => Change::Add(path, block),
+        Change::Line { at, key, before, after } => Change::Line { at, key, before: after, after: before },
+        version @ Change::Version { .. } => version,
+    };
+    changes.iter().rev().map(back).collect()
+}
+
 /// Makes the changes again, after they were reverted.
 pub(crate) fn redo(world: &mut World, changes: &[Change]) -> Result<()> {
     changes.iter().try_for_each(|change| play(world, change, false))

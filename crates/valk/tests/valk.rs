@@ -127,15 +127,38 @@ fn every_tool_gives_the_same_answer_from_the_command_line_and_mcp() {
         ("tools", json!({"search": "rule"})),
         ("call", json!({"name": "summary"})),
     ];
+    // What has to have happened in a session before a tool has something to work on.
+    let before = |tool: &str| -> Vec<(&str, Json)> {
+        let edit = ("edit", json!({"commands": [set]}));
+        let begin = ("begin", json!({}));
+        let staged = ("edit", json!({"commands": [set], "transaction": 1}));
+        match tool {
+            "undo" | "history" | "writer" => vec![edit],
+            "redo" => vec![edit, ("undo", json!({}))],
+            "commit" | "rollback" => vec![begin, staged],
+            "rule_remove" => vec![("rule_add", json!({"rule": {"name": "none", "check": "finite"}}))],
+            "logs" => vec![("step", json!({"ticks": 40}))],
+            _ => Vec::new(),
+        }
+    };
     let named: Vec<&str> = calls.iter().map(|c| c.0).collect();
     let all: Vec<&str> = valkyrie_control::tools().iter().map(|t| t.name).collect();
     assert_eq!(named, all, "every tool is in this test");
     let scene = town();
     for (name, args) in calls {
         // Each way gets a fresh session of the same scene.
-        let cli = valk(&dir, &["tool", name, &args.to_string(), "--scene", &scene, "--json"]);
-        let cli: Json = serde_json::from_str(&text(&cli)).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // From the terminal, one session means one script.
+        let mut turns: Vec<Json> = before(name).iter().map(|(t, a)| json!({"tool": t, "args": a})).collect();
+        turns.push(json!({"tool": name, "args": args}));
+        std::fs::write(dir.join("turns.json"), json!({ "turns": turns }).to_string()).unwrap();
+        let played = valk(&dir, &["script", "turns.json", "--scene", &scene]);
+        let played = text(&played);
+        let last = played.lines().rev().find_map(|l| l.strip_prefix("< ")).unwrap_or_else(|| panic!("{name}"));
+        let cli: Json = serde_json::from_str(last).unwrap_or_else(|e| panic!("{name}: {e}"));
         let mut mcp = Mcp::start(&dir, &["--scene", &scene]);
+        for (tool, arguments) in before(name) {
+            assert_eq!(mcp.tool(tool, arguments)["isError"], false, "{name}: {tool} first");
+        }
         let answer = mcp.tool(name, args);
         assert_eq!(steady(answer["structuredContent"].clone()), steady(cli.clone()), "{name}");
         assert_eq!(answer["isError"], json!(cli.get("errors").is_some()), "{name}");
@@ -242,6 +265,21 @@ fn several_commands_and_an_mcp_client_share_a_served_session() {
     run(&["undo"]);
     let got = mcp.tool("get", json!({"id": "00000000000000a1"}));
     assert_eq!(got["structuredContent"]["fields"]["Lamp.watts"], 60.0);
+
+    // A client may give up rights; the server holds it to that.
+    let mut reader = Mcp::start(&dir, &["--connect", &name, "--allow", "read"]);
+    let refused = reader.tool("step", json!({"ticks": 1}));
+    assert_eq!(refused["structuredContent"]["errors"][0]["code"], "api.not_allowed");
+    assert_eq!(run(&["step", "--allow", "read"])["errors"][0]["code"], "api.not_allowed");
+    assert_eq!(run(&["summary"])["tick"], 5);
+    // And the next caller, who gave nothing up, has them all.
+    assert_eq!(run(&["step"])["tick"], 6);
+
+    // Clients that come and go at once do not end the session.
+    for _ in 0..20 {
+        drop(valkyrie_engine::pipe::connect(&name).unwrap());
+    }
+    assert_eq!(run(&["summary"])["tick"], 6);
 }
 
 #[test]
@@ -250,6 +288,8 @@ fn exit_codes_a_script_can_rely_on() {
     let scene = town();
     let code = |args: &[&str]| valk(&dir, args).status.code().unwrap();
     assert_eq!(code(&["summary", "--scene", &scene]), 0);
+    assert_eq!(code(&["--help"]), 0);
+    assert_eq!(code(&["check", "--help"]), 0);
     assert_eq!(code(&["summary", "--scene", "none.valk"]), 2);
     assert_eq!(code(&["nonsense"]), 2);
     assert_eq!(code(&["step", "--tick", "1"]), 2);
@@ -262,6 +302,10 @@ fn exit_codes_a_script_can_rely_on() {
     assert_eq!(code(&["replay", "t.json"]), 1);
     let fork = code(&["fork", "--scene", &scene, "--at", "5", "--ticks", "5", "--branches", "[[],[]]"]);
     assert_eq!(fork, 0);
+    let wrong = r#"{"op":"despawn","id":"00000000000000ff"}"#;
+    let branches = format!("[[{wrong}]]");
+    assert_eq!(code(&["fork", "--scene", &scene, "--ticks", "1", "--branches", &branches]), 1);
+    assert_eq!(code(&["patch", "--scene", &scene, "--dry-run", "--commands", wrong]), 1);
 }
 
 #[test]
@@ -390,4 +434,20 @@ fn the_examples_in_the_guides_run() {
         }
     }
     assert!(ran >= 15, "{ran}");
+}
+
+#[test]
+fn the_scenes_written_in_the_guides_load() {
+    let mut loaded = 0;
+    for entry in std::fs::read_dir(repository().join("docs/guides")).unwrap() {
+        let text = std::fs::read_to_string(entry.unwrap().path()).unwrap().replace("\r\n", "\n");
+        for block in text.split("```valk\n").skip(1) {
+            let dir = folder("scenes");
+            std::fs::write(dir.join("a.valk"), block.split("```").next().unwrap()).unwrap();
+            let output = valk(&dir, &["summary", "--scene", "a.valk"]);
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+            loaded += 1;
+        }
+    }
+    assert!(loaded >= 1);
 }

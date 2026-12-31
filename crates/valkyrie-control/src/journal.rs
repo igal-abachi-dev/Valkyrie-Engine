@@ -2,6 +2,7 @@
 //! tick and the state hash after every tick.
 
 use crate::command::Command;
+use crate::rules::Rule;
 use serde_json::{Map, Value as Json, json};
 use std::collections::BTreeMap;
 use valkyrie_core::{Error, Result};
@@ -9,18 +10,31 @@ use valkyrie_ecs::World;
 use valkyrie_engine::SceneSource;
 
 /// The number that changes when a journal can no longer be read.
-pub const JOURNAL_FORMAT: u64 = 1;
+pub const JOURNAL_FORMAT: u64 = 2;
 
 /// The engine that wrote a journal. A journal is replayed only by the same one, since any
 /// change to the engine may change the results.
-pub const ENGINE_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const ENGINE_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+", env!("VALKYRIE_BUILD"));
 
-/// One change to the state, between two ticks.
+/// One change to a session, between two ticks.
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Op {
-    Apply { by: String, label: String, commands: Vec<Command> },
-    Undo,
-    Redo,
+    Apply {
+        by: String,
+        label: String,
+        commands: Vec<Command>,
+    },
+    Undo {
+        by: String,
+    },
+    Redo {
+        by: String,
+    },
+    /// How many IDs the session has handed out: a command in the journal carries its ID, so
+    /// replaying it does not count one.
+    Ids(u64),
+    Rule(Rule),
+    Unrule(String),
 }
 
 /// The state after one tick.
@@ -28,6 +42,16 @@ pub(crate) enum Op {
 pub(crate) struct Mark {
     pub hash: u64,
     pub parts: Vec<(String, u64)>,
+}
+
+/// Writes fractions as text, which reads back to the same bits. JSON numbers need not.
+fn exact(json: &mut Json) {
+    match json {
+        Json::Number(n) if n.is_f64() => *json = Json::String(n.to_string()),
+        Json::Array(items) => items.iter_mut().for_each(exact),
+        Json::Object(map) => map.values_mut().for_each(exact),
+        _ => {}
+    }
 }
 
 /// The record of a session.
@@ -71,11 +95,15 @@ impl Journal {
             .iter()
             .map(|(tick, op)| match op {
                 Op::Apply { by, label, commands } => {
-                    let commands: Vec<Json> = commands.iter().map(Command::to_json).collect();
+                    let mut commands: Json = commands.iter().map(Command::to_json).collect();
+                    exact(&mut commands);
                     json!([tick, {"by": by, "label": label, "commands": commands}])
                 }
-                Op::Undo => json!([tick, "undo"]),
-                Op::Redo => json!([tick, "redo"]),
+                Op::Undo { by } => json!([tick, {"undo": by}]),
+                Op::Redo { by } => json!([tick, {"redo": by}]),
+                Op::Ids(count) => json!([tick, {"ids": count}]),
+                Op::Rule(rule) => json!([tick, {"rule": rule.to_json()}]),
+                Op::Unrule(name) => json!([tick, {"unrule": name}]),
             })
             .collect();
         let ticks: Vec<Json> = self
@@ -127,17 +155,26 @@ impl Journal {
         let mut ops = Vec::new();
         for entry in list(&json["ops"])? {
             let tick = entry[0].as_u64().ok_or_else(|| bad("an op has no tick"))?;
-            let op = match &entry[1] {
-                Json::String(s) if s == "undo" => Op::Undo,
-                Json::String(s) if s == "redo" => Op::Redo,
-                op => Op::Apply {
+            let op = &entry[1];
+            let op = if let Some(by) = op["undo"].as_str() {
+                Op::Undo { by: by.into() }
+            } else if let Some(by) = op["redo"].as_str() {
+                Op::Redo { by: by.into() }
+            } else if let Some(count) = op["ids"].as_u64() {
+                Op::Ids(count)
+            } else if let Some(name) = op["unrule"].as_str() {
+                Op::Unrule(name.into())
+            } else if !op["rule"].is_null() {
+                Op::Rule(Rule::from_json(world, &op["rule"])?)
+            } else {
+                Op::Apply {
                     by: text_of(&op["by"])?,
                     label: text_of(&op["label"])?,
                     commands: list(&op["commands"])?
                         .iter()
                         .map(|c| Command::from_json(world, &[], c))
                         .collect::<Result<_>>()?,
-                },
+                }
             };
             ops.push((tick, op));
         }

@@ -71,6 +71,13 @@ pub(crate) struct Memory {
     failing: BTreeMap<(String, StableId), u32>,
 }
 
+impl Memory {
+    /// Starts counting anew for a rule that was added, replaced or removed.
+    pub fn forget(&mut self, rule: &str) {
+        self.failing.retain(|(name, _), _| name != rule);
+    }
+}
+
 /// Where everything was before a tick, for the speed rule.
 pub(crate) struct Before(BTreeMap<StableId, [f64; 3]>);
 

@@ -526,8 +526,13 @@ impl World {
     pub fn set_field(&mut self, entity: Entity, component: &str, field: &str, value: &Value) -> Result<()> {
         let id = self.registry.named(component)?;
         let (at, column) = self.find(entity, id).ok_or_else(|| self.missing(entity, component))?;
-        let stamp = self.next_stamp();
         let entity_id = self.state.entities.id(entity).expect("found above");
+        // A refused value must not count as a write.
+        let info = self.registry.info(id);
+        info.field_index(field)
+            .and_then(|i| info.fields[i].check_range(value))
+            .map_err(|e| e.with_entity(entity_id))?;
+        let stamp = self.next_stamp();
         let slot = &mut self.state.tables[at.table as usize].pages[at.page as usize].slots[column];
         slot.touch(stamp);
         write_field(

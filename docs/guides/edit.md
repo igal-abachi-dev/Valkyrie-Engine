@@ -31,6 +31,30 @@ A wrong name says what was meant, and nothing changes:
 $ valk patch --scene town.valk --commands '{"op":"set","id":"00000000000000a1","field":"Lamp.wats","value":1}'  # exit 2
 ```
 
+## Writing a scene by hand
+
+A `.valk` file is `valk 1`, then one block per entity. Each line in a block is indented two spaces.
+Commands are safer than editing the text: they check as they go.
+
+```valk
+valk 1
+
+entity 00000000000000d1
+
+  Name.name = "cart"
+  Transform.position = [1.0, 0.0, 2.0]
+  Lamp.watts = 40.0
+
+entity 00000000000000d2
+
+  Name.name = "cargo"
+  Parent.entity = @00000000000000d1
+  Transform.position = [0.0, 1.0, 0.0]
+```
+
+Text goes in quotes, lists in `[ ]`, and an entity ID that is a value is written with `@`. A child's
+position is relative to its parent.
+
 ## In a running session
 
 `undo` and `redo` take one change at a time. For several changes you want to see before anyone else

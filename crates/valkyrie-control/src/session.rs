@@ -185,12 +185,28 @@ struct Transaction {
     by: String,
     label: String,
     view: Core,
+    /// The World when it began.
+    base: World,
+    /// The session's revision then.
+    at: u64,
     commands: Vec<Command>,
-    changes: Vec<Change>,
 }
 
 /// The most checkpoints kept; the first is never dropped.
 const CHECKPOINTS: usize = 128;
+/// The most rule failures remembered.
+const FAILURES: usize = 1_000;
+
+/// Told (ticks done, ticks in all) while a long run goes; false stops it.
+type Progress<'a> = &'a mut dyn FnMut(u64, u64) -> bool;
+
+fn go_on(progress: Progress<'_>, done: u64, total: u64) -> Result<()> {
+    if progress(done, total) {
+        Ok(())
+    } else {
+        Err(Error::new("api.cancelled", format!("stopped after {done} of {total} ticks"), "ask for fewer ticks"))
+    }
+}
 
 /// A running engine and everything done to it.
 ///
@@ -229,6 +245,11 @@ pub struct Session {
     pub(crate) history: Vec<Arc<Step>>,
     pub(crate) watches: BTreeMap<(String, String), crate::observe::Watched>,
     pub(crate) failures: Vec<Failure>,
+    pub(crate) failed: u64,
+    /// Counts the steps that changed something, and says which step last wrote each field. An
+    /// empty key stands for the whole entity.
+    revision: u64,
+    revisions: BTreeMap<StableId, BTreeMap<String, u64>>,
 }
 
 fn denied(caller: &Caller, what: &str) -> Error {
@@ -267,6 +288,9 @@ impl Session {
             history: Vec::new(),
             watches: BTreeMap::new(),
             failures: Vec::new(),
+            failed: 0,
+            revision: 0,
+            revisions: BTreeMap::new(),
         })
     }
 
@@ -347,6 +371,7 @@ impl Session {
     /// Carries out an op on the live state and keeps it in the journal and the history.
     fn play(&mut self, op: Op) -> std::result::Result<Arc<Step>, Vec<Error>> {
         let tick = self.tick();
+        let ids = self.core.ids;
         let (step, commands) = self.core.play(&self.actions, &op)?;
         let op = match op {
             // What is journaled holds no actions and no missing IDs.
@@ -354,10 +379,27 @@ impl Session {
             other => other,
         };
         self.ops.push((tick, op));
+        self.keep_ids(ids);
         if !step.changes.is_empty() {
+            self.revision += 1;
+            for change in &step.changes {
+                let written = match change {
+                    Change::Add(Path(p), _) | Change::Remove(Path(p), _) => (p[0], String::new()),
+                    Change::Line { at: Path(p), key, .. } => (p[0], key.clone()),
+                    Change::Version { .. } => continue,
+                };
+                self.revisions.entry(written.0).or_default().insert(written.1, self.revision);
+            }
             self.history.push(step.clone());
         }
         Ok(step)
+    }
+
+    /// Journals that IDs were handed out since `before`.
+    fn keep_ids(&mut self, before: IdSource) {
+        if self.core.ids != before {
+            self.ops.push((self.tick(), Op::Ids(self.core.ids.state().1)));
+        }
     }
 
     fn outcome(&mut self, step: &Step) -> Outcome {
@@ -415,6 +457,20 @@ impl Session {
         (done.changes, errors)
     }
 
+    /// As [`Session::dry_run`], against what a transaction sees.
+    pub fn dry_run_in(
+        &mut self,
+        caller: &Caller,
+        number: u64,
+        commands: &[Command],
+    ) -> Result<(Vec<Change>, Vec<Error>)> {
+        let mut ids = self.core.ids;
+        let actions = self.actions.clone();
+        let world = self.transaction(caller, number)?.view.engine.world();
+        let (done, errors) = try_all(world, &mut ids, &actions, commands);
+        Ok((done.changes, errors))
+    }
+
     /// Starts a transaction: a copy of the World that only this caller sees.
     pub fn begin(&mut self, caller: &Caller, label: &str) -> Result<u64> {
         if !caller.rights.write {
@@ -429,8 +485,9 @@ impl Session {
             by: caller.name.clone(),
             label: label.to_string(),
             view: self.core.fork()?,
+            base: self.world().fork(),
+            at: self.revision,
             commands: Vec::new(),
-            changes: Vec::new(),
         };
         self.transactions.insert(self.next_transaction, transaction);
         Ok(self.next_transaction)
@@ -462,47 +519,50 @@ impl Session {
         let transaction = self.transaction(caller, number).map_err(|e| vec![e])?;
         let done = crate::core::batch(transaction.view.engine.world_mut(), &mut ids, &actions, commands)?;
         transaction.commands.extend(done.commands);
-        transaction.changes.extend(done.changes.clone());
         let tick = transaction.view.tick_number();
-        self.core.ids = ids;
+        let before = std::mem::replace(&mut self.core.ids, ids);
+        self.keep_ids(before);
         Ok(Outcome { request: self.request(), tick, changes: done.changes })
     }
 
-    /// Fails when something the transaction saw has changed since.
+    /// Fails when something the transaction writes has been written since it began, by a
+    /// caller or by a system.
     fn conflicts(&self, transaction: &Transaction) -> Vec<Error> {
-        let world = self.world();
-        let mut seen: BTreeSet<(StableId, Option<String>)> = BTreeSet::new();
-        let mut errors = Vec::new();
+        let mut written: BTreeSet<(StableId, String)> = BTreeSet::new();
+        for command in &transaction.commands {
+            written.insert(match command {
+                Command::Despawn { id } => (*id, String::new()),
+                Command::Set { id, field, .. } => (*id, field.clone()),
+                Command::Add { id, component, .. } | Command::Remove { id, component } => (*id, component.clone()),
+                Command::Reparent { id, .. } => (*id, "Parent".into()),
+                Command::Spawn { .. } | Command::Call { .. } => continue,
+            });
+        }
         let conflict = |id: StableId, message: String| {
             let fix = "roll back, read again and decide anew";
             Error::new("api.conflict", message, fix).with_entity(id)
         };
-        for change in &transaction.changes {
-            match change {
-                Change::Add(Path(p), _) => {
-                    seen.insert((p[0], None));
-                }
-                Change::Remove(Path(p), block) => {
-                    if !seen.contains(&(p[0], None)) && describe(world, p[0]).ok().as_ref() != Some(block) {
-                        errors.push(conflict(p[0], format!("{} has changed since it was read", p[0])));
-                    }
-                }
-                Change::Line { at: Path(p), key, before, .. } => {
-                    if seen.contains(&(p[0], None)) || !seen.insert((p[0], Some(key.clone()))) {
-                        continue;
-                    }
-                    let now = describe(world, p[0]).ok().and_then(|b| b.lines.get(key).map(|l| l.value.clone()));
-                    if now != *before {
-                        let show = |v: &Option<Option<valkyrie_scene::Raw>>| match v {
-                            Some(Some(raw)) => raw.to_string(),
-                            Some(None) => "there".into(),
-                            None => "not there".into(),
-                        };
-                        let message = format!("{key} is now {}, the transaction saw {}", show(&now), show(before));
-                        errors.push(conflict(p[0], message));
-                    }
-                }
-                Change::Version { .. } => {}
+        let mut errors = Vec::new();
+        for (id, what) in written {
+            // Not there when it began: the transaction made it itself.
+            let Ok(then) = describe(&transaction.base, id) else { continue };
+            let Ok(now) = describe(self.world(), id) else {
+                errors.push(conflict(id, format!("{id} is gone since it was read")));
+                continue;
+            };
+            let covers =
+                |key: &str| what.is_empty() || key == what || key.split_once('.').is_some_and(|(c, _)| c == what);
+            let part = |block: &valkyrie_scene::Block| -> BTreeMap<String, Option<valkyrie_scene::Raw>> {
+                let lines = block.lines.iter().filter(|(k, _)| covers(k));
+                lines.map(|(k, l)| (k.clone(), l.value.clone())).collect()
+            };
+            let (then, now) = (part(&then), part(&now));
+            let newer = |(key, at): (&String, &u64)| *at > transaction.at && (key.is_empty() || covers(key));
+            let name = if what.is_empty() { "the entity".to_string() } else { format!("`{what}`") };
+            if then != now {
+                errors.push(conflict(id, format!("{name} of {id} has changed since it was read")));
+            } else if self.revisions.get(&id).is_some_and(|fields| fields.iter().any(newer)) {
+                errors.push(conflict(id, format!("{name} of {id} was written since it was read")));
             }
         }
         errors
@@ -531,12 +591,12 @@ impl Session {
 
     /// Takes back the newest change that was not taken back yet. Returns its label.
     pub fn undo(&mut self, caller: &Caller) -> std::result::Result<(String, Outcome), Vec<Error>> {
-        self.turn(caller, Op::Undo)
+        self.turn(caller, Op::Undo { by: caller.name.clone() })
     }
 
     /// Makes the last undone change again.
     pub fn redo(&mut self, caller: &Caller) -> std::result::Result<(String, Outcome), Vec<Error>> {
-        self.turn(caller, Op::Redo)
+        self.turn(caller, Op::Redo { by: caller.name.clone() })
     }
 
     fn turn(&mut self, caller: &Caller, op: Op) -> std::result::Result<(String, Outcome), Vec<Error>> {
@@ -560,9 +620,7 @@ impl Session {
         if !caller.rights.write {
             return Err(denied(caller, "change the rules"));
         }
-        self.core.rules.retain(|r| r.name != rule.name);
-        self.core.rules.push(rule);
-        Ok(())
+        self.play(Op::Rule(rule)).map(drop).map_err(|mut errors| errors.remove(0))
     }
 
     /// Removes a rule. An error when there is none of that name.
@@ -570,13 +628,11 @@ impl Session {
         if !caller.rights.write {
             return Err(denied(caller, "change the rules"));
         }
-        let before = self.core.rules.len();
-        self.core.rules.retain(|r| r.name != name);
-        if before == self.core.rules.len() {
+        if self.core.rules.iter().all(|r| r.name != name) {
             let fix = "list the rules with rules";
             return Err(Error::new("api.no_rule", format!("there is no rule `{name}`"), fix));
         }
-        Ok(())
+        self.play(Op::Unrule(name.to_string())).map(drop).map_err(|mut errors| errors.remove(0))
     }
 
     /// The rules being checked.
@@ -599,8 +655,6 @@ impl Session {
                 break;
             }
             self.apply_queue();
-            // How long each rule had been failing before this tick.
-            let memory = self.core.memory.clone();
             let failures = self.core.tick()?;
             report.ran += 1;
             let world = self.core.engine.world();
@@ -612,10 +666,11 @@ impl Session {
             if !failures.is_empty() {
                 // The state from which one more tick shows the failure again.
                 let before = tick - 1;
-                let (mut core, next) = self.rolled(before)?;
-                core.memory = memory;
+                let (core, next) = self.rolled(before)?;
                 self.keep(before, core, next);
+                self.failed += failures.len() as u64;
                 self.failures.extend(failures.clone());
+                self.failures.drain(..self.failures.len().saturating_sub(FAILURES));
                 report.failures = failures;
                 break;
             }
@@ -651,10 +706,7 @@ impl Session {
             self.checkpoints.range(..=tick).next_back().ok_or_else(|| {
                 Error::new("api.no_checkpoint", "there is no checkpoint that early", "start from tick 0")
             })?;
-        let mut core = core.fork()?;
-        // Rules are the session's, not the checkpoint's: one added later applies too.
-        core.rules.clone_from(&self.core.rules);
-        Ok((core, *next))
+        Ok((core.fork()?, *next))
     }
 
     /// The state at `tick` with that tick's commands applied, ready to run it.
@@ -674,9 +726,18 @@ impl Session {
     }
 
     /// Runs `core` through the recorded ticks and compares every hash.
-    fn compare(&self, mut core: Core, mut next: usize, ops: &[(u64, Op)], marks: &[Mark]) -> Result<ReplayReport> {
+    fn compare(
+        &self,
+        mut core: Core,
+        mut next: usize,
+        ops: &[(u64, Op)],
+        marks: &[Mark],
+        progress: Progress<'_>,
+    ) -> Result<ReplayReport> {
         let mut ticks = 0;
+        let total = marks.len() as u64 - core.tick_number().min(marks.len() as u64);
         while (core.tick_number() as usize) < marks.len() {
+            go_on(progress, ticks, total)?;
             self.catch_up(&mut core, ops, &mut next)?;
             let tick = core.tick_number();
             core.tick()?;
@@ -696,8 +757,13 @@ impl Session {
 
     /// Replays this session from the checkpoint at or before `from` and compares every tick.
     pub fn verify(&self, from: u64) -> Result<ReplayReport> {
+        self.verify_with(from, &mut |_, _| true)
+    }
+
+    /// [`Session::verify`] that reports progress and can be stopped.
+    pub fn verify_with(&self, from: u64, progress: Progress<'_>) -> Result<ReplayReport> {
         let (core, next) = self.before(from)?;
-        self.compare(core, next, &self.ops, &self.marks)
+        self.compare(core, next, &self.ops, &self.marks, progress)
     }
 
     /// Everything needed to repeat this session.
@@ -714,6 +780,11 @@ impl Session {
 
     /// Replays a journal from its start on a new engine and compares every tick.
     pub fn replay(&self, journal: &str) -> std::result::Result<ReplayReport, Vec<Error>> {
+        self.replay_with(journal, &mut |_, _| true)
+    }
+
+    /// [`Session::replay`] that reports progress and can be stopped.
+    pub fn replay_with(&self, journal: &str, progress: Progress<'_>) -> std::result::Result<ReplayReport, Vec<Error>> {
         let journal = Journal::from_text(self.world(), journal).map_err(|e| vec![e])?;
         if journal.game != self.game.name() {
             let message = format!("the journal is of the game `{}`, not `{}`", journal.game, self.game.name());
@@ -729,13 +800,28 @@ impl Session {
         };
         let other = Session::new(settings, self.game.clone(), self.actions.clone())?;
         let (core, next) = other.before(0).map_err(|e| vec![e])?;
-        other.compare(core, next, &journal.ops, &journal.marks).map_err(|e| vec![e])
+        other.compare(core, next, &journal.ops, &journal.marks, progress).map_err(|e| vec![e])
     }
 
     /// Forks one branch from tick `from` for each list of commands and runs each `ticks` ticks.
     /// The session itself does not change.
     pub fn branch(&self, from: u64, branches: &[Vec<Command>], ticks: u64) -> Result<Vec<BranchResult>> {
-        let (start, _) = self.rolled(from)?;
+        self.branch_with(from, branches, ticks, &mut |_, _| true)
+    }
+
+    /// [`Session::branch`] that reports progress and can be stopped.
+    pub fn branch_with(
+        &self,
+        from: u64,
+        branches: &[Vec<Command>],
+        ticks: u64,
+        progress: Progress<'_>,
+    ) -> Result<Vec<BranchResult>> {
+        let total = ticks.saturating_mul(branches.len() as u64);
+        let mut done = 0;
+        let (mut start, _) = self.rolled(from)?;
+        // A branch asks what would happen, so it is held to the rules of today.
+        start.use_rules(&self.core.rules);
         let mut results = Vec::new();
         for commands in branches {
             let mut core = start.fork()?;
@@ -744,6 +830,8 @@ impl Session {
             match core.play(&self.actions, &op) {
                 Ok(_) => {
                     for _ in 0..ticks {
+                        go_on(progress, done, total)?;
+                        done += 1;
                         result.failures = core.tick()?;
                         if !result.failures.is_empty() {
                             break;

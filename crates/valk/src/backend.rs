@@ -83,6 +83,8 @@ impl Backend for Local {
 /// A session served by `valk serve`.
 pub struct Remote {
     name: String,
+    /// What this client keeps of the rights the server would give it.
+    rights: Rights,
     pipe: BufReader<std::fs::File>,
 }
 
@@ -92,15 +94,17 @@ fn lost(name: &str) -> Failed {
 }
 
 impl Remote {
-    pub fn connect(name: &str) -> Result<Self, Failed> {
+    pub fn connect(name: &str, rights: Rights) -> Result<Self, Failed> {
         let pipe = pipe::connect(name).map_err(|e| failed(&[e]))?;
-        Ok(Remote { name: name.to_string(), pipe: BufReader::new(pipe) })
+        Ok(Remote { name: name.to_string(), rights, pipe: BufReader::new(pipe) })
     }
 }
 
 impl Backend for Remote {
     fn call(&mut self, tool: &str, args: &Json, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<Json, Failed> {
-        let request = format!("{}\n", json!({"tool": tool, "args": args}));
+        let Rights { read, write, execute } = self.rights;
+        let allow = json!([read, write, execute]);
+        let request = format!("{}\n", json!({"tool": tool, "args": args, "allow": allow}));
         self.pipe.get_mut().write_all(request.as_bytes()).map_err(|_| lost(&self.name))?;
         loop {
             let mut line = String::new();
@@ -112,7 +116,7 @@ impl Backend for Remote {
                 if !progress(done.as_u64().unwrap_or(0), total.as_u64().unwrap_or(0)) {
                     // Closing the connection is how a run is cancelled.
                     let name = self.name.clone();
-                    *self = Remote::connect(&name)?;
+                    *self = Remote::connect(&name, self.rights)?;
                     return Ok(json!({"cancelled": true}));
                 }
                 continue;
@@ -130,7 +134,14 @@ impl Backend for Remote {
 struct Job {
     tool: String,
     args: Json,
+    rights: Rights,
     reply: SyncSender<Json>,
+}
+
+/// The server's rights, less those the client gave up. A client can never gain one.
+fn narrowed(server: Rights, allow: &Json) -> Rights {
+    let keeps = |i: usize| allow[i].as_bool() != Some(false);
+    Rights { read: server.read && keeps(0), write: server.write && keeps(1), execute: server.execute && keeps(2) }
 }
 
 /// The longest request line a connection may send.
@@ -149,6 +160,7 @@ fn connection(file: std::fs::File, jobs: mpsc::Sender<Job>) {
         let job = Job {
             tool: request["tool"].as_str().unwrap_or_default().to_string(),
             args: request.get("args").cloned().unwrap_or_else(|| json!({})),
+            rights: narrowed(Rights::ALL, &request["allow"]),
             reply,
         };
         if jobs.send(job).is_err() {
@@ -169,9 +181,18 @@ pub fn serve(start: &Start, name: &str, ready: &mut dyn FnMut()) -> Result<(), F
     let mut listener = pipe::Listener::bind(name).map_err(|e| failed(&[e]))?;
     let (jobs, incoming): (mpsc::Sender<Job>, Receiver<Job>) = mpsc::channel();
     std::thread::spawn(move || {
-        while let Ok(file) = listener.accept() {
-            let jobs = jobs.clone();
-            std::thread::spawn(move || connection(file, jobs));
+        loop {
+            match listener.accept() {
+                Ok(file) => {
+                    let jobs = jobs.clone();
+                    std::thread::spawn(move || connection(file, jobs));
+                }
+                // One bad connection must not end the session and lose what it holds.
+                Err(error) => {
+                    eprintln!("{error}");
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            }
         }
     });
     ready();
@@ -181,6 +202,9 @@ pub fn serve(start: &Start, name: &str, ready: &mut dyn FnMut()) -> Result<(), F
             // About a hundred times over a run.
             !done.is_multiple_of((total / 100).max(1)) || reply.send(json!({"progress": [done, total]})).is_ok()
         };
+        let server = start.rights;
+        let allow = json!([job.rights.read, job.rights.write, job.rights.execute]);
+        local.caller.rights = narrowed(server, &allow);
         let answer = match local.call(&job.tool, &job.args, &mut progress) {
             Ok(answer) => json!({"ok": answer}),
             Err(errors) => json!({"errors": errors}),

@@ -138,3 +138,68 @@ fn a_panicking_system_is_an_error_not_a_crash() {
     assert!(error.message().contains("on purpose"), "{}", error.message());
     assert_eq!(engine.tick().unwrap_err().code(), "engine.stopped");
 }
+
+#[cfg(windows)]
+#[test]
+fn a_client_that_leaves_at_once_does_not_end_the_listener() {
+    use std::io::{BufRead, BufReader, Write};
+    let name = format!("test-leave-{}", std::process::id());
+    let mut listener = valkyrie_engine::pipe::Listener::bind(&name).unwrap();
+    // Gone before anyone waits for it.
+    drop(valkyrie_engine::pipe::connect(&name).unwrap());
+    let other = name.clone();
+    let client = std::thread::spawn(move || {
+        let client = valkyrie_engine::pipe::connect(&other).unwrap();
+        (&client).write_all(b"still there\n").unwrap();
+        let mut answer = String::new();
+        BufReader::new(&client).read_line(&mut answer).unwrap();
+        answer
+    });
+    // Connections that already ended may be handed out; the one that speaks must arrive.
+    loop {
+        let pipe = listener.accept().expect("the listener goes on");
+        let mut line = String::new();
+        if BufReader::new(&pipe).read_line(&mut line).unwrap_or(0) > 0 {
+            (&pipe).write_all(line.as_bytes()).unwrap();
+            break;
+        }
+    }
+    assert_eq!(client.join().unwrap(), "still there\n");
+}
+
+/// Counts, then fails later in the same tick.
+struct HalfWay;
+
+impl Game for HalfWay {
+    fn name(&self) -> &str {
+        "half-way"
+    }
+
+    fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
+        Counting.register(world)
+    }
+
+    fn systems(&self, schedule: &mut Schedule) {
+        Counting.systems(schedule);
+        schedule.add("boom", || panic!("on purpose")).in_stage(Stage::Animation);
+    }
+}
+
+#[test]
+fn readers_keep_the_last_whole_tick_after_a_failed_one() {
+    let scene = SceneSource { name: "a.valk".into(), text: SCENE.into(), ..Default::default() };
+    let mut engine = Engine::start(Settings { scene: Some(scene), ..Default::default() }, Arc::new(HalfWay)).unwrap();
+    let reader = engine.reader();
+    engine.tick().unwrap_err();
+    assert_eq!(value(engine.world()), 2, "the World itself is half way");
+    assert_eq!(value(&reader.latest().world), 0);
+}
+
+#[test]
+fn a_reader_asked_for_after_a_failure_does_not_see_half_a_tick() {
+    let scene = SceneSource { name: "a.valk".into(), text: SCENE.into(), ..Default::default() };
+    let mut engine = Engine::start(Settings { scene: Some(scene), ..Default::default() }, Arc::new(HalfWay)).unwrap();
+    engine.tick().unwrap_err();
+    let seen = engine.reader().latest();
+    assert!(seen.world.is_empty() || value(&seen.world) == 0);
+}

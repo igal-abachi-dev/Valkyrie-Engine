@@ -25,7 +25,7 @@ Entities that match, with the fields asked for. Needs: read, core.
 | Argument | Type | About |
 |---|---|---|
 | `cursor` | string | `next` of the page before |
-| `fields` | array | fields to show, such as Transform.position |
+| `fields` | array | fields to show, such as Transform.position, or a whole component |
 | `ids` | array | only these entities |
 | `limit` | integer | items per page, 1 to 1000 |
 | `transaction` | integer | look inside this transaction instead |
@@ -173,7 +173,7 @@ What changed in a query's answer since you last asked. Needs: read.
 | Argument | Type | About |
 |---|---|---|
 | `cursor` | string | `next` of the page before |
-| `fields` | array | fields to show, such as Transform.position |
+| `fields` | array | fields to show, such as Transform.position, or a whole component |
 | `ids` | array | only these entities |
 | `limit` | integer | items per page, 1 to 1000 |
 | `name` (required) | string | your name for this watch |
@@ -221,7 +221,8 @@ The World as a .valk scene. Needs: write.
 
 | Argument | Type | About |
 |---|---|---|
-| `path` | string | file inside the session folder; the text is returned when not given |
+| `cursor` | string | `next` of the part before, when the text came in parts |
+| `path` | string | a .valk file inside the session folder; the text is returned when not given |
 
 ## tools
 
