@@ -602,7 +602,13 @@ impl Vehicle {
                 let speed = relative.length();
                 let slip_angle = if speed < 1.0e-3 { 0.0 } else { acos(along.abs() / speed) };
                 w.lateral_slip = slip_angle;
-                let (long, lat) = (d.longitudinal.value(w.longitudinal_slip), d.lateral.value(slip_angle.to_degrees()));
+                // Below the slip where the tyre grips most, it can give its most: the slip is
+                // then what holding the wheel costs, not a limit on holding it. Taking the
+                // limit from last tick's slip, as Jolt does, leaves a wheel that just rolled
+                // with no grip, so it spins one tick and grips the next, and the gearbox
+                // never finds it both quiet and speeding up.
+                let held = w.longitudinal_slip.max(d.longitudinal.peak_at());
+                let (long, lat) = (d.longitudinal.value(held), d.lateral.value(slip_angle.to_degrees()));
                 (w.friction_long, w.friction_lat) = friction(by_ground, long, lat, c.friction);
             } else {
                 (w.longitudinal_slip, w.lateral_slip, w.friction_long, w.friction_lat) = (0.0, 0.0, 0.0, 0.0);

@@ -1838,6 +1838,10 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 **Start from:** `spikes/09-combined/build_city.py`, `fetch_coast.py`, `fetch_assets.py`. The map data must credit OpenStreetMap.
 
+**Watch out:** turn latitude and longitude into metres with the WGS84 ellipsoid's radii at the city's latitude. Spike 9 takes
+111,320 m per degree of latitude; at Tel Aviv (32.08 deg N) a degree is about 110,890 m, so its city is stretched about 8 m
+over 2 km from north to south (and squeezed about 2 m from east to west). Keep the origin's latitude and longitude with the city.
+
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
 | M8-01.1 | A recipe reads map data and rules, and writes chunks, prefabs and placements through `valk cook`. | Critical | - | To do |

@@ -18,6 +18,12 @@ impl Curve {
         c
     }
 
+    /// Where the curve is highest: the first such point.
+    pub fn peak_at(&self) -> f32 {
+        let points = &self.points[..self.n.max(0) as usize];
+        points.iter().fold([0.0f32, 0.0], |best, p| if p[1] > best[1] { *p } else { best })[0]
+    }
+
     pub fn value(&self, x: f32) -> f32 {
         let p = &self.points[..self.n as usize];
         if p.is_empty() {
