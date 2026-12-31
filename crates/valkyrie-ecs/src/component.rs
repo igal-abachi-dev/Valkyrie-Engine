@@ -230,7 +230,11 @@ impl ComponentInfo {
         self.fields.iter().position(|f| f.name == field).ok_or_else(|| {
             let fix = match nearest(field, self.fields.iter().map(|f| f.name)) {
                 Some(close) => format!("did you mean `{close}`?"),
-                None => format!("`{}` has no fields", self.name),
+                None if self.fields.is_empty() => format!("`{}` has no fields", self.name),
+                None => {
+                    let names: Vec<&str> = self.fields.iter().map(|f| f.name).collect();
+                    format!("`{}` has: {}", self.name, names.join(", "))
+                }
             };
             Error::new("ecs.unknown_field", format!("`{}` has no field `{field}`", self.name), fix)
         })

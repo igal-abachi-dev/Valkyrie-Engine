@@ -15,6 +15,10 @@ DX12 + PhysX 5 gives Valkyrie the exact same low-level hardware ceiling
 as Unreal, Unity, and CryEngine, for AAA games,
 while avoiding their massive runtime bloat and editor overhead.
 
+it has:
+64-bit world, Fixed 60 Hz steps and Work stealing (rayon) queue scheduling for jobs,
+32-bit physics and rendering around a local origin
+
 > **Status:** this page describes version 1.0. Until it is released, [`backlog.md`](backlog.md) shows which parts already work.
 
 [Why](#why-valkyrie) · [Features](#features) · [Quick start](#quick-start) · [How agents use it](#how-agents-use-it) · [Architecture](#architecture) · [Performance](#performance) · [Documentation](#documentation) · [Contributing](#contributing)

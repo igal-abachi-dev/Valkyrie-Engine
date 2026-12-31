@@ -396,3 +396,18 @@ fn answers_are_paged_and_tools_can_be_found() {
     let value = s.world().column_values("Lamp", "watts").unwrap()[0].1.clone();
     assert!(matches!(value, Value::F32(_)));
 }
+
+#[test]
+fn a_wrong_field_says_which_fields_there_are() {
+    let mut s = session();
+    lamps(&mut s, 1);
+    let mut fix = |field: &str| {
+        let mut yes = |_, _| true;
+        let mut around = Around { folder: ".".as_ref(), progress: &mut yes };
+        let args = json!({"fields": [field]});
+        let errors = call(&mut s, &Caller::local("me"), "query", &args, &mut around).unwrap_err();
+        errors[0].fix().to_string()
+    };
+    assert_eq!(fix("Lamp.power"), "`Lamp` has: watts");
+    assert_eq!(fix("Lamp"), "name a field of it, such as Lamp.watts");
+}

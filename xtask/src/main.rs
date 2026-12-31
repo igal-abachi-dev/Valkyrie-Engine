@@ -6,6 +6,7 @@ mod doctor;
 mod hardware;
 mod llvm;
 mod physx;
+mod tasks;
 mod util;
 
 const USAGE: &str = "\
@@ -15,7 +16,9 @@ usage: cargo xtask <command>
   check                      format, lints, tests, licences, unsafe code, interfaces, backlog
   interface --accept         accept a changed public interface
   bench [name] [--accept] [--force]
-                             measure speed five times, on an idle PC";
+                             measure speed five times, on an idle PC
+  tasks [NAME.. | --all | --self-test] [--model M]
+                             give the agent tasks to fresh agents; this uses tokens";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -26,6 +29,7 @@ fn main() {
         ["check"] => check::all(),
         ["interface", "--accept"] => check::interface::accept(&util::root()),
         ["bench", rest @ ..] => bench::bench(rest),
+        ["tasks", rest @ ..] => tasks::tasks(rest),
         _ => {
             eprintln!("{USAGE}");
             std::process::exit(2);

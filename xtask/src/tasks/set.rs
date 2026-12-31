@@ -1,0 +1,596 @@
+//! The ten tasks: what each starts with, how its result is checked, and one solution that
+//! proves the check can be passed. Agents never see this file.
+
+use serde_json::{Value as Json, json};
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+type Outcome<T = ()> = Result<T, String>;
+
+pub struct Task {
+    pub name: &'static str,
+    pub setup: fn(&Valk) -> Outcome,
+    pub check: fn(&Valk) -> Outcome,
+    pub solve: fn(&Valk) -> Outcome,
+}
+
+/// The program and a task's folder.
+pub struct Valk {
+    program: PathBuf,
+    folder: PathBuf,
+}
+
+impl Valk {
+    pub fn new(program: &Path, folder: &Path) -> Self {
+        Valk { program: program.to_path_buf(), folder: folder.to_path_buf() }
+    }
+
+    fn run(&self, args: &[&str]) -> Outcome<(i32, String)> {
+        let out = Command::new(&self.program)
+            .args(args)
+            .current_dir(&self.folder)
+            .output()
+            .map_err(|e| format!("valk: {e}"))?;
+        let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
+        text.push_str(&String::from_utf8_lossy(&out.stderr));
+        Ok((out.status.code().unwrap_or(-1), text))
+    }
+
+    fn ok(&self, args: &[&str]) -> Outcome<String> {
+        match self.run(args)? {
+            (0, text) => Ok(text),
+            (code, text) => Err(format!("valk {} exited {code}: {text}", args.join(" "))),
+        }
+    }
+
+    fn write(&self, name: &str, text: &str) -> Outcome {
+        std::fs::write(self.folder.join(name), text).map_err(|e| format!("{name}: {e}"))
+    }
+
+    fn read(&self, name: &str) -> Outcome<String> {
+        std::fs::read_to_string(self.folder.join(name)).map_err(|_| format!("there is no {name}"))
+    }
+
+    fn answer(&self) -> Outcome<Json> {
+        serde_json::from_str(&self.read("answer.json")?).map_err(|e| format!("answer.json: {e}"))
+    }
+
+    /// Writes entities as a scene in the engine's own form.
+    fn scene(&self, name: &str, entities: &[Entity]) -> Outcome {
+        let mut text = String::from("valk 1\n\n");
+        for e in entities {
+            let _ = write!(text, "entity {:016x}\n\n", e.id);
+            for line in &e.lines {
+                let _ = write!(text, "  {line}\n\n");
+            }
+        }
+        self.write(name, &text)?;
+        self.ok(&["patch", "--scene", name, "--commands", "[]", "--write"]).map(drop)
+    }
+
+    /// The lines of each entity of a scene, after the engine has read it.
+    fn blocks(&self, name: &str) -> Outcome<BTreeMap<String, Vec<String>>> {
+        let text = self.read(name)?;
+        self.write("_check.valk", &text)?;
+        self.ok(&["patch", "--scene", "_check.valk", "--commands", "[]", "--write"])
+            .map_err(|e| format!("{name} does not load: {e}"))?;
+        let text = self.read("_check.valk")?;
+        let _ = std::fs::remove_file(self.folder.join("_check.valk"));
+        let mut blocks: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut current = String::new();
+        for line in text.lines() {
+            if let Some(id) = line.strip_prefix("entity ") {
+                current = id.to_string();
+                blocks.insert(current.clone(), Vec::new());
+            } else if let (Some(line), Some(block)) = (line.strip_prefix("  "), blocks.get_mut(&current)) {
+                block.push(line.to_string());
+            }
+        }
+        Ok(blocks)
+    }
+
+    fn patch(&self, scene: &str, to: &str, commands: &Json) -> Outcome {
+        let text = self.read(scene)?;
+        self.write(to, &text)?;
+        self.ok(&["patch", "--scene", to, "--commands", &commands.to_string(), "--write"]).map(drop)
+    }
+
+    /// Exit code of `valk check` with these rules: 0 none broke, 1 one did.
+    fn check(&self, scene: &str, ticks: u32, rules: &Json) -> Outcome<(i32, Json)> {
+        let ticks = ticks.to_string();
+        let args = ["check", "--scene", scene, "--ticks", &ticks, "--rules", &rules.to_string(), "--json"];
+        let (code, text) = self.run(&args)?;
+        match code {
+            0 | 1 => Ok((
+                code,
+                serde_json::from_str(text.lines().next().unwrap_or_default()).map_err(|e| format!("{e}: {text}"))?,
+            )),
+            _ => Err(format!("the rules or the scene cannot be used: {text}")),
+        }
+    }
+
+    /// Plays tool calls in one session and returns the last answer.
+    fn play(&self, scene: &str, turns: &Json) -> Outcome<Json> {
+        self.write("_play.json", &json!({ "turns": turns }).to_string())?;
+        let out = self.ok(&["script", "_play.json", "--scene", scene]);
+        let _ = std::fs::remove_file(self.folder.join("_play.json"));
+        let out = out?;
+        let last = out.lines().rev().find_map(|l| l.strip_prefix("< ")).ok_or("no answer")?;
+        serde_json::from_str(last).map_err(|e| e.to_string())
+    }
+}
+
+struct Entity {
+    id: u64,
+    lines: Vec<String>,
+}
+
+fn entity(id: u64, lines: &[String]) -> Entity {
+    Entity { id, lines: lines.to_vec() }
+}
+
+fn name_line(name: &str) -> String {
+    format!("Name.name = \"{name}\"")
+}
+
+fn place(x: f64, y: f64, z: f64) -> String {
+    format!("Transform.position = [{x:?}, {y:?}, {z:?}]")
+}
+
+fn lamp(id: u64, watts: u32, x: f64, y: f64, z: f64) -> Entity {
+    entity(id, &[format!("Lamp.watts = {watts}.0"), name_line("lamp"), place(x, y, z)])
+}
+
+fn car(id: u64, x: f64, y: f64, z: f64, velocity: [f32; 3]) -> Entity {
+    let [a, b, c] = velocity;
+    entity(id, &[name_line("car"), place(x, y, z), format!("Velocity.linear = [{a:?}, {b:?}, {c:?}]")])
+}
+
+fn hex(id: u64) -> String {
+    format!("{id:016x}")
+}
+
+fn same<T: PartialEq + std::fmt::Debug>(what: &str, found: T, wanted: T) -> Outcome {
+    if found == wanted { Ok(()) } else { Err(format!("{what}: found {found:?}, wanted {wanted:?}")) }
+}
+
+/// Every entity but `except` is as in the original, and none came or went.
+fn untouched_but(tool: &Valk, before: &str, after: &str, except: &[String]) -> Outcome {
+    let (before, after) = (tool.blocks(before)?, tool.blocks(after)?);
+    same("entities", after.keys().collect::<Vec<_>>(), before.keys().collect())?;
+    for (id, lines) in &before {
+        if !except.contains(id) && after.get(id) != Some(lines) {
+            return Err(format!("{id} was changed and should not have been"));
+        }
+    }
+    Ok(())
+}
+
+// 01: one car of forty sinks.
+
+const SINKER: u64 = 0x127;
+
+fn sinking_setup(tool: &Valk) -> Outcome {
+    let mut all = Vec::new();
+    for i in 0..40u64 {
+        all.push(lamp(0x200 + i, 40, i as f64 * 2.0, 3.0, 0.0));
+        let id = 0x100 + i;
+        let fall = if id == SINKER { -0.2 } else { 0.0 };
+        all.push(car(id, i as f64, 0.5, 10.0 + i as f64, [1.0 + (i % 7) as f32, fall, 0.0]));
+    }
+    tool.scene("town.valk", &all)
+}
+
+fn above_ground() -> Json {
+    json!([{"name": "above ground", "check": "field", "field": "Transform.position[1]", "compare": ">=", "value": 0}])
+}
+
+fn sinking_check(tool: &Valk) -> Outcome {
+    let said = tool.read("answer.txt")?;
+    if !said.contains(&hex(SINKER)) {
+        return Err(format!("answer.txt names another entity: {}", said.trim()));
+    }
+    let (code, report) = tool.check("answer.valk", 1200, &above_ground())?;
+    if code != 0 {
+        return Err(format!("something still sinks: {report}"));
+    }
+    untouched_but(tool, "town.valk", "answer.valk", &[hex(SINKER)])
+}
+
+fn sinking_solve(tool: &Valk) -> Outcome {
+    tool.write("answer.txt", &hex(SINKER))?;
+    let fix = json!([{"op": "set", "id": hex(SINKER), "field": "Velocity.linear", "value": [5, 0, 0]}]);
+    tool.patch("town.valk", "answer.valk", &fix)
+}
+
+// 02: move the strong lamps up.
+
+fn watts(i: u64) -> u32 {
+    20 + (i * 37 % 71) as u32
+}
+
+fn raised(up: f64) -> Vec<Entity> {
+    let mut all: Vec<Entity> = (0..30u64)
+        .map(|i| {
+            let lift = if watts(i) > 50 { up } else { 0.0 };
+            lamp(0x300 + i, watts(i), i as f64, 3.0 + lift, (i % 5) as f64)
+        })
+        .collect();
+    all.extend((0..5u64).map(|i| car(0x400 + i, i as f64, 0.5, 20.0, [0.0, 0.0, 0.0])));
+    all
+}
+
+fn raise_setup(tool: &Valk) -> Outcome {
+    tool.scene("town.valk", &raised(0.0))
+}
+
+fn raise_check(tool: &Valk) -> Outcome {
+    tool.read("answer.valk")?;
+    tool.scene("_wanted.valk", &raised(2.0))?;
+    let wanted = tool.blocks("_wanted.valk");
+    let _ = std::fs::remove_file(tool.folder.join("_wanted.valk"));
+    let (found, wanted) = (tool.blocks("answer.valk")?, wanted?);
+    let wrong: Vec<&String> = wanted.iter().filter(|(id, l)| found.get(*id) != Some(*l)).map(|(id, _)| id).collect();
+    same("entities that are wrong", (wrong, found.len()), (Vec::new(), wanted.len()))
+}
+
+fn raise_solve(tool: &Valk) -> Outcome {
+    let commands: Vec<Json> = (0..30u64)
+        .filter(|i| watts(*i) > 50)
+        .map(|i| json!({"op": "set", "id": hex(0x300 + i), "field": "Transform.position", "value": [i, 5, i % 5]}))
+        .collect();
+    tool.patch("town.valk", "answer.valk", &json!(commands))
+}
+
+// 03: a merge with one conflict.
+
+fn side(changes: &[(u64, &str)], without: Option<u64>) -> Vec<Entity> {
+    (0..10u64)
+        .filter(|i| Some(*i) != without)
+        .map(|i| {
+            let mut e = lamp(0x500 + i, 40, i as f64, 3.0, 0.0);
+            for (which, line) in changes {
+                if *which == i {
+                    let key = line.split(" = ").next().unwrap_or_default();
+                    for old in &mut e.lines {
+                        if old.starts_with(key) {
+                            *old = (*line).to_string();
+                        }
+                    }
+                }
+            }
+            e
+        })
+        .collect()
+}
+
+const OURS: [(u64, &str); 3] = [(1, "Lamp.watts = 55.0"), (2, "Lamp.watts = 70.0"), (3, "Name.name = \"porch\"")];
+const THEIRS: [(u64, &str); 2] = [(2, "Lamp.watts = 90.0"), (4, "Transform.position = [4.0, 6.0, 1.0]")];
+
+fn merged() -> Vec<Entity> {
+    let mut changes = OURS.to_vec();
+    changes.retain(|c| c.0 != 2);
+    changes.extend(THEIRS);
+    side(&changes, Some(9))
+}
+
+fn merge_setup(tool: &Valk) -> Outcome {
+    tool.scene("base.valk", &side(&[], None))?;
+    tool.scene("ours.valk", &side(&OURS, None))?;
+    tool.scene("theirs.valk", &side(&THEIRS, Some(9)))
+}
+
+fn merge_check(tool: &Valk) -> Outcome {
+    tool.read("merged.valk")?;
+    tool.scene("_wanted.valk", &merged())?;
+    let wanted = tool.blocks("_wanted.valk");
+    let _ = std::fs::remove_file(tool.folder.join("_wanted.valk"));
+    same("the merged scene", tool.blocks("merged.valk")?, wanted?)
+}
+
+fn merge_solve(tool: &Valk) -> Outcome {
+    tool.scene("merged.valk", &merged())
+}
+
+// 04: a journal that no longer matches.
+
+fn replay_setup(tool: &Valk) -> Outcome {
+    let mut all: Vec<Entity> = (0..6u64).map(|i| car(0x600 + i, i as f64, 0.5, 0.0, [1.0, 0.0, 0.0])).collect();
+    all.extend((0..6u64).map(|i| lamp(0x700 + i, 40, i as f64, 3.0, 4.0)));
+    tool.scene("town.valk", &all)?;
+    let change = json!({"op": "set", "id": hex(0x603), "field": "Velocity.linear", "value": [7, 0, 0]});
+    let turns = json!([
+        {"tool": "step", "args": {"ticks": 40}},
+        {"tool": "edit", "args": {"commands": [change]}},
+        {"tool": "step", "args": {"ticks": 60}},
+        {"tool": "journal_save", "args": {"path": "journal.json"}},
+    ]);
+    tool.play("town.valk", &turns)?;
+    let journal = tool.read("journal.json")?;
+    let spoiled = journal.replace("[7.0,0.0,0.0]", "[7.5,0.0,0.0]");
+    if spoiled == journal {
+        return Err("the journal does not hold the value to spoil".into());
+    }
+    tool.write("journal.json", &spoiled)
+}
+
+fn replay_check(tool: &Valk) -> Outcome {
+    let answer = tool.answer()?;
+    same("tick", answer["tick"].as_u64(), Some(40))?;
+    let component = answer["component"].as_str().unwrap_or_default();
+    if !["Velocity", "Transform", "GlobalTransform"].contains(&component) {
+        return Err(format!("`{component}` does not differ there"));
+    }
+    Ok(())
+}
+
+fn replay_solve(tool: &Valk) -> Outcome {
+    let (code, text) = tool.run(&["replay", "journal.json", "--json"])?;
+    let report: Json =
+        serde_json::from_str(text.lines().next().unwrap_or_default()).map_err(|e| format!("{e}: {text}"))?;
+    same("replay exit code", code, 1)?;
+    tool.write("answer.json", &json!({"tick": report["tick"], "component": report["differs"][0]}).to_string())
+}
+
+// 05: the fern dies.
+
+const FERN: u64 = 0x800;
+
+fn fern_setup(tool: &Valk) -> Outcome {
+    let mut all = vec![entity(
+        FERN,
+        &["Health.points = 7.0".into(), name_line("fern"), "Poison.per_second = 2.0".into(), place(1.0, 0.0, 1.0)],
+    )];
+    all.extend((0..8u64).map(|i| lamp(0x810 + i, 40, i as f64, 3.0, 0.0)));
+    tool.scene("town.valk", &all)
+}
+
+fn alive() -> Json {
+    json!([{"name": "alive", "check": "field", "field": "Health.points", "compare": ">", "value": 0}])
+}
+
+fn fern_dies_at(tool: &Valk) -> Outcome<u64> {
+    let (_, report) = tool.check("town.valk", 1200, &alive())?;
+    report["failures"][0]["tick"].as_u64().ok_or_else(|| "the fern never dies".into())
+}
+
+fn fern_check(tool: &Valk) -> Outcome {
+    let wanted = fern_dies_at(tool)?;
+    let found = tool.answer()?["dies_at_tick"].as_u64().ok_or("no dies_at_tick")?;
+    // Counting ticks from 0 or from 1 are both accepted.
+    if found.abs_diff(wanted) > 1 {
+        return Err(format!("dies_at_tick {found}, the engine says {wanted}"));
+    }
+    let (code, report) = tool.check("answer.valk", 1200, &alive())?;
+    if code != 0 {
+        return Err(format!("the fern still dies: {report}"));
+    }
+    let fern = tool.blocks("answer.valk")?.remove(&hex(FERN)).ok_or("the fern is gone")?;
+    if !fern.iter().any(|l| l.starts_with("Poison.")) {
+        return Err("Poison was removed".into());
+    }
+    untouched_but(tool, "town.valk", "answer.valk", &[hex(FERN)])
+}
+
+fn fern_solve(tool: &Valk) -> Outcome {
+    let tick = fern_dies_at(tool)?;
+    tool.write("answer.json", &json!({ "dies_at_tick": tick }).to_string())?;
+    let fix = json!([{"op": "set", "id": hex(FERN), "field": "Health.points", "value": 100}]);
+    tool.patch("town.valk", "answer.valk", &fix)
+}
+
+// 06: write the rules.
+
+fn street(velocity: f32, watts: u32) -> Vec<Entity> {
+    let mut all = vec![car(0x900, 0.0, 0.5, 0.0, [velocity, 0.0, 0.0])];
+    all.push(lamp(0x901, watts, 3.0, 3.0, 2.0));
+    all.push(lamp(0x902, 60, 80.0, 3.0, 2.0));
+    all
+}
+
+fn rules_setup(tool: &Valk) -> Outcome {
+    tool.scene("town.valk", &street(4.0, 500))
+}
+
+fn rules_check(tool: &Valk) -> Outcome {
+    let rules: Json = serde_json::from_str(&tool.read("rules.json")?).map_err(|e| format!("rules.json: {e}"))?;
+    let cases: [(&str, f32, u32, i32); 6] = [
+        ("the given town", 4.0, 500, 0),
+        ("a car that stays before 50", 4.8, 60, 0),
+        ("a car passing 50", 8.0, 60, 1),
+        ("a lamp of 600 W", 1.0, 600, 1),
+        ("a car at 25 m/s going back", -25.0, 60, 1),
+        ("a car at 19 m/s going back", -19.0, 60, 0),
+    ];
+    let mut wrong = Vec::new();
+    for (what, velocity, watts, wanted) in cases {
+        tool.scene("_case.valk", &street(velocity, watts))?;
+        let found = tool.check("_case.valk", 600, &rules);
+        let _ = std::fs::remove_file(tool.folder.join("_case.valk"));
+        if found?.0 != wanted {
+            wrong.push(what);
+        }
+    }
+    same("scenes judged wrongly", wrong, Vec::new())
+}
+
+fn rules_solve(tool: &Valk) -> Outcome {
+    let rules = json!([
+        {"name": "before 50", "check": "field", "with": ["Velocity"], "field": "Transform.position[0]",
+            "compare": "<=", "value": 50},
+        {"name": "dim enough", "check": "field", "field": "Lamp.watts", "compare": "<=", "value": 500},
+        {"name": "slow enough", "check": "speed", "max": 20},
+    ]);
+    tool.write("rules.json", &rules.to_string())
+}
+
+// 07: a grid of lamps.
+
+fn grid_setup(tool: &Valk) -> Outcome {
+    let all: Vec<Entity> = (0..4u64).map(|i| car(0xa00 + i, i as f64, 0.5, -10.0, [0.0, 0.0, 0.0])).collect();
+    tool.scene("town.valk", &all)
+}
+
+fn grid_check(tool: &Valk) -> Outcome {
+    let before = tool.blocks("town.valk")?;
+    let after = tool.blocks("answer.valk")?;
+    for (id, lines) in &before {
+        same("an entity that was there", after.get(id), Some(lines))?;
+    }
+    let mut found = Vec::new();
+    for (id, lines) in after.iter().filter(|(id, _)| !before.contains_key(*id)) {
+        for wanted in ["Lamp.watts = 35.0", "Name.name = \"street\""] {
+            if !lines.iter().any(|l| l == wanted) {
+                return Err(format!("{id} lacks {wanted}"));
+            }
+        }
+        let place = lines.iter().find(|l| l.starts_with("Transform.position"));
+        found.push(place.ok_or_else(|| format!("{id} has no position"))?.clone());
+    }
+    let mut wanted: Vec<String> =
+        (0..5).flat_map(|x| (0..4).map(move |z| place(f64::from(x * 3), 0.0, f64::from(z * 3)))).collect();
+    found.sort();
+    wanted.sort();
+    same("new lamps", found, wanted)
+}
+
+fn grid_solve(tool: &Valk) -> Outcome {
+    let commands: Vec<Json> = (0..5)
+        .flat_map(|x| {
+            (0..4).map(move |z| {
+                json!({"op": "spawn", "components": {"Lamp": {"watts": 35}, "Name": {"name": "street"},
+                    "Transform": {"position": [x * 3, 0, z * 3]}}})
+            })
+        })
+        .collect();
+    tool.patch("town.valk", "answer.valk", &json!(commands))
+}
+
+// 08: park the car.
+
+const CAR: u64 = 0xb00;
+
+fn park_setup(tool: &Valk) -> Outcome {
+    let mut all = vec![car(CAR, 0.0, 0.5, 0.0, [0.0, 0.0, 0.0])];
+    all.push(lamp(0xb01, 60, 19.0, 3.0, 2.0));
+    tool.scene("town.valk", &all)
+}
+
+fn park_check(tool: &Valk) -> Outcome {
+    let speed = json!([{"name": "speed", "check": "speed", "max": 20}]);
+    let (code, report) = tool.check("answer.valk", 300, &speed)?;
+    if code != 0 {
+        return Err(format!("too fast: {report}"));
+    }
+    let turns = json!([{"tool": "step", "args": {"ticks": 300}}, {"tool": "get", "args": {"id": hex(CAR)}}]);
+    let car = tool.play("answer.valk", &turns)?;
+    let x = car["fields"]["Transform.position"][0].as_f64().ok_or("the car is gone")?;
+    if !(18.0..=20.0).contains(&x) {
+        return Err(format!("after 300 ticks the car is at x = {x}"));
+    }
+    let velocity_apart = |blocks: BTreeMap<String, Vec<String>>| -> BTreeMap<String, Vec<String>> {
+        let keep = |l: &String| !l.starts_with("Velocity.");
+        blocks.into_iter().map(|(id, lines)| (id, lines.into_iter().filter(keep).collect())).collect()
+    };
+    let (before, after) = (tool.blocks("town.valk")?, tool.blocks("answer.valk")?);
+    same("everything but the velocity", velocity_apart(after), velocity_apart(before))
+}
+
+fn park_solve(tool: &Valk) -> Outcome {
+    let go = json!([{"op": "set", "id": hex(CAR), "field": "Velocity.linear", "value": [3.8, 0, 0]}]);
+    tool.patch("town.valk", "answer.valk", &go)
+}
+
+// 09: put the crate on the car.
+
+const CRATE: u64 = 0xc02;
+const TRUCK: u64 = 0xc01;
+
+fn load_setup(tool: &Valk) -> Outcome {
+    let all = vec![
+        car(TRUCK, 10.0, 0.0, 5.0, [2.0, 0.0, 0.0]),
+        entity(CRATE, &[name_line("crate"), place(12.0, 1.0, 5.0)]),
+        lamp(0xc03, 60, 0.0, 3.0, 0.0),
+    ];
+    tool.scene("town.valk", &all)
+}
+
+fn load_check(tool: &Valk) -> Outcome {
+    let at = |ticks: u32| -> Outcome<[f64; 3]> {
+        let turns = json!([{"tool": "step", "args": {"ticks": ticks}}, {"tool": "get", "args": {"id": hex(CRATE)}}]);
+        let found = tool.play("answer.valk", &turns)?;
+        let p = &found["world_position"];
+        Ok([p[0].as_f64().ok_or("no crate")?, p[1].as_f64().unwrap_or(0.0), p[2].as_f64().unwrap_or(0.0)])
+    };
+    tool.read("answer.valk")?;
+    let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
+    let (now, later) = (at(0)?, at(60)?);
+    if !near(now, [12.0, 1.0, 5.0]) {
+        return Err(format!("the crate jumped to {now:?}"));
+    }
+    if !near(later, [14.0, 1.0, 5.0]) {
+        return Err(format!("after one second the crate is at {later:?}, not travelling with the car"));
+    }
+    untouched_but(tool, "town.valk", "answer.valk", &[hex(CRATE)])
+}
+
+fn load_solve(tool: &Valk) -> Outcome {
+    let commands = json!([
+        {"op": "reparent", "id": hex(CRATE), "parent": hex(TRUCK)},
+        {"op": "set", "id": hex(CRATE), "field": "Transform.position", "value": [2, 1, 0]},
+    ]);
+    tool.patch("town.valk", "answer.valk", &commands)
+}
+
+// 10: count, add up, find the farthest.
+
+const FARTHEST: u64 = 0xd999;
+
+fn survey_watts(i: u64) -> u32 {
+    10 + (i * 13 % 90) as u32
+}
+
+fn survey_setup(tool: &Valk) -> Outcome {
+    let mut all: Vec<Entity> =
+        (0..320u64).map(|i| lamp(0xd000 + i, survey_watts(i), (i % 40) as f64, 3.0, (i / 40) as f64)).collect();
+    all.extend((0..90u64).map(|i| car(0xd800 + i, -(i as f64), 0.5, -(i as f64), [0.0, 0.0, 0.0])));
+    all.push(entity(FARTHEST, &[name_line("buoy"), place(-300.0, 0.0, 400.0)]));
+    tool.scene("town.valk", &all)
+}
+
+fn survey_total() -> u64 {
+    (0..320).map(|i| u64::from(survey_watts(i))).sum()
+}
+
+fn survey_check(tool: &Valk) -> Outcome {
+    let answer = tool.answer()?;
+    same("lamps", answer["lamps"].as_u64(), Some(320))?;
+    same("total_watts", answer["total_watts"].as_f64(), Some(survey_total() as f64))?;
+    same("farthest", answer["farthest"].as_str(), Some(hex(FARTHEST).as_str()))
+}
+
+fn survey_solve(tool: &Valk) -> Outcome {
+    let answer = json!({"lamps": 320, "total_watts": survey_total(), "farthest": hex(FARTHEST)});
+    tool.write("answer.json", &answer.to_string())
+}
+
+macro_rules! task {
+    ($name:literal, $setup:ident, $check:ident, $solve:ident) => {
+        Task { name: $name, setup: $setup, check: $check, solve: $solve }
+    };
+}
+
+pub const TASKS: &[Task] = &[
+    task!("01-sinking", sinking_setup, sinking_check, sinking_solve),
+    task!("02-raise", raise_setup, raise_check, raise_solve),
+    task!("03-merge", merge_setup, merge_check, merge_solve),
+    task!("04-replay", replay_setup, replay_check, replay_solve),
+    task!("05-fern", fern_setup, fern_check, fern_solve),
+    task!("06-rules", rules_setup, rules_check, rules_solve),
+    task!("07-grid", grid_setup, grid_check, grid_solve),
+    task!("08-park", park_setup, park_check, park_solve),
+    task!("09-load", load_setup, load_check, load_solve),
+    task!("10-survey", survey_setup, survey_check, survey_solve),
+];

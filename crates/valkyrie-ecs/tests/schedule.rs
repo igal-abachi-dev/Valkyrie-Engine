@@ -183,7 +183,11 @@ fn mistakes_in_a_schedule_are_named() {
     let mut cycle = Schedule::new();
     cycle.add("a", || {}).before("b");
     cycle.add("b", || {}).before("a");
-    assert_eq!(code(&mut cycle), "ecs.order_cycle");
+    cycle.add("after-the-loop", || {}).after("b");
+    let error = cycle.build(&mut busy_world(1)).unwrap_err();
+    assert_eq!(error.code(), "ecs.order_cycle");
+    assert!(error.to_string().contains("each run before another of them: a, b"), "{error}");
+    assert!(!error.to_string().contains("after-the-loop"), "{error}");
     let mut itself = Schedule::new();
     itself.add("a", || {}).before("a");
     assert_eq!(code(&mut itself), "ecs.order_cycle");

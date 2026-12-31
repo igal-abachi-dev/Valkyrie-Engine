@@ -323,3 +323,32 @@ Orion-OS (BSD-3, ours) has a kernel scheduler for one processor core: priority b
 From the .NET thread pool: our `rayon` pool already has per-worker queues and stealing. .NET grows and shrinks its pool to hide blocked threads, which is too slow for a tick; we block no pool thread and give file and network waits their own. It uses no fibers, and neither do we (PhysX needs full stacks). State that flows along with work, like `ExecutionContext`, would be a hidden input to the simulation: tick and system name are passed explicitly.
 
 From the `dotnet/runtime` sources (MIT; read in summary, the queue file only in part): an idle worker spins about 35 µs (1,024 spins of about 35 ns) before sleeping, because waking costs about 10 µs; parked threads are woken newest first; only one wake request is outstanding at a time; the owner of a queue pushes and pops without a lock and thieves only try the lock; hot fields sit on their own cache lines. To try in M3-02: keep workers spinning between the phases of a PhysX step.
+
+## Jobs, clock and coordinates in Unreal and Unity (read 2026-12-31)
+
+From a `reference-reader` report, in our own words. Read from source, nothing run. Unity's native
+half is not in the reference, so much about its jobs and physics is not known.
+
+**What we already do:** fixed tick with a capped catch-up that reports lost time; explicit
+before/after order with a named cycle; 64-bit world positions; drawing from two published states.
+Neither engine promises the same result engine-wide: it is an optional setting there.
+
+**To take over, when the part is built:**
+- The origin a PhysX area or the renderer uses is simulation input: move it only between ticks,
+  decided from World state, never from a camera or frame timing. Tell everything that caches
+  positions, motion vectors and ray tracing data included (M3, M4).
+- Interpolation blends in f64 and then subtracts the origin. Teleport, spawn and origin shift do
+  not blend, and nothing is written back to the World (M4).
+- Bound how many frames the simulation may be ahead of the renderer (M4).
+- Time scale changes the time given to `Clock`, never the step. Say which systems run paused (M4).
+- Background work (import, pipeline compiles) gets its own low-priority threads: rayon has no
+  priorities. Leave processors free for the main and render threads (M4 to M6).
+- Turn on PhysX enhanced determinism in the engine's scenes, as the smoke test does (M3).
+- A watchdog that only reports a hung tick.
+
+**To measure before building:** our schedule runs in levels, so a system waits for every system of
+the level before it, not only those it depends on. Both engines start a job when its own
+prerequisites finish.
+
+**To avoid:** a variable physics step; extrapolating bodies; several physics timing modes;
+priorities and standby threads before a measurement asks for them.

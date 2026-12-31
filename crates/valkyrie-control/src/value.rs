@@ -71,7 +71,15 @@ pub(crate) fn id_of(text: &str) -> Result<StableId> {
 /// The type of `Component.field`, with the component and the field apart.
 pub(crate) fn field_of<'a>(world: &World, key: &'a str) -> Result<(&'a str, &'a str, FieldKind)> {
     let Some((component, field)) = key.split_once('.') else {
-        let fix = "write the component and the field, such as Transform.position";
+        let registry = world.registry();
+        let example = registry.named(key).ok().and_then(|id| {
+            let info = registry.info(id);
+            info.fields.first().map(|f| format!("{key}.{}", f.name))
+        });
+        let fix = match example {
+            Some(example) => format!("name a field of it, such as {example}"),
+            None => "write the component and the field, such as Transform.position".into(),
+        };
         return Err(Error::new("api.bad_field", format!("`{key}` is not a field"), fix));
     };
     let info = world.registry().info(world.registry().named(component)?);

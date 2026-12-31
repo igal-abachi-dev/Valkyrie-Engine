@@ -190,12 +190,23 @@ impl Schedule {
             groups.push(std::mem::replace(&mut ready, later));
         }
         if placed < n {
-            let mut stuck: Vec<&str> =
-                (0..n).filter(|&i| waiting[i] > 0).map(|i| self.nodes[i].name.as_str()).collect();
-            stuck.sort_unstable();
+            // A stuck system may only come after a loop. Walking back through stuck systems
+            // must meet one twice, and what lies between is the loop itself.
+            let name = |i: usize| self.nodes[i].name.as_str();
+            let first = |found: &mut dyn Iterator<Item = usize>| found.min_by_key(|&i| name(i));
+            let mut walk = Vec::new();
+            let mut at = first(&mut (0..n).filter(|&i| waiting[i] > 0)).expect("a system is stuck");
+            while !walk.contains(&at) {
+                walk.push(at);
+                at = first(&mut (0..n).filter(|&i| waiting[i] > 0 && next[i].contains(&at)))
+                    .expect("a stuck system waits for a stuck one");
+            }
+            let start = walk.iter().position(|&i| i == at).unwrap_or(0);
+            let mut looped: Vec<&str> = walk[start..].iter().map(|&i| name(i)).collect();
+            looped.sort_unstable();
             return Err(Error::new(
                 "ecs.order_cycle",
-                format!("these systems must each run before another of them: {}", stuck.join(", ")),
+                format!("these systems must each run before another of them: {}", looped.join(", ")),
                 "remove one of the before/after statements",
             ));
         }
