@@ -64,9 +64,9 @@ pub use draw::{DRAWINGS, DRAWN_LINES, Draw, Drawings, View};
 pub use dynamic::{
     ComponentSpec, DynAccess, DynColumnAsk, DynPages, DynQuery, DynRun, DynSystem, FieldSpec, Record, Records,
 };
-pub use field::{Field, FieldKind, Item, Value};
 #[doc(hidden)]
-pub use field::{column_bytes, column_from_bytes};
+pub use field::column_bytes;
+pub use field::{Field, FieldKind, Item, Value};
 pub use log::{LOG_LINES, Level, Log, LogLine, Logs};
 pub use query::{Changed, Columns, PageMut, Query, QueryData, QueryFilter, QueryPlan, With, Without};
 pub use replay::Recording;

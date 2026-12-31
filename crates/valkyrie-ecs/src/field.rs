@@ -138,32 +138,6 @@ pub fn column_bytes<C, T: Field>(column: &[C], out: &mut Vec<u8>, field: impl Fn
     }
 }
 
-/// Stores one field of every row whose bytes in `new` differ from those in `old`, both laid out
-/// as [`column_bytes`] gives them. False when some are no value of the field; the rest are stored.
-/// For `#[derive(Component)]`.
-#[doc(hidden)]
-pub fn column_from_bytes<C, T: Field>(
-    column: &mut [C],
-    new: &[u8],
-    old: &[u8],
-    field: impl Fn(&mut C) -> &mut T,
-) -> bool {
-    if T::BYTES == 0 {
-        return true;
-    }
-    let mut fine = true;
-    let pairs = new.chunks_exact(T::BYTES).zip(old.chunks_exact(T::BYTES));
-    for (row, (new, old)) in column.iter_mut().zip(pairs) {
-        if new != old {
-            match T::from_bytes(new) {
-                Some(value) => *field(row) = value,
-                None => fine = false,
-            }
-        }
-    }
-    fine
-}
-
 /// A type a component field may have: fixed size, no pointers.
 pub trait Field: Copy + Default + Send + Sync + 'static {
     /// How the schema and scene files see it.
@@ -187,12 +161,10 @@ pub trait Field: Copy + Default + Send + Sync + 'static {
 
     #[doc(hidden)]
     /// Writes the value into `out`, which is `BYTES` long, little-endian.
-    #[inline]
     fn put_bytes(&self, _out: &mut [u8]) {}
 
     #[doc(hidden)]
     /// The value those bytes hold, or `None` when they hold none.
-    #[inline]
     fn from_bytes(_bytes: &[u8]) -> Option<Self> {
         None
     }
@@ -221,12 +193,10 @@ impl Field for bool {
 
     const BYTES: usize = 1;
 
-    #[inline]
     fn put_bytes(&self, out: &mut [u8]) {
         out[0] = u8::from(*self);
     }
 
-    #[inline]
     fn from_bytes(bytes: &[u8]) -> Option<Self> {
         match bytes {
             [0] => Some(false),
@@ -257,12 +227,10 @@ macro_rules! whole {
 
             const BYTES: usize = std::mem::size_of::<$ty>();
 
-            #[inline]
             fn put_bytes(&self, out: &mut [u8]) {
                 out.copy_from_slice(&self.to_le_bytes());
             }
 
-            #[inline]
             fn from_bytes(bytes: &[u8]) -> Option<Self> {
                 Some(<$ty>::from_le_bytes(bytes.try_into().ok()?))
             }
@@ -304,12 +272,10 @@ impl Field for f32 {
 
     const BYTES: usize = std::mem::size_of::<f32>();
 
-    #[inline]
     fn put_bytes(&self, out: &mut [u8]) {
         out.copy_from_slice(&self.to_le_bytes());
     }
 
-    #[inline]
     fn from_bytes(bytes: &[u8]) -> Option<Self> {
         Some(<f32>::from_le_bytes(bytes.try_into().ok()?))
     }
@@ -334,12 +300,10 @@ impl Field for f64 {
 
     const BYTES: usize = std::mem::size_of::<f64>();
 
-    #[inline]
     fn put_bytes(&self, out: &mut [u8]) {
         out.copy_from_slice(&self.to_le_bytes());
     }
 
-    #[inline]
     fn from_bytes(bytes: &[u8]) -> Option<Self> {
         Some(<f64>::from_le_bytes(bytes.try_into().ok()?))
     }
@@ -367,12 +331,10 @@ impl Field for StableId {
 
     const BYTES: usize = 8;
 
-    #[inline]
     fn put_bytes(&self, out: &mut [u8]) {
         out.copy_from_slice(&self.get().to_le_bytes());
     }
 
-    #[inline]
     fn from_bytes(bytes: &[u8]) -> Option<Self> {
         Some(StableId::new(u64::from_le_bytes(bytes.try_into().ok()?)))
     }
@@ -416,14 +378,12 @@ where
 
     const BYTES: usize = T::BYTES * N;
 
-    #[inline]
     fn put_bytes(&self, out: &mut [u8]) {
         if T::BYTES > 0 {
             self.iter().zip(out.chunks_exact_mut(T::BYTES)).for_each(|(v, out)| v.put_bytes(out));
         }
     }
 
-    #[inline]
     fn from_bytes(bytes: &[u8]) -> Option<Self> {
         if T::BYTES == 0 || bytes.len() != Self::BYTES {
             return None;
