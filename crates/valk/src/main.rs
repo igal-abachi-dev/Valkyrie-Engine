@@ -153,13 +153,17 @@ fn say(text: &str) {
     let _ = std::io::stdout().write_all(text.as_bytes());
 }
 
+/// The bytes of a picture are no use in a terminal: they are left out, with a word on stderr.
+fn without_picture(value: &mut Json) {
+    if let Some(png) = value.as_object_mut().and_then(|v| v.remove("png")) {
+        let bytes = png.as_str().map_or(0, |p| p.len() / 4 * 3);
+        eprintln!("the picture of about {bytes} bytes is not printed; give `path` to save it");
+    }
+}
+
 fn show(args: &Args, value: &Json) {
     let mut value = value.clone();
-    // The bytes of a picture are no use in a terminal.
-    if let Some(png) = value.get_mut("png") {
-        let bytes = png.as_str().map_or(0, |p| p.len() / 4 * 3);
-        *png = json!(format!("a picture of about {bytes} bytes is not printed; give `path` to save it"));
-    }
+    without_picture(&mut value);
     let value = &value;
     if args.flag("json") {
         say(&format!("{value}\n"));
@@ -310,10 +314,11 @@ fn script(args: &Args) -> Result<End, Problem> {
         let mut arguments = turn.get("args").cloned().unwrap_or_else(|| json!({}));
         substitute(&mut arguments, &answers)?;
         let tool = turn["tool"].as_str().ok_or("a turn has a `tool`".to_string())?;
-        let value = match backend.call(tool, &arguments, &mut |_, _| true) {
+        let mut value = match backend.call(tool, &arguments, &mut |_, _| true) {
             Ok(value) => value,
             Err(errors) => json!({ "errors": errors }),
         };
+        without_picture(&mut value);
         if let Some(said) = turn["say"].as_str() {
             say(&format!("# {said}\n"));
         }

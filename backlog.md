@@ -1415,14 +1415,14 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-engine` | M5-06 | Automatic | - |
+| Story | High | In progress | M | `valkyrie-engine` | M5-06 | Automatic | Claude |
 
 **What:** As a player, I get a window. As an agent, I get pictures without one.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-08.1 | `offscreen` mode: render to a texture of any size, at a chosen tick. | High | - | To do |
-| M5-08.2 | `window` mode: resize, full screen, minimise, several monitors, high-DPI. | High | - | To do |
+| M5-08.1 | `offscreen` mode: render to a texture of any size, at a chosen tick. | High | - | Done |
+| M5-08.2 | `window` mode: resize, full screen, minimise, several monitors, high-DPI. | High | - | In progress |
 | M5-08.3 | Free camera for looking around. | Medium | M5-08.2 | To do |
 | M5-08.4 | Allow drawing without waiting for the monitor, for measuring. | Medium | M5-08.2 | To do |
 
@@ -1434,20 +1434,22 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valkyrie-render`, `control` | M5-08, M5-07 | Automatic | - |
+| Story | Critical | In progress | M | `valkyrie-render`, `control` | M5-08, M5-07 | Automatic | Claude |
 
 **What:** As an agent, I take a picture and know which object I am looking at.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-09.1 | Tool `render.capture`: camera, size, tick, and which picture: lit, depth, normal, object, wireframe, collision. | Critical | - | To do |
-| M5-09.2 | Labels: name, `StableId`, pixel position, world position, distance. A limit on their number, nearest first. | High | M5-09.1 | To do |
-| M5-09.3 | From a pixel to the entity and the point in the world. | High | M5-09.1 | To do |
-| M5-09.4 | Contact sheet: several views or ticks in one image. | Medium | M5-09.1 | To do |
+| M5-09.1 | Tool `render.capture`: camera, size, tick, and which picture: lit, depth, normal, object, wireframe, collision. | Critical | - | In progress |
+| M5-09.2 | Labels: name, `StableId`, pixel position, world position, distance. A limit on their number, nearest first. | High | M5-09.1 | Done |
+| M5-09.3 | From a pixel to the entity and the point in the world. | High | M5-09.1 | Done |
+| M5-09.4 | Contact sheet: several views or ticks in one image. | Medium | M5-09.1 | Done |
 
 **Done when:**
 
 - An agent finds and moves an object using only a labelled screenshot.
+
+**Result so far:** The tools are `render_capture` (tool names cannot hold a dot) and `render_pick`, over MCP and `valk`. A test checks that every label names what is really at its pixel. The collision picture waits for M5-11. A contact sheet takes several views, not several ticks. No agent has tried it yet: that needs a fresh agent run, and your yes.
 
 ### M5-10 Picture comparison
 

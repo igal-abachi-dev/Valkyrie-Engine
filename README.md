@@ -76,6 +76,14 @@ Valkyrie engine is a rust game-engine for windows/xbox with DirectX 12 graphics 
 
 • valkyrie-engine & valk (CLI + MCP Server): Top-level engine runner (pipe.rs) plus the valk binary (mcp.rs, errors.rs, docs.rs) and full agent evaluation suite
 
+• DX12 GPU & Visibility-Buffer Renderer (valkyrie-gpu + valkyrie-render):
+	• valkyrie-gpu wraps native DirectX 12 (device.rs, commands.rs, pipeline.rs, resource.rs, shader.rs, frame.rs) with hardware ray-tracing tests (tests/shaders/rays.hlsl), device-lost recovery (tests/lost.rs), and leak checks (tests/leak.rs).
+	• valkyrie-render implements a render graph (graph.rs), visibility-buffer shading (shaders/visibility.hlsl, paint.hlsl), live shader hot-reload (reload.rs), offscreen/headless screenshot capture (offscreen.rs, shot.rs), and a city benchmark (examples/city.rs).
+	
+• Sandboxed Gameplay & Game SDK (valkyrie-script, valkyrie-game, valkyrie-game-derive):
+	• valkyrie-script provides isolated guest execution (host.rs, system.rs, bytes.rs) with resource/stopping guardrails (examples/stopping.rs).
+	• valkyrie-game + derive give agents and developers a clean game boundary (docs/game-boundary.md, docs/guides/write-a-game.md) with ready-to-clone project scaffolding (crates/valk/template/ and games/empty/).
+
 
 
 ## Example: A street in the Tel Aviv scene at sunset, with cars, trees, crates and long soft shadows...

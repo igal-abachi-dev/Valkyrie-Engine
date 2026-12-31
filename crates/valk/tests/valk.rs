@@ -819,6 +819,7 @@ fn an_agent_gets_a_labelled_picture_and_finds_what_it_shows() {
     }
 
     // From the terminal the bytes are not printed.
-    let printed = text(&valk(&dir, &["tool", "render_capture", "--json"]));
-    assert!(printed.len() < 4000 && printed.contains("give `path`"), "{printed}");
+    let printed = valk(&dir, &["tool", "render_capture", "--json"]);
+    assert!(text(&printed).len() < 4000 && !text(&printed).contains("iVBOR"));
+    assert!(String::from_utf8_lossy(&printed.stderr).contains("give `path`"));
 }
