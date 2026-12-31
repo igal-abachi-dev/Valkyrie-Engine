@@ -15,7 +15,7 @@ mod vec;
 pub use affine::Affine3;
 pub use mat3::Mat3;
 pub use mat4::Mat4;
-pub use quat::Quat;
+pub use quat::{EulerRot, Quat};
 pub use vec::{Vec2, Vec3, Vec4};
 
 #[cfg(test)]

@@ -21,7 +21,7 @@ pub type Driver = fn(&mut World, &mut Driving<'_>) -> Result<()>;
 /// ```
 /// use valkyrie_ecs::World;
 ///
-/// let mut world = World::new();
+/// let mut world = World::new(1);
 /// valkyrie_physics::register(&mut world)?;
 /// valkyrie_physics::add_driver(&mut world, "wind", |_world, _driving| Ok(()))?;
 /// # Ok::<(), valkyrie_core::Error>(())

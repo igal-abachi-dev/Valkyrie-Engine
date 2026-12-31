@@ -8,7 +8,7 @@
 //! use valkyrie_scene::Transform;
 //! use valkyrie_vehicle::{Design, VehicleInput, spawn};
 //!
-//! let mut world = World::new();
+//! let mut world = World::new(1);
 //! valkyrie_physics::register(&mut world)?;
 //! valkyrie_vehicle::register(&mut world)?;
 //! let mut schedule = Schedule::new();
@@ -39,7 +39,7 @@ use valkyrie_ecs::World;
 /// `valkyrie_physics::register` first.
 ///
 /// ```
-/// let mut world = valkyrie_ecs::World::new();
+/// let mut world = valkyrie_ecs::World::new(1);
 /// valkyrie_physics::register(&mut world)?;
 /// valkyrie_vehicle::register(&mut world)?;
 /// # Ok::<(), valkyrie_core::Error>(())

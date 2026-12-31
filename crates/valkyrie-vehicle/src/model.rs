@@ -262,10 +262,6 @@ impl Vehicle {
         }
     }
 
-    pub fn gear(&self) -> i32 {
-        self.transmission.gear
-    }
-
     /// For a manual gearbox: the gear (-1 reverse, 0 neutral) and how far the clutch is engaged.
     pub fn shift(&mut self, gear: i32, clutch: f32) {
         self.transmission.gear = gear.clamp(-self.desc.transmission.n_reverse, self.desc.transmission.n_forward);

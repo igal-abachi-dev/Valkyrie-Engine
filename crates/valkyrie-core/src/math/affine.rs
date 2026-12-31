@@ -70,6 +70,17 @@ impl Affine3 {
         Affine3 { matrix3, translation: t }
     }
 
+    /// Size, turn and move; see [`Mat4::to_scale_rotation_translation`].
+    ///
+    /// ```
+    /// use valkyrie_core::{Affine3, Vec3};
+    /// assert_eq!(Affine3::IDENTITY.to_scale_rotation_translation().0, Vec3::ONE);
+    /// ```
+    #[must_use]
+    pub fn to_scale_rotation_translation(self) -> (Vec3, Quat, Vec3) {
+        Mat4::from(self).to_scale_rotation_translation()
+    }
+
     /// Where a point goes.
     ///
     /// ```

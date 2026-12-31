@@ -40,7 +40,7 @@ pub use clock::{CatchUp, Clock, Tick};
 pub use error::{Error, Result};
 pub use hash::{Hasher64, canonical_f32, canonical_f64, hash_str};
 pub use id::{IdSource, StableId};
-pub use math::{Affine3, Mat3, Mat4, Quat, Vec2, Vec3, Vec4};
+pub use math::{Affine3, EulerRot, Mat3, Mat4, Quat, Vec2, Vec3, Vec4};
 #[cfg(not(target_arch = "wasm32"))]
 pub use pool::ThreadPool;
 pub use position::{Origin, WorldPos};

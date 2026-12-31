@@ -42,6 +42,9 @@
 //! # Ok::<(), valkyrie_core::Error>(())
 //! ```
 
+// Unsafe code calls PhysX through `ffi`; each use says why it is sound.
+#![allow(unsafe_code)]
+
 mod character;
 mod components;
 mod drive;

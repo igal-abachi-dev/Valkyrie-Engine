@@ -79,7 +79,6 @@ impl ThreadPool {
         self.pool.install(|| items.into_par_iter().map(work).collect())
     }
 
-    /// Runs `work` on every item and returns when all are done.
     /// Runs `work` on one of the pool's threads at some point; the caller does not wait. For
     /// tasks another library hands out, such as PhysX's, which it waits for itself.
     ///
@@ -118,6 +117,14 @@ impl ThreadPool {
         }
     }
 
+    /// Runs `work` on every item and returns when all are done.
+    ///
+    /// ```
+    /// use valkyrie_core::ThreadPool;
+    ///
+    /// ThreadPool::new(2)?.for_each(vec![1, 2, 3], |_| {});
+    /// # Ok::<(), valkyrie_core::Error>(())
+    /// ```
     pub fn for_each<T: Send>(&self, items: Vec<T>, work: impl Fn(T) + Send + Sync) {
         self.pool.install(|| items.into_par_iter().for_each(work));
     }

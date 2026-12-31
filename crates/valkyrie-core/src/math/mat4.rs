@@ -216,6 +216,45 @@ impl Mat4 {
         )
     }
 
+    /// A turn and size, without a move.
+    ///
+    /// ```
+    /// use valkyrie_core::{Mat3, Mat4};
+    /// assert_eq!(Mat4::from_mat3(Mat3::IDENTITY), Mat4::IDENTITY);
+    /// ```
+    #[must_use]
+    pub fn from_mat3(m: Mat3) -> Self {
+        Mat4::from_parts(m, Vec3::ZERO)
+    }
+
+    /// Size, turn and move, as [`Mat4::from_scale_rotation_translation`] takes them. A mirrored
+    /// matrix gets a negative x size. The matrix must be neither sheared nor flat.
+    ///
+    /// ```
+    /// use valkyrie_core::{Mat4, Vec3};
+    /// let (size, _, at) = Mat4::from_translation(Vec3::ONE).to_scale_rotation_translation();
+    /// assert_eq!((size, at), (Vec3::ONE, Vec3::ONE));
+    /// ```
+    #[must_use]
+    pub fn to_scale_rotation_translation(self) -> (Vec3, Quat, Vec3) {
+        let m = Mat3::from_mat4(self);
+        let mirrored = 1.0f32.copysign(m.determinant());
+        let size = Vec3::new(m.x_axis.length() * mirrored, m.y_axis.length(), m.z_axis.length());
+        let turn = Mat3::from_cols(m.x_axis / size.x, m.y_axis / size.y, m.z_axis / size.z);
+        (size, Quat::from_mat3(turn), self.w_axis.xyz())
+    }
+
+    /// Whether no number differs by more than `most`.
+    ///
+    /// ```
+    /// use valkyrie_core::Mat4;
+    /// assert!(Mat4::IDENTITY.abs_diff_eq(Mat4::IDENTITY, 0.0));
+    /// ```
+    #[must_use]
+    pub fn abs_diff_eq(self, o: Self, most: f32) -> bool {
+        self.to_cols_array().iter().zip(o.to_cols_array()).all(|(a, b)| (a - b).abs() <= most)
+    }
+
     /// Where a point goes, for a matrix without projection.
     ///
     /// ```

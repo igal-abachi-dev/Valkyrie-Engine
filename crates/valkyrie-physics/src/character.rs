@@ -64,7 +64,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
         let input = w.control.walk.iter().chain([&w.control.jump, &w.state.rise]);
         if !numbers.iter().chain(&c.up).chain(input).all(|x| x.is_finite()) || !(c.radius > 0.0 && c.half_height > 0.0) {
             let fix = "set Character and CharacterControl to real numbers, with sizes above 0";
-            return Err(Error::new("physics.bad_character", "the character cannot be moved", fix).entity(w.id));
+            return Err(Error::new("physics.bad_character", "the character cannot be moved", fix).with_entity(w.id));
         }
         let up = Vec3::from(c.up).normalize_or(Vec3::Y).to_array();
         let make = ffi::Character {
@@ -80,7 +80,8 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
         if cache.characters.0.get(&w.id).is_some_and(|t| t.make != make || t.area != key) {
             cache.characters.remove(w.id, &mut cache.areas);
         }
-        let area = cache.area(key, places, world.shared_pool(), w.position)?;
+        cache.area(key, places, world.shared_pool(), w.position)?;
+        let area = cache.areas.get_mut(&key).expect("made above");
         let origin = area.origin;
         let local = |p: [f64; 3]| WorldPos::new(p[0], p[1], p[2]).to_local(origin);
         let tracked = match cache.characters.0.entry(w.id) {
@@ -89,7 +90,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
                 let handle = area.scene.add_character(w.id.get(), &make, local(w.position)).ok_or_else(|| {
                     let said = area.scene.complaint().unwrap_or_else(|| "no reason given".into());
                     let message = format!("PhysX cannot make the character: {said}");
-                    Error::new("physics.bad_character", message, "check its sizes").entity(w.id)
+                    Error::new("physics.bad_character", message, "check its sizes").with_entity(w.id)
                 })?;
                 e.insert(Tracked { handle, area: key, make, position: w.position })
             }

@@ -16,10 +16,10 @@ use valkyrie_ecs::Component;
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub struct Vehicle {
     /// 0: wheeled. 1: motorcycle. 2: tracked.
-    #[field(min = 0.0, max = 2.0)]
+    #[field(units = "1", min = 0.0, max = 2.0)]
     pub kind: u8,
     /// How wheels find the ground. 0: ray. 1: sphere. 2: cylinder.
-    #[field(min = 0.0, max = 2.0)]
+    #[field(units = "1", min = 0.0, max = 2.0)]
     pub cast: u8,
     /// Radius of the sphere when `cast` is 1.
     #[field(units = "m", min = 0.0)]
@@ -28,7 +28,7 @@ pub struct Vehicle {
     #[field(units = "rad", min = 0.0)]
     pub max_pitch_roll: f32,
     /// Multiplies what the tyres can give: 1 is the tyre's own curve.
-    #[field(min = 0.0)]
+    #[field(units = "1", min = 0.0)]
     pub grip: f32,
     /// Whether the ground's friction counts, as the geometric mean with the tyre's.
     pub ground_friction: bool,
@@ -82,9 +82,10 @@ pub struct VehicleEngine {
     pub angular_damping: f32,
     /// Torque curve: pairs of speed as a part of `max_rpm` and torque as a part of
     /// `max_torque`, in rising order of speed.
+    #[field(units = "1")]
     pub torque: [[f32; 2]; 4],
     /// How many of the pairs are used.
-    #[field(min = 0.0, max = 4.0)]
+    #[field(units = "1", min = 0.0, max = 4.0)]
     pub torque_points: u32,
 }
 
@@ -114,14 +115,16 @@ pub struct Gearbox {
     /// Shifts by itself. Otherwise `VehicleInput.gear` and `.clutch` choose.
     pub automatic: bool,
     /// Ratios of the forward gears, first first.
+    #[field(units = "1")]
     pub forward: [f32; 8],
     /// How many forward gears there are.
-    #[field(min = 0.0, max = 8.0)]
+    #[field(units = "1", min = 0.0, max = 8.0)]
     pub forward_gears: u32,
     /// Ratios of the reverse gears, negative.
+    #[field(units = "1")]
     pub reverse: [f32; 4],
     /// How many reverse gears there are; 0 means it cannot reverse.
-    #[field(min = 0.0, max = 4.0)]
+    #[field(units = "1", min = 0.0, max = 4.0)]
     pub reverse_gears: u32,
     /// How long a shift takes.
     #[field(units = "s", min = 0.0)]
@@ -139,7 +142,7 @@ pub struct Gearbox {
     #[field(units = "rev/min")]
     pub shift_down_rpm: f32,
     /// How hard the clutch pulls engine and wheels together.
-    #[field(min = 0.0)]
+    #[field(units = "1", min = 0.0)]
     pub clutch_strength: f32,
 }
 
@@ -171,22 +174,29 @@ impl Default for Gearbox {
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub struct Differentials {
     /// How many are used.
-    #[field(min = 0.0, max = 4.0)]
+    #[field(units = "1", min = 0.0, max = 4.0)]
     pub count: u32,
     /// The left wheel's number; -1 for none.
+    #[field(units = "1")]
     pub left: [i32; 4],
     /// The right wheel's number; -1 for none.
+    #[field(units = "1")]
     pub right: [i32; 4],
     /// Final drive ratio.
+    #[field(units = "1")]
     pub ratio: [f32; 4],
     /// Part of the torque that goes to the right wheel, 0 to 1.
+    #[field(units = "1")]
     pub split: [f32; 4],
     /// Fastest wheel over slowest at which all torque goes to the slower one; very large for
     /// an open differential.
+    #[field(units = "1")]
     pub limited_slip: [f32; 4],
     /// This differential's part of the engine's torque, 0 to 1.
+    #[field(units = "1")]
     pub torque_ratio: [f32; 4],
     /// The same limit between the differentials.
+    #[field(units = "1")]
     pub centre_limited_slip: f32,
 }
 
@@ -215,11 +225,13 @@ impl Default for Differentials {
 #[derive(Component, Clone, Copy, PartialEq, Default, Debug)]
 pub struct AntiRollBars {
     /// How many are used.
-    #[field(min = 0.0, max = 4.0)]
+    #[field(units = "1", min = 0.0, max = 4.0)]
     pub count: u32,
     /// The left wheel's number.
+    #[field(units = "1")]
     pub left: [i32; 4],
     /// The right wheel's number.
+    #[field(units = "1")]
     pub right: [i32; 4],
     /// Force per metre of difference between the two.
     #[field(units = "N/m", min = 0.0)]
@@ -239,19 +251,19 @@ pub struct LeanControl {
     #[field(units = "rad", min = 0.0)]
     pub max_lean: f32,
     /// Pull towards the wanted lean.
-    #[field(min = 0.0)]
+    #[field(units = "1", min = 0.0)]
     pub spring: f32,
     /// Damping of that pull.
-    #[field(min = 0.0)]
+    #[field(units = "1", min = 0.0)]
     pub damping: f32,
     /// Correction of a lasting error.
-    #[field(min = 0.0)]
+    #[field(units = "1", min = 0.0)]
     pub integration: f32,
     /// How fast that correction is forgotten in the air.
     #[field(units = "1/s", min = 0.0)]
     pub integration_decay: f32,
     /// Smoothing of the wanted lean, 0 to 1.
-    #[field(min = 0.0, max = 1.0)]
+    #[field(units = "1", min = 0.0, max = 1.0)]
     pub smoothing: f32,
 }
 
@@ -287,15 +299,19 @@ pub struct Tracks {
     #[field(units = "N*m", min = 0.0)]
     pub brake_torque: [f32; 2],
     /// Gear ratio between the gearbox and the driven wheel.
+    #[field(units = "1")]
     pub ratio: [f32; 2],
     /// The number of the driven wheel.
+    #[field(units = "1")]
     pub driven_wheel: [u32; 2],
     /// How many wheels each track has.
-    #[field(min = 0.0, max = 12.0)]
+    #[field(units = "1", min = 0.0, max = 12.0)]
     pub count: [u32; 2],
     /// The numbers of the left track's wheels.
+    #[field(units = "1")]
     pub left: [u32; 12],
     /// The numbers of the right track's wheels.
+    #[field(units = "1")]
     pub right: [u32; 12],
 }
 
@@ -325,14 +341,16 @@ impl Default for Tracks {
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub struct Wheel {
     /// Its number in the vehicle, from 0 without gaps. Differentials and tracks name it.
-    #[field(max = 23.0)]
+    #[field(units = "1", max = 23.0)]
     pub number: u32,
     /// Where the suspension is fixed, from the chassis entity's position.
     #[field(units = "m")]
     pub position: [f32; 3],
     /// Which way the suspension stretches, length 1.
+    #[field(units = "1")]
     pub suspension_direction: [f32; 3],
     /// What it steers about, length 1.
+    #[field(units = "1")]
     pub steering_axis: [f32; 3],
     /// Radius of the tyre.
     #[field(units = "m", min = 0.01)]
@@ -351,13 +369,13 @@ pub struct Wheel {
     pub preload: f32,
     /// 0: `spring` is a frequency in Hz and `damper` a damping ratio. 1: stiffness in N/m and
     /// damping in N*s/m.
-    #[field(max = 1.0)]
+    #[field(units = "1", max = 1.0)]
     pub spring_mode: u8,
     /// The spring, as `spring_mode` says.
-    #[field(min = 0.0)]
+    #[field(units = "Hz or N/m", min = 0.0)]
     pub spring: f32,
     /// The damper, as `spring_mode` says.
-    #[field(min = 0.0)]
+    #[field(units = "1 or N*s/m", min = 0.0)]
     pub damper: f32,
     /// Resistance of the wheel to changing speed.
     #[field(units = "kg*m2", min = 0.001)]
@@ -375,24 +393,28 @@ pub struct Wheel {
     #[field(units = "N*m", min = 0.0)]
     pub handbrake_torque: f32,
     /// Forward friction against slip ratio: pairs in rising order of slip.
+    #[field(units = "1")]
     pub longitudinal: [[f32; 2]; 4],
     /// How many pairs of `longitudinal` are used.
-    #[field(min = 0.0, max = 4.0)]
+    #[field(units = "1", min = 0.0, max = 4.0)]
     pub longitudinal_points: u32,
     /// Sideways friction against slip angle in degrees.
+    #[field(units = "1")]
     pub lateral: [[f32; 2]; 4],
     /// How many pairs of `lateral` are used.
-    #[field(min = 0.0, max = 4.0)]
+    #[field(units = "1", min = 0.0, max = 4.0)]
     pub lateral_points: u32,
     /// Forward friction of a wheel in a track.
-    #[field(min = 0.0)]
+    #[field(units = "1", min = 0.0)]
     pub track_longitudinal: f32,
     /// Sideways friction of a wheel in a track.
-    #[field(min = 0.0)]
+    #[field(units = "1", min = 0.0)]
     pub track_lateral: f32,
     /// The wheel's own up before steering; tilting it gives camber.
+    #[field(units = "1")]
     pub wheel_up: [f32; 3],
     /// The wheel's own forward before steering; turning it gives toe.
+    #[field(units = "1")]
     pub wheel_forward: [f32; 3],
     /// Where suspension and tyre forces act, from the chassis, when `use_force_point`.
     #[field(units = "m")]
@@ -449,30 +471,31 @@ impl Default for Wheel {
 #[derive(Component, Clone, Copy, PartialEq, Default, Debug)]
 pub struct VehicleInput {
     /// The accelerator. Cars and motorcycles.
-    #[field(min = 0.0, max = 1.0)]
+    #[field(units = "1", min = 0.0, max = 1.0)]
     pub throttle: f32,
     /// The brake. All vehicles.
-    #[field(min = 0.0, max = 1.0)]
+    #[field(units = "1", min = 0.0, max = 1.0)]
     pub brake: f32,
     /// Drives backwards. Needs a reverse gear.
     pub reverse: bool,
     /// Right is positive. Cars and motorcycles.
-    #[field(min = -1.0, max = 1.0)]
+    #[field(units = "1", min = -1.0, max = 1.0)]
     pub steer: f32,
     /// The handbrake. A vehicle without one on any wheel refuses it; a tracked vehicle brakes.
-    #[field(min = 0.0, max = 1.0)]
+    #[field(units = "1", min = 0.0, max = 1.0)]
     pub handbrake: f32,
     /// Drive of the left track, backwards when negative. Tracked vehicles. Opposite signs turn
     /// on the spot; both zero is no drive.
-    #[field(min = -1.0, max = 1.0)]
+    #[field(units = "1", min = -1.0, max = 1.0)]
     pub left_track: f32,
     /// Drive of the right track.
-    #[field(min = -1.0, max = 1.0)]
+    #[field(units = "1", min = -1.0, max = 1.0)]
     pub right_track: f32,
     /// The gear of a manual gearbox: -1 reverse, 0 neutral.
+    #[field(units = "1")]
     pub gear: i32,
     /// How far the clutch of a manual gearbox is engaged.
-    #[field(min = 0.0, max = 1.0)]
+    #[field(units = "1", min = 0.0, max = 1.0)]
     pub clutch: f32,
 }
 
@@ -489,8 +512,10 @@ pub struct VehicleState {
     #[field(units = "rev/min")]
     pub rpm: f32,
     /// The gear: -1 reverse, 0 neutral.
+    #[field(units = "1")]
     pub gear: i32,
     /// How far the clutch is engaged, 0 to 1.
+    #[field(units = "1")]
     pub clutch: f32,
     /// Time left of a shift.
     #[field(units = "s")]
@@ -502,6 +527,7 @@ pub struct VehicleState {
     #[field(units = "s")]
     pub latency_left: f32,
     /// Ticks driven.
+    #[field(units = "1")]
     pub steps: u32,
     /// Length of the last tick.
     #[field(units = "s")]
@@ -510,14 +536,19 @@ pub struct VehicleState {
     #[field(units = "rad/s")]
     pub track_velocity: [f32; 2],
     /// The way up a motorcycle leans towards.
+    #[field(units = "1")]
     pub target_lean: [f32; 3],
     /// The lasting lean error added up.
+    #[field(units = "1")]
     pub lean_integral: f32,
     /// The balancing push already given in this tick.
+    #[field(units = "1")]
     pub lean_applied: f32,
     /// How many wheels touch the ground.
+    #[field(units = "1")]
     pub wheels_on_ground: u32,
     /// Ticks it has stood still with nothing asked of it; after 60 it is put to sleep.
+    #[field(units = "1")]
     pub still: u32,
 }
 
@@ -571,10 +602,13 @@ pub struct WheelState {
     #[field(units = "m")]
     pub point: [f64; 3],
     /// The ground's normal there.
+    #[field(units = "1")]
     pub normal: [f32; 3],
     /// The tyre's sideways direction there.
+    #[field(units = "1")]
     pub lateral: [f32; 3],
     /// The ground's friction.
+    #[field(units = "1")]
     pub ground_friction: f32,
     /// Push of the spring in the last tick.
     #[field(units = "N*s")]
@@ -589,6 +623,7 @@ pub struct WheelState {
     #[field(units = "N*s")]
     pub lateral_impulse: f32,
     /// Slip ratio of the tyre.
+    #[field(units = "1")]
     pub longitudinal_slip: f32,
     /// Angle between where the wheel points and where it moves.
     #[field(units = "rad")]

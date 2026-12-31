@@ -1,7 +1,8 @@
 //! Two, three and four numbers. What they share is written once, in `common!`.
 
+use super::Quat;
 use std::iter::Sum;
-use std::ops::{Add, AddAssign, Div, DivAssign, Index, Mul, MulAssign, Neg, Sub, SubAssign};
+use std::ops::{Add, AddAssign, Div, DivAssign, Index, IndexMut, Mul, MulAssign, Neg, Sub, SubAssign};
 
 /// One documented method: its purpose and an example that uses the type as `V`.
 macro_rules! doc {
@@ -147,6 +148,24 @@ macro_rules! common {
                 self.map(f32::recip)
             }
 
+            #[doc = doc!($t, "Each part without its fraction.", "assert_eq!(V::splat(-1.5).trunc(), -V::ONE);")]
+            #[must_use]
+            pub fn trunc(self) -> Self {
+                self.map(f32::trunc)
+            }
+
+            #[doc = doc!($t, "The remainder of each part, never negative.", "assert_eq!(V::splat(-1.0).rem_euclid(V::splat(4.0)), V::splat(3.0));")]
+            #[must_use]
+            pub fn rem_euclid(self, o: Self) -> Self {
+                self.zip(o, f32::rem_euclid)
+            }
+
+            #[doc = doc!($t, "Whether no part differs by more than `most`.", "assert!(V::ONE.abs_diff_eq(V::splat(1.001), 0.01));")]
+            #[must_use]
+            pub fn abs_diff_eq(self, o: Self, most: f32) -> bool {
+                (self - o).abs().max_element() <= most
+            }
+
             #[doc = doc!($t, "Each part rounded down.", "assert_eq!(V::splat(1.5).floor(), V::ONE);")]
             #[must_use]
             pub fn floor(self) -> Self {
@@ -287,6 +306,11 @@ macro_rules! common {
                 [$(&self.$f),+][i]
             }
         }
+        impl IndexMut<usize> for $t {
+            fn index_mut(&mut self, i: usize) -> &mut f32 {
+                [$(&mut self.$f),+].into_iter().nth(i).expect("a vector has no part there")
+            }
+        }
         impl Add for $t {
             type Output = $t;
             fn add(self, o: $t) -> $t {
@@ -343,6 +367,28 @@ macro_rules! common {
         impl SubAssign for $t {
             fn sub_assign(&mut self, o: $t) {
                 *self = *self - o;
+            }
+        }
+        impl MulAssign for $t {
+            fn mul_assign(&mut self, o: $t) {
+                *self = *self * o;
+            }
+        }
+        impl DivAssign for $t {
+            fn div_assign(&mut self, o: $t) {
+                *self = *self / o;
+            }
+        }
+        impl Add<f32> for $t {
+            type Output = $t;
+            fn add(self, s: f32) -> $t {
+                $t { $($f: self.$f + s),+ }
+            }
+        }
+        impl Sub<f32> for $t {
+            type Output = $t;
+            fn sub(self, s: f32) -> $t {
+                $t { $($f: self.$f - s),+ }
             }
         }
         impl MulAssign<f32> for $t {
@@ -495,6 +541,91 @@ impl Vec3 {
         Vec4::new(self.x, self.y, self.z, w)
     }
 
+    #[doc = doc!(Vec3, "x and y.", "assert_eq!(V::ONE.xy().y, 1.0);")]
+    #[must_use]
+    pub const fn xy(self) -> Vec2 {
+        Vec2::new(self.x, self.y)
+    }
+
+    #[doc = doc!(Vec3, "x and z: the ground plane.", "assert_eq!(V::Z.xz().y, 1.0);")]
+    #[must_use]
+    pub const fn xz(self) -> Vec2 {
+        Vec2::new(self.x, self.z)
+    }
+
+    #[doc = doc!(Vec3, "With another x.", "assert_eq!(V::ZERO.with_x(1.0), V::X);")]
+    #[must_use]
+    pub const fn with_x(self, x: f32) -> Self {
+        Vec3::new(x, self.y, self.z)
+    }
+
+    #[doc = doc!(Vec3, "With another y.", "assert_eq!(V::ZERO.with_y(1.0), V::Y);")]
+    #[must_use]
+    pub const fn with_y(self, y: f32) -> Self {
+        Vec3::new(self.x, y, self.z)
+    }
+
+    #[doc = doc!(Vec3, "With another z.", "assert_eq!(V::ZERO.with_z(1.0), V::Z);")]
+    #[must_use]
+    pub const fn with_z(self, z: f32) -> Self {
+        Vec3::new(self.x, self.y, z)
+    }
+
+    #[doc = doc!(Vec3, "Turned `angle` radians about x.", "assert!(V::Y.rotate_x(std::f32::consts::FRAC_PI_2).abs_diff_eq(V::Z, 1e-6));")]
+    #[must_use]
+    pub fn rotate_x(self, angle: f32) -> Self {
+        let (sin, cos) = angle.sin_cos();
+        Vec3::new(self.x, self.y * cos - self.z * sin, self.y * sin + self.z * cos)
+    }
+
+    #[doc = doc!(Vec3, "Turned `angle` radians about y, which is up.", "assert!(V::Z.rotate_y(std::f32::consts::FRAC_PI_2).abs_diff_eq(V::X, 1e-6));")]
+    #[must_use]
+    pub fn rotate_y(self, angle: f32) -> Self {
+        let (sin, cos) = angle.sin_cos();
+        Vec3::new(self.x * cos + self.z * sin, self.y, self.z * cos - self.x * sin)
+    }
+
+    #[doc = doc!(Vec3, "Turned `angle` radians about z.", "assert!(V::X.rotate_z(std::f32::consts::FRAC_PI_2).abs_diff_eq(V::Y, 1e-6));")]
+    #[must_use]
+    pub fn rotate_z(self, angle: f32) -> Self {
+        let (sin, cos) = angle.sin_cos();
+        Vec3::new(self.x * cos - self.y * sin, self.x * sin + self.y * cos, self.z)
+    }
+
+    #[doc = doc!(Vec3, "Turned `angle` radians about `axis`, of length 1.", "assert!(V::X.rotate_axis(V::X, 1.0).abs_diff_eq(V::X, 1e-6));")]
+    #[must_use]
+    pub fn rotate_axis(self, axis: Self, angle: f32) -> Self {
+        Quat::from_axis_angle(axis, angle) * self
+    }
+
+    #[doc = doc!(Vec3, "Turned towards `o` by at most `angle` radians, keeping its length.", "assert!(V::X.rotate_towards(V::Y, 9.0).abs_diff_eq(V::Y, 1e-6));")]
+    #[must_use]
+    pub fn rotate_towards(self, o: Self, angle: f32) -> Self {
+        let apart = self.angle_between(o);
+        // A negative angle turns away, at most to the opposite side.
+        let turn = angle.clamp(apart - std::f32::consts::PI, apart);
+        let axis = self.cross(o).try_normalize().unwrap_or_else(|| self.any_orthogonal_vector().normalize());
+        Quat::from_axis_angle(axis, turn) * self
+    }
+
+    #[doc = doc!(Vec3, "From this direction to `o` at an even speed, the length changing evenly too.", "assert!(V::X.slerp(V::Y, 0.5).abs_diff_eq((V::X + V::Y).normalize(), 1e-6));")]
+    #[must_use]
+    pub fn slerp(self, o: Self, s: f32) -> Self {
+        let (from, to) = (self.length(), o.length());
+        let cosine = self.dot(o) / (from * to);
+        if cosine.abs() >= 1.0 - 3e-7 {
+            if cosine > 0.0 {
+                return self.lerp(o, s);
+            }
+            let axis = self.any_orthogonal_vector().normalize();
+            let turned = Quat::from_axis_angle(axis, std::f32::consts::PI * s) * self;
+            return turned * ((from + (to - from) * s) / from);
+        }
+        let apart = cosine.clamp(-1.0, 1.0).acos();
+        let turned = self / from * (apart * (1.0 - s)).sin() + o / to * (apart * s).sin();
+        turned * ((from + (to - from) * s) / apart.sin())
+    }
+
     #[doc = doc!(Vec3, "Without z.", "assert_eq!(V::Z.truncate().x, 0.0);")]
     #[must_use]
     pub const fn truncate(self) -> Vec2 {
@@ -528,7 +659,7 @@ impl Vec3 {
     #[doc = doc!(Vec3, "A unit vector at right angles to this one, which must have length 1.", "assert_eq!(V::Y.any_orthonormal_vector().dot(V::Y), 0.0);")]
     #[must_use]
     pub fn any_orthonormal_vector(self) -> Self {
-        self.any_orthonormal_pair().0
+        self.any_orthonormal_pair().1
     }
 
     #[doc = doc!(Vec3, "Two unit vectors at right angles to this one, which must have length 1, and to each other.", "let (a, b) = V::Z.any_orthonormal_pair();\nassert_eq!(a.dot(b), 0.0);")]
@@ -537,7 +668,10 @@ impl Vec3 {
         let sign = 1.0f32.copysign(self.z);
         let a = -1.0 / (sign + self.z);
         let b = self.x * self.y * a;
-        (Vec3::new(b, sign + self.y * self.y * a, -self.y), Vec3::new(1.0 + sign * self.x * self.x * a, sign * b, -sign * self.x))
+        (
+            Vec3::new(1.0 + sign * self.x * self.x * a, sign * b, -sign * self.x),
+            Vec3::new(b, sign + self.y * self.y * a, -self.y),
+        )
     }
 }
 
@@ -555,6 +689,12 @@ impl Vec4 {
     #[must_use]
     pub const fn new(x: f32, y: f32, z: f32, w: f32) -> Self {
         Vec4 { x, y, z, w }
+    }
+
+    #[doc = doc!(Vec4, "x, y and z.", "assert_eq!(V::ONE.xyz().z, 1.0);")]
+    #[must_use]
+    pub const fn xyz(self) -> Vec3 {
+        Vec3::new(self.x, self.y, self.z)
     }
 
     #[doc = doc!(Vec4, "Without w.", "assert_eq!(V::W.truncate().length(), 0.0);")]

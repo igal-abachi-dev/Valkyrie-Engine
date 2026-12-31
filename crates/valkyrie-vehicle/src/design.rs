@@ -213,7 +213,7 @@ fn from(d: &VehicleDesc) -> Design {
 /// use valkyrie_scene::Transform;
 /// use valkyrie_vehicle::{Design, VehicleInput, spawn};
 ///
-/// let mut world = World::new();
+/// let mut world = World::new(1);
 /// valkyrie_physics::register(&mut world)?;
 /// valkyrie_vehicle::register(&mut world)?;
 /// let car = spawn(&mut world, &Design::car(), Transform { position: [0.0, 1.0, 0.0], ..Transform::default() })?;

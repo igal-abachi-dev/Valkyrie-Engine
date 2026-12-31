@@ -1,4 +1,4 @@
-use super::{Quat, Vec3};
+use super::{Mat4, Quat, Vec3};
 use std::ops::{Add, Mul, Sub};
 
 /// A 3 by 3 matrix, column by column: turns and sizes, without moving.
@@ -132,6 +132,28 @@ impl Mat3 {
     #[must_use]
     pub fn from_rotation_z(angle: f32) -> Self {
         Mat3::from_axis_angle(Vec3::Z, angle)
+    }
+
+    /// The turn and size of a 4 by 4 matrix, without its move.
+    ///
+    /// ```
+    /// use valkyrie_core::{Mat3, Mat4, Vec3};
+    /// assert_eq!(Mat3::from_mat4(Mat4::from_translation(Vec3::ONE)), Mat3::IDENTITY);
+    /// ```
+    #[must_use]
+    pub fn from_mat4(m: Mat4) -> Self {
+        Mat3::from_cols(m.x_axis.xyz(), m.y_axis.xyz(), m.z_axis.xyz())
+    }
+
+    /// Whether no number differs by more than `most`.
+    ///
+    /// ```
+    /// use valkyrie_core::Mat3;
+    /// assert!(Mat3::IDENTITY.abs_diff_eq(Mat3::IDENTITY, 0.0));
+    /// ```
+    #[must_use]
+    pub fn abs_diff_eq(self, o: Self, most: f32) -> bool {
+        (0..3).all(|i| self.col(i).abs_diff_eq(o.col(i), most))
     }
 
     /// Column 0, 1 or 2.

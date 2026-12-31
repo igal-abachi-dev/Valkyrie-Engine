@@ -1,5 +1,45 @@
-use super::{Mat3, Vec3, Vec4};
+use super::{Mat3, Mat4, Vec3, Vec4};
 use std::ops::{Add, Mul, Neg, Sub};
+
+/// The order of three turns, each about the axis it names, each in the frame the ones before
+/// left. `YXZ` is heading, then pitch, then roll.
+///
+/// ```
+/// use valkyrie_core::{EulerRot, Quat, Vec3};
+///
+/// let heading = Quat::from_euler(EulerRot::YXZ, 1.0, 0.0, 0.0);
+/// assert!(heading.abs_diff_eq(Quat::from_rotation_y(1.0), 1e-6));
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum EulerRot {
+    /// Heading, pitch, roll: the usual one, with y up.
+    #[default]
+    YXZ,
+    /// x, y, z.
+    XYZ,
+    /// x, z, y.
+    XZY,
+    /// y, z, x.
+    YZX,
+    /// z, x, y.
+    ZXY,
+    /// z, y, x.
+    ZYX,
+}
+
+impl EulerRot {
+    /// The three axes in order, and 1 when they follow x, y, z around or -1.
+    fn axes(self) -> ([usize; 3], f32) {
+        match self {
+            EulerRot::XYZ => ([0, 1, 2], 1.0),
+            EulerRot::YZX => ([1, 2, 0], 1.0),
+            EulerRot::ZXY => ([2, 0, 1], 1.0),
+            EulerRot::XZY => ([0, 2, 1], -1.0),
+            EulerRot::YXZ => ([1, 0, 2], -1.0),
+            EulerRot::ZYX => ([2, 1, 0], -1.0),
+        }
+    }
+}
 
 /// A rotation as a unit quaternion, in the order components keep it: x, y, z, w.
 ///
@@ -124,6 +164,64 @@ impl Quat {
         Quat::from_axis_angle(Vec3::Z, angle)
     }
 
+    /// Three turns by `a`, `b` and `c` radians in the order given.
+    ///
+    /// ```
+    /// use valkyrie_core::{EulerRot, Quat};
+    /// assert_eq!(Quat::from_euler(EulerRot::XYZ, 0.0, 0.0, 0.0), Quat::IDENTITY);
+    /// ```
+    #[must_use]
+    pub fn from_euler(order: EulerRot, a: f32, b: f32, c: f32) -> Self {
+        let ([i, j, k], _) = order.axes();
+        let axis = [Vec3::X, Vec3::Y, Vec3::Z];
+        Quat::from_axis_angle(axis[i], a) * Quat::from_axis_angle(axis[j], b) * Quat::from_axis_angle(axis[k], c)
+    }
+
+    /// The three angles that [`Quat::from_euler`] makes this turn from. The middle one is
+    /// within -pi/2 to pi/2; when it is at an end, the third is 0.
+    ///
+    /// ```
+    /// use valkyrie_core::{EulerRot, Quat};
+    /// let (heading, pitch, _) = Quat::from_rotation_y(1.0).to_euler(EulerRot::YXZ);
+    /// assert!((heading - 1.0).abs() < 1e-5 && pitch.abs() < 1e-5);
+    /// ```
+    #[must_use]
+    pub fn to_euler(self, order: EulerRot) -> (f32, f32, f32) {
+        let ([i, j, k], sign) = order.axes();
+        let m = Mat3::from_quat(self);
+        let at = |row: usize, column: usize| m.col(column)[row];
+        let sine = (sign * at(i, k)).clamp(-1.0, 1.0);
+        let level = at(i, i).hypot(at(i, j));
+        let b = sine.atan2(level);
+        if level > 1e-6 {
+            ((-sign * at(j, k)).atan2(at(k, k)), b, (-sign * at(i, j)).atan2(at(i, i)))
+        } else {
+            ((sign * at(k, j)).atan2(at(j, j)), b, 0.0)
+        }
+    }
+
+    /// The turn of a matrix without size; see [`Quat::from_mat3`].
+    ///
+    /// ```
+    /// use valkyrie_core::{Mat4, Quat};
+    /// assert_eq!(Quat::from_mat4(Mat4::IDENTITY), Quat::IDENTITY);
+    /// ```
+    #[must_use]
+    pub fn from_mat4(m: Mat4) -> Self {
+        Quat::from_mat3(Mat3::from_mat4(m))
+    }
+
+    /// Whether no part differs by more than `most`. `q` and `-q` turn alike but are not equal.
+    ///
+    /// ```
+    /// use valkyrie_core::Quat;
+    /// assert!(Quat::IDENTITY.abs_diff_eq(Quat::IDENTITY, 0.0));
+    /// ```
+    #[must_use]
+    pub fn abs_diff_eq(self, o: Self, most: f32) -> bool {
+        Vec4::from(self.to_array()).abs_diff_eq(Vec4::from(o.to_array()), most)
+    }
+
     /// The turn a matrix makes; its columns must be unit vectors at right angles.
     ///
     /// ```
@@ -189,10 +287,10 @@ impl Quat {
     /// ```
     #[must_use]
     pub fn to_axis_angle(self) -> (Vec3, f32) {
-        let w = self.w.clamp(-1.0, 1.0);
-        let sine = (1.0 - w * w).sqrt();
-        let axis = if sine >= 1e-8 { Vec3::new(self.x, self.y, self.z) / sine } else { Vec3::X };
-        (axis, 2.0 * w.acos())
+        // The arc tangent keeps small angles exact, where the arc cosine of w does not.
+        let v = Vec3::new(self.x, self.y, self.z);
+        let sine = v.length();
+        if sine >= 1e-8 { (v / sine, 2.0 * sine.atan2(self.w)) } else { (Vec3::X, 0.0) }
     }
 
     /// The axis times the angle, as [`Quat::from_scaled_axis`] takes it.

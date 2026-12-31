@@ -12,7 +12,7 @@ use crate::scene::Scene;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use valkyrie_core::{Error, Origin, Quat, Result, StableId, ThreadPool, Vec3, WorldPos};
-use valkyrie_ecs::{Component, Entity, Events, With, Without, World};
+use valkyrie_ecs::{Component, Events, With, Without, World};
 use valkyrie_scene::{GlobalTransform, Parent, Transform};
 
 /// A scene's origin moves to what it follows once that is this far away, in metres.
@@ -56,7 +56,7 @@ struct Wanted {
     held: Held,
 }
 
-struct Tracked {
+pub(crate) struct Tracked {
     id: StableId,
     handle: i32,
     make: Make,
@@ -215,7 +215,7 @@ impl Places {
         Ok(places)
     }
 
-    fn area_of(&self, at: [f64; 3]) -> StableId {
+    pub(crate) fn area_of(&self, at: [f64; 3]) -> StableId {
         self.areas.iter().find(|a| inside(a.1, a.2, at)).map_or(StableId::default(), |a| a.0)
     }
 
@@ -224,8 +224,8 @@ impl Places {
     }
 }
 
-fn wrong(code: &str, id: StableId, message: String, fix: &str) -> Error {
-    Error::new(code, message, fix).entity(id)
+fn wrong(code: &'static str, id: StableId, message: String, fix: &str) -> Error {
+    Error::new(code, message, fix).with_entity(id)
 }
 
 /// Adds `Velocity` and `Sleep` to moving bodies that do not have them yet, in ID order.
@@ -653,7 +653,7 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
             return Err(wrong("physics.bad_joint", id, message, "set Joint.first and Joint.second"));
         }
         // A body that no longer exists takes its joints with it; one without a shape is a mistake.
-        let mut body = |end: StableId| -> Result<Option<(StableId, i32)>> {
+        let body = |end: StableId| -> Result<Option<(StableId, i32)>> {
             match cache.bodies.get(&end) {
                 Some(&at) => Ok(Some(at)),
                 None if world.entity(end).is_none() => Ok(None),

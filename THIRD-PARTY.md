@@ -13,3 +13,10 @@ in `Cargo.lock`; `cargo xtask check` refuses a licence that is not on its allow-
 
 Unreal Engine and Unity sources are read for ideas only. Nothing from them is copied, adapted or
 translated into this repository. See `AGENTS.md`.
+
+## glam (MIT or Apache-2.0)
+
+`crates/valkyrie-core/src/math` is our own code and `glam` is not a dependency. It follows
+`glam`'s names and conventions, and a few formulas are the same as there (the matrix to
+quaternion method and the orthonormal basis, which are published methods).
+<https://github.com/bitshifter/glam-rs>
