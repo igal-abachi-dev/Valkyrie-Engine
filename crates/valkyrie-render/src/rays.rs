@@ -36,7 +36,6 @@ pub(crate) struct RayReport {
 pub(crate) struct Traced {
     /// The structure of the whole scene.
     pub scene: ResourceId,
-    pub accel: Accel,
     /// For each instance, where the triangles rays hit begin in the list of indices.
     pub first: ResourceId,
 }
@@ -179,11 +178,7 @@ impl Rays {
         let bytes: Vec<u8> = first.iter().flat_map(|n| n.to_le_bytes()).collect();
         gpu.write_buffer(buffer, 0, &bytes)?;
 
-        let traced = Traced {
-            scene: graph.import("ray scene", accel),
-            accel,
-            first: graph.import("ray triangles", buffer),
-        };
+        let traced = Traced { scene: graph.import("ray scene", accel), first: graph.import("ray triangles", buffer) };
         let vertices = graph.import("vertices", vertices);
         let indices = graph.import("indices", indices);
         let into = traced.scene;

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use valkyrie_core::{Drawing, Mark, Quat, Result, StableId, Vec3};
 use valkyrie_ecs::{Component, DRAWN_LINES, World};
-use valkyrie_render::{self as render, Camera, Line, Note, Shape, Snapshot, Thing};
+use valkyrie_render::{self as render, Camera, Lamp, Line, Note, Shape, Sky, Snapshot, Sun, Thing};
 use valkyrie_scene::GlobalTransform;
 
 /// How an entity with a `Transform` looks.
@@ -53,11 +53,72 @@ pub struct Material {
     /// each with `vary` 0.5, are up to half as bright again or half as dim.
     #[field(units = "1", min = 0.0, max = 1.0)]
     pub vary: f32,
+    /// Water: how high its waves are. 0 is not water. The model's colour is that of the deep;
+    /// where something lies close below the surface, it foams.
+    #[field(units = "m", min = 0.0, max = 2.0)]
+    pub waves: f32,
 }
 
 impl Default for Material {
     fn default() -> Self {
-        Material { roughness: 0.8, metal: 0.0, glow: [0.0; 3], vary: 0.0 }
+        Material { roughness: 0.8, metal: 0.0, glow: [0.0; 3], vary: 0.0, waves: 0.0 }
+    }
+}
+
+/// A lamp: light that shines from the entity's place in every direction.
+///
+/// ```
+/// let lamp = valkyrie_engine::Light::default();
+/// assert_eq!((lamp.strength, lamp.reach), (8.0, 15.0));
+/// ```
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub struct Light {
+    /// Red, green and blue of its light.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub colour: [f32; 3],
+    /// How bright a white wall 1 m away is; 1 is as bright as the sun makes it.
+    #[field(units = "1", min = 0.0, max = 10000.0)]
+    pub strength: f32,
+    /// How far its light goes.
+    #[field(units = "m", min = 0.1, max = 100.0)]
+    pub reach: f32,
+    /// The radius of what glows: larger makes softer shadows.
+    #[field(units = "m", min = 0.0, max = 5.0)]
+    pub size: f32,
+}
+
+impl Default for Light {
+    fn default() -> Self {
+        Light { colour: [1.0, 0.83, 0.6], strength: 8.0, reach: 15.0, size: 0.1 }
+    }
+}
+
+/// The time of day and the weather. Of several, the one with the lowest ID counts; without one
+/// it is a little after ten in the morning for good.
+///
+/// ```
+/// let day = valkyrie_engine::Daylight::default();
+/// assert_eq!((day.hour, day.day_minutes), (10.0, 0.0));
+/// ```
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub struct Daylight {
+    /// The hour at tick 0: the sun rises at 6, is highest at 12 and sets at 18.
+    #[field(units = "h", min = 0.0, max = 24.0)]
+    pub hour: f32,
+    /// How many minutes of play a whole day takes. 0: the sun stands still.
+    #[field(units = "min", min = 0.0, max = 100000.0)]
+    pub day_minutes: f32,
+    /// How much of the sky clouds cover.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub clouds: f32,
+    /// The share of light the air takes in each metre near the ground: 0.0002 a clear day.
+    #[field(units = "1/m", min = 0.0, max = 0.1)]
+    pub fog: f32,
+}
+
+impl Default for Daylight {
+    fn default() -> Self {
+        Daylight { hour: 10.0, day_minutes: 0.0, clouds: 0.3, fog: 0.0002 }
     }
 }
 
@@ -181,17 +242,17 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
     });
     // Pages are in the order of their history, not of the IDs.
     things.sort_unstable_by_key(|t| t.id);
-    world.query::<(StableId, &Material)>()?.for_each_page(|(ids, materials)| {
+    let mut materials_of = world.query::<(StableId, &Material)>()?;
+    materials_of.for_each_page(|(ids, materials)| {
         for (id, material) in ids.iter().zip(materials) {
             if let Ok(at) = things.binary_search_by_key(&id.get(), |t| t.id) {
-                let Material { roughness, metal, glow, vary } = *material;
-                // A scene file can hold any number; what is drawn stays in range.
-                let within = |v: f32, low: f32, high: f32| if v.is_finite() { v.clamp(low, high) } else { low };
+                let Material { roughness, metal, glow, vary, waves } = *material;
                 things[at].material = render::Material {
                     roughness: within(roughness, 0.02, 1.0),
                     metal: within(metal, 0.0, 1.0),
                     glow: glow.map(|g| within(g, 0.0, 1000.0)),
                     vary: within(vary, 0.0, 1.0),
+                    waves: within(waves, 0.0, 2.0),
                     ..render::Material::default()
                 };
             }
@@ -207,9 +268,59 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
         }
     });
     let camera = eyes.iter().min_by_key(|(id, _)| *id).map(|(_, camera)| *camera);
-    let mut snapshot = Snapshot { tick: world.clock().tick().0, camera, things, ..Snapshot::default() };
+    let lamps = lamps(world)?;
+    let (sun, sky) = heavens(world)?;
+    let tick = world.clock().tick().0;
+    let mut snapshot = Snapshot { tick, camera, things, sun, sky, lamps, ..Snapshot::default() };
     let left_out = world.drawings().dropped() + add_drawings(&mut snapshot, world.drawings().items());
     Ok((snapshot, left_out))
+}
+
+/// A scene file can hold any number; what is drawn stays in range.
+fn within(v: f32, low: f32, high: f32) -> f32 {
+    if v.is_finite() { v.clamp(low, high) } else { low }
+}
+
+/// The lamps of the World, in the order of their IDs.
+fn lamps(world: &mut World) -> Result<Vec<Lamp>> {
+    let mut lamps = Vec::new();
+    world.query::<(StableId, &GlobalTransform, &Light)>()?.for_each_page(|(ids, places, lights)| {
+        for ((id, place), light) in ids.iter().zip(places).zip(lights) {
+            let lamp = Lamp {
+                position: place.position,
+                colour: light.colour.map(|c| within(c, 0.0, 1.0)),
+                strength: within(light.strength, 0.0, 10_000.0),
+                reach: within(light.reach, 0.1, 100.0),
+                size: within(light.size, 0.0, 5.0),
+            };
+            lamps.push((*id, lamp));
+        }
+    });
+    lamps.sort_unstable_by_key(|(id, _)| *id);
+    Ok(lamps.into_iter().map(|(_, lamp)| lamp).collect())
+}
+
+/// Where the sun stands and what the sky is like at this tick.
+fn heavens(world: &mut World) -> Result<(Sun, Sky)> {
+    let mut days: Vec<(StableId, Daylight)> = Vec::new();
+    world.query::<(StableId, &Daylight)>()?.for_each_page(|(ids, of)| {
+        days.extend(ids.iter().copied().zip(of.iter().copied()));
+    });
+    let day = days.into_iter().min_by_key(|(id, _)| *id).map(|(_, day)| day).unwrap_or_default();
+    // In f64, so that the sun still moves smoothly after days of play.
+    let seconds = world.clock().tick().0 as f64 * f64::from(world.clock().step_seconds());
+    let minutes = f64::from(within(day.day_minutes, 0.0, 100_000.0));
+    let passed = if minutes > 0.0 { seconds / (minutes * 60.0) * 24.0 } else { 0.0 };
+    let hour = (f64::from(within(day.hour, 0.0, 24.0)) + passed).rem_euclid(24.0);
+    let (sun, night) = render::daylight(hour as f32);
+    // Clouds and waves start again after an hour and more, rather than lose their smoothness.
+    let sky = Sky {
+        night,
+        clouds: within(day.clouds, 0.0, 1.0),
+        fog: within(day.fog, 0.0, 0.1),
+        seconds: (seconds % 4096.0) as f32,
+    };
+    Ok((sun, sky))
 }
 
 #[cfg(test)]
@@ -224,7 +335,8 @@ mod material_tests {
         world.register::<Material>().unwrap();
         world.register::<Viewpoint>().unwrap();
         let plain = world.spawn((GlobalTransform::default(), Model::default())).unwrap();
-        let gold = Material { roughness: 0.3, metal: 1.0, glow: [0.0, 5000.0, f32::NAN], vary: 0.5 };
+        let glow = [0.0, 5000.0, f32::NAN];
+        let gold = Material { roughness: 0.3, metal: 1.0, glow, vary: 0.5, waves: 9.0 };
         let shiny = world.spawn((GlobalTransform::default(), Model::default(), gold)).unwrap();
         let things = snapshot(&mut world).unwrap().things;
         let of = |e| things.iter().find(|t| Some(t.id) == world.id(e).map(StableId::get)).unwrap().material;
@@ -232,5 +344,33 @@ mod material_tests {
         let made = of(shiny);
         assert_eq!((made.roughness, made.metal, made.glow, made.vary), (0.3, 1.0, [0.0, 1000.0, 0.0], 0.5));
         made.check().unwrap();
+        assert_eq!(made.waves, 2.0);
+    }
+
+    #[test]
+    fn lamps_and_the_time_of_day_are_what_the_world_says() {
+        let mut world = World::new(0);
+        world.register::<GlobalTransform>().unwrap();
+        world.register::<Model>().unwrap();
+        world.register::<Material>().unwrap();
+        world.register::<Viewpoint>().unwrap();
+        world.register::<Light>().unwrap();
+        world.register::<Daylight>().unwrap();
+        let bare = snapshot(&mut world).unwrap();
+        assert!(bare.lamps.is_empty() && bare.sun.towards[0] > 0.0 && bare.sky.night == 0.0);
+
+        let place = GlobalTransform { position: [3.0, 4.0, 5.0], ..GlobalTransform::default() };
+        world.spawn((place, Light { reach: 500.0, ..Light::default() })).unwrap();
+        // A day of one minute, from noon: after half a minute of ticks it is midnight.
+        world.spawn((Daylight { hour: 12.0, day_minutes: 1.0, ..Daylight::default() },)).unwrap();
+        let noon = snapshot(&mut world).unwrap();
+        assert_eq!((noon.lamps.len(), noon.lamps[0].position, noon.lamps[0].reach), (1, [3.0, 4.0, 5.0], 100.0));
+        assert_eq!(noon.sky.night, 0.0);
+        for _ in 0..30 * world.clock().rate() {
+            world.clock_mut().complete_tick();
+        }
+        let midnight = snapshot(&mut world).unwrap();
+        assert_eq!(midnight.sky.night, 1.0);
+        assert!((midnight.sky.seconds - 30.0).abs() < 0.01);
     }
 }

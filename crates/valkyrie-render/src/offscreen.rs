@@ -14,6 +14,15 @@ const LARGEST: u32 = 8192;
 /// rays averages out.
 const STILL_FRAMES: u32 = 32;
 
+/// `picture` with nothing moving in it.
+fn still(picture: &Picture) -> Picture {
+    let mut still = picture.clone();
+    for instance in &mut still.instances {
+        (instance.previous_position, instance.previous_rotation) = (instance.position, instance.rotation);
+    }
+    still
+}
+
 /// The card and all that drawing keeps from frame to frame.
 struct Drawer {
     gpu: Gpu,
@@ -61,7 +70,7 @@ impl Drawer {
         if look == Look::Lit {
             let coarse_below = self.visibility.coarse_below;
             let traced = self.rays.update(gpu, &mut graph, &self.geometry, camera, size, coarse_below, &instances)?;
-            let lit = Lit { sun: picture.sun, lamps: &picture.lamps, eye: camera.position };
+            let lit = Lit { sun: picture.sun, sky: picture.sky, lamps: &picture.lamps, eye: camera.position };
             self.shading.draw(gpu, &mut graph, seen, self.visibility.materials(), traced, &lit, size)?;
             self.executor.run(gpu, graph)?;
             Ok(self.shading.picture().expect("drawn above"))
@@ -160,11 +169,7 @@ impl Offscreen {
         // Nothing of the frame before: what was drawn last has no say in this picture.
         self.0.visibility.reset_history();
         self.0.shading.forget();
-        // A still: nothing in it moves while it is drawn.
-        let mut still = picture.clone();
-        for instance in &mut still.instances {
-            (instance.previous_position, instance.previous_rotation) = (instance.position, instance.rotation);
-        }
+        let still = still(picture);
         let picture = &still;
         let frames = if look == Look::Lit { STILL_FRAMES } else { 1 };
         for _ in 1..frames {
@@ -322,7 +327,15 @@ impl Screen {
     /// # }
     /// ```
     pub fn show_and_read(&mut self, picture: &Picture, camera: &Camera, look: Look) -> Result<Image> {
-        let shown = self.draw(picture, camera, look, false, true)?;
+        // As `Offscreen::capture` draws, so that the two give the same pixels.
+        self.drawer.visibility.reset_history();
+        self.drawer.shading.forget();
+        let still = still(picture);
+        let frames = if look == Look::Lit { STILL_FRAMES } else { 1 };
+        for _ in 1..frames {
+            self.draw(&still, camera, look, false, false)?;
+        }
+        let shown = self.draw(&still, camera, look, false, true)?;
         Ok(shown.expect("asked for"))
     }
 

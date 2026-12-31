@@ -2,7 +2,9 @@
 #![cfg(windows)]
 
 use valkyrie_core::Quat;
-use valkyrie_render::{Blender, Camera, Capture, Look, Material, Offscreen, Shape, Snapshot, TextureKind, Thing};
+use valkyrie_render::{
+    Blender, Camera, Capture, Lamp, Look, Material, Offscreen, Shape, Snapshot, Sun, TextureKind, Thing,
+};
 
 const SIZE: [u32; 2] = [256, 128];
 
@@ -152,7 +154,9 @@ fn glow_shines_in_shade_unlit_shows_its_colour_and_things_vary() {
     let mut things = vec![thing(1, [-3.0, 1.0, 0.0], 2.0, [0.0; 3]), thing(2, [0.0, 1.0, 0.0], 2.0, [0.5, 0.25, 1.0])];
     (things[0].material, things[1].material) = (lamp, sign);
     let picture = capture_from(&mut offscreen, things, [0.0, 1.0, 8.0], [0.0, 1.0, 0.0]);
-    assert_eq!(pixel(&picture, 64, 64), [255, 0, 0]);
+    // The sun glints off it a little; its own light is red.
+    let lamp = pixel(&picture, 64, 64);
+    assert!(lamp[0] == 255 && lamp[1] < 40 && lamp[2] < 40, "{lamp:?}");
     // Linear 0.5, 0.25 and 1 as screens show them.
     let sign = pixel(&picture, 128, 64);
     assert!(sign.iter().zip([188u8, 137, 255]).all(|(&a, b)| a.abs_diff(b) <= 2), "{sign:?}");
@@ -189,5 +193,64 @@ fn a_normal_map_turns_the_light_and_a_wrong_material_is_refused() {
     let camera = Camera::looking_at([0.0, 3.0, 2.0], [0.0; 3], 60.0);
     let refused = offscreen.capture(&picture, &camera, SIZE, Look::Lit).unwrap_err();
     assert_eq!(refused.code(), "render.bad_material");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+/// A wide white floor, seen from high in the south, under `sun` and `lamps` with `things` on it.
+fn lit_floor(offscreen: &mut Offscreen, things: Vec<Thing>, sun: Sun, lamps: Vec<Lamp>) -> Capture {
+    let mut all = floor_of(Material::default());
+    all.extend(things);
+    let snapshot = Snapshot { things: all, sun, lamps, ..Snapshot::default() };
+    let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+    let camera = Camera::looking_at([0.0, 14.0, 0.01], [0.0, 0.0, 0.0], 60.0);
+    offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture")
+}
+
+/// The red of the floor at a place on it, in m from the middle of the picture.
+fn floor_at(capture: &Capture, x: f32, z: f32) -> u8 {
+    // From 14 m up, 60 degrees across 256 pixels: 15.8 pixels to the metre.
+    let pixels = 256.0 / (2.0 * 14.0 * 30.0_f32.to_radians().tan());
+    pixel(capture, (128.0 + x * pixels) as u32, (64.0 + z * pixels) as u32)[0]
+}
+
+fn block(position: [f64; 3], size: [f32; 3]) -> Thing {
+    let mut one = thing(7, position, 1.0, [0.8; 3]);
+    one.scale = valkyrie_core::Vec3::from_array(size);
+    one
+}
+
+#[test]
+fn the_sun_casts_shadows_that_soften_with_distance() {
+    let mut offscreen = open();
+    // The sun stands 45 degrees high in the east, wide, so that its edges are soft.
+    let sun = Sun { towards: [1.0, 1.0, 0.0], softness: 0.15, ..Sun::default() };
+    let wall = block([1.0, 1.5, 0.0], [0.5, 3.0, 4.0]);
+    let picture = lit_floor(&mut offscreen, vec![wall], sun, Vec::new());
+    // The wall throws its shadow 3 m to the west; east of it the floor is in the sun.
+    let (shaded, sunny) = (floor_at(&picture, -1.0, 0.0), floor_at(&picture, 3.0, 0.0));
+    assert!(sunny > shaded + 80, "{shaded} {sunny}");
+    // Where the shadow ends, far from what casts it, there are in-between values.
+    let edge: Vec<u8> = (0..16).map(|i| floor_at(&picture, -2.2 - i as f32 * 0.1, 0.0)).collect();
+    let between = edge.iter().filter(|&&v| v > shaded + 20 && v < sunny - 20).count();
+    assert!(between >= 3, "{shaded} {sunny} {edge:?}");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn a_lamp_lights_what_it_sees_and_its_own_glow_is_not_in_the_way() {
+    let mut offscreen = open();
+    let night = Sun { colour: [0.0; 3], ..Sun::default() };
+    let lamp = Lamp { position: [0.0, 1.5, 0.0], colour: [1.0; 3], strength: 4.0, reach: 8.0, size: 0.1 };
+    // A bulb that glows where the lamp is, and a wall to the east of it.
+    let mut bulb = thing(8, [0.0, 1.5, 0.0], 0.4, [0.0; 3]);
+    bulb.shape = Shape::Ball;
+    bulb.material = Material { glow: [1.0; 3], ..Material::default() };
+    let wall = block([2.0, 1.0, 0.0], [0.3, 2.0, 4.0]);
+    let picture = lit_floor(&mut offscreen, vec![bulb, wall], night, vec![lamp]);
+    let (west, behind, far) =
+        (floor_at(&picture, -3.0, 0.0), floor_at(&picture, 3.0, 0.0), floor_at(&picture, -7.6, 0.0));
+    assert!(west > behind + 30, "lit {west}, behind the wall {behind}");
+    // Past its reach only the light from all round is left, as behind the wall.
+    assert!(west > far + 30 && far.abs_diff(behind) < 12, "{west} {behind} {far}");
     assert!(offscreen.messages().unwrap().is_empty());
 }

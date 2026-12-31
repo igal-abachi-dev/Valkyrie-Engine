@@ -13,6 +13,7 @@ struct Constants
     uint colour;
     uint extra;
     // direct
+    uint world; // what rays are traced through
     uint sun_light;
     uint lamp_light;
     uint raw; // the share of each that got through in this frame's ray
@@ -73,7 +74,7 @@ void direct(uint3 id : SV_DispatchThreadID)
     p.f0 = lerp(0.04, albedo, extra.r);
     p.rough = colour.a;
     float3 from = lifted(p.position, p.normal, distance);
-    RaytracingAccelerationStructure world = ResourceDescriptorHeap[s.scene];
+    RaytracingAccelerationStructure world = ResourceDescriptorHeap[c.world];
 
     float2 reached = 1;
     float3 toward = normalize(s.sun_towards.xyz);

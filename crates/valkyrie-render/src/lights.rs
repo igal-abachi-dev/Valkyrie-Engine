@@ -26,6 +26,72 @@ impl Default for Sun {
     }
 }
 
+/// What the sky is like, beside where the sun stands.
+///
+/// ```
+/// let overcast = valkyrie_render::Sky { clouds: 0.9, ..Default::default() };
+/// assert_eq!(overcast.night, 0.0);
+/// ```
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Sky {
+    /// 0 by day to 1 in the dead of night: stars and a moon come out, and the air is dark.
+    pub night: f32,
+    /// How much of the sky clouds cover, 0 to 1.
+    pub clouds: f32,
+    /// How thick the air is near the ground: the share of light lost in each m at height 0.
+    /// 0.0002 is a clear day by the sea.
+    pub fog: f32,
+    /// Seconds since the start, which clouds and waves move by.
+    pub seconds: f32,
+}
+
+impl Default for Sky {
+    fn default() -> Sky {
+        Sky { night: 0.0, clouds: 0.3, fog: 0.0002, seconds: 0.0 }
+    }
+}
+
+/// How high the sun stands at noon, as a share of straight up, and the hours of dawn and dusk.
+const DAWN: f32 = 6.0;
+const DUSK: f32 = 18.0;
+
+fn between(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The sun and how far into night it is at an hour of the day, 0 to 24: it rises in the east at
+/// 6, stands in the south at noon and sets in the west at 18. In the night the moon takes its
+/// place, much dimmer. Nothing jumps as the hour moves on.
+///
+/// ```
+/// let (noon, night) = valkyrie_render::daylight(12.0);
+/// assert!(noon.towards[1] > 0.8 && night == 0.0);
+/// let (moon, night) = valkyrie_render::daylight(0.0);
+/// assert!(moon.colour[0] < noon.colour[0] * 0.1 && night == 1.0);
+/// ```
+pub fn daylight(hour: f32) -> (Sun, f32) {
+    let hour = if hour.is_finite() { hour.rem_euclid(24.0) } else { 12.0 };
+    // Half a turn from dawn to dusk, the other half through the night.
+    let turn = (hour - DAWN) / (DUSK - DAWN) * std::f32::consts::PI;
+    let (height, east) = (turn.sin(), turn.cos());
+    let night = between(0.08, -0.16, height);
+    // The sun fades out as it goes under, and only then does the moon take its place from the
+    // other side: where one hands over to the other, neither shines.
+    let sun_up = height > -0.1;
+    let (towards, colour, softness) = if sun_up {
+        let low = between(0.35, -0.02, height);
+        let strength = between(-0.1, 0.12, height);
+        let colour = [0.95, 0.90 - 0.42 * low, 0.82 - 0.62 * low].map(|c| c * strength);
+        ([east, height.max(0.02), 0.45], colour, 0.012)
+    } else {
+        let strength = between(-0.1, -0.3, height);
+        let colour = [0.045, 0.06, 0.11].map(|c| c * strength);
+        ([-east, (-height).max(0.02), 0.45], colour, 0.02)
+    };
+    (Sun { towards, colour, softness }, night)
+}
+
 /// A small light that shines all round, such as a street lamp.
 ///
 /// ```
@@ -58,12 +124,16 @@ shader_struct! {
     pub(crate) struct Scene {
         sun_towards: [f32; 4], // w: the angle it covers
         sun_colour: [f32; 4],
-        sky: [f32; 4],    // what is seen where there is nothing
-        around: [f32; 4], // light from all round
+        around: [f32; 4], // light from all round, until light bounces
         grid: [f32; 4],   // the grid's north west corner seen from the eye, its cell and its cells a side
         frame_index: u32,
         has_history: u32,
-        scene: u32,
+        seconds: f32,
+        night: f32,
+        clouds: f32,
+        fog: f32,
+        eye_world: [f32; 4], // the eye's place, wrapped to 4 km, so waves and fog stand still
+        dome: u32,          // the sky as seen in each direction
         lamps: u32,
         cells: u32,
         cell_lamps: u32,
@@ -161,6 +231,21 @@ mod tests {
         let cell = |v: f32| ((v + half) / CELL) as usize;
         let [first, count] = grid.cells[cell(z) * GRID as usize + cell(x)];
         grid.list[first as usize..][..count as usize].to_vec()
+    }
+
+    #[test]
+    fn the_day_passes_without_a_jump() {
+        let mut before = daylight(0.0);
+        for step in 1..=2400 {
+            let now = daylight(step as f32 * 0.01);
+            for i in 0..3 {
+                assert!((now.0.colour[i] - before.0.colour[i]).abs() < 0.02, "at {step}");
+            }
+            assert!((now.1 - before.1).abs() < 0.02, "at {step}");
+            before = now;
+        }
+        assert!(daylight(9.0).0.towards[0] > 0.0 && daylight(15.0).0.towards[0] < 0.0);
+        assert!(daylight(17.7).0.colour[2] < daylight(12.0).0.colour[2] * 0.5);
     }
 
     #[test]

@@ -183,8 +183,16 @@ mod tests {
 
     #[test]
     fn the_shaders_declarations_are_those_made_from_these() {
-        let structures =
-            [Vertex::hlsl(), Cluster::hlsl(), Placed::hlsl(), View::hlsl(), Frame::hlsl(), MaterialRow::hlsl(), Scene::hlsl(), LampRow::hlsl()];
+        let structures = [
+            Vertex::hlsl(),
+            Cluster::hlsl(),
+            Placed::hlsl(),
+            View::hlsl(),
+            Frame::hlsl(),
+            MaterialRow::hlsl(),
+            Scene::hlsl(),
+            LampRow::hlsl(),
+        ];
         let made = header("frame", &structures);
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/shaders/frame.hlsli");
         if std::env::var_os("VALKYRIE_BLESS").is_some() {

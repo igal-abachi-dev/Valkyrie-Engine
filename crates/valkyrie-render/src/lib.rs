@@ -57,7 +57,7 @@ mod visibility;
 pub use camera::{Camera, Instance};
 pub use compare::{Comparison, Tolerance, compare};
 pub use image::Image;
-pub use lights::{Lamp, Sun};
+pub use lights::{Lamp, Sky, Sun, daylight};
 pub use material::{Material, TEXTURE_LARGEST, TextureId, TextureKind};
 pub use mesh::{CLUSTER_TRIANGLES, CLUSTER_VERTICES, Cluster, MeshId, MeshRange, Meshes, Vertex};
 pub use overlay::{Line, Note};

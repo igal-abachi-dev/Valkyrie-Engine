@@ -4,8 +4,8 @@
 //!
 //! Time is passed in and never read here.
 
-use crate::{Lamp, Material, Sun};
 use crate::{Camera, Instance, Shape, Shapes};
+use crate::{Lamp, Material, Sky, Sun};
 use crate::{Line, Note};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
@@ -73,6 +73,8 @@ pub struct Snapshot {
     pub sun: Sun,
     /// The lamps, wherever they are.
     pub lamps: Vec<Lamp>,
+    /// The sky, the air and the time they move by.
+    pub sky: Sky,
 }
 
 /// What to draw in one picture.
@@ -98,6 +100,8 @@ pub struct Picture {
     pub sun: Sun,
     /// The lamps, wherever they are.
     pub lamps: Vec<Lamp>,
+    /// The sky, the air and the time they move by.
+    pub sky: Sky,
 }
 
 /// Blends two ticks into a picture and remembers where each thing was drawn, so that motion is
@@ -174,6 +178,7 @@ impl Blender {
         picture.lines.clone_from(&newer.lines);
         picture.notes.clone_from(&newer.notes);
         picture.sun = newer.sun;
+        picture.sky = newer.sky;
         picture.lamps.clone_from(&newer.lamps);
         picture
     }

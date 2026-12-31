@@ -13,6 +13,7 @@ struct Constants
     uint indices;
     uint ids;
     uint materials;
+    uint scene;
     uint colour;
     uint normal;
     uint extra;
@@ -23,6 +24,27 @@ ConstantBuffer<Constants> c : register(b0);
 SamplerState repeating : register(s0);
 
 static const uint NONE = 0xffffffff;
+
+// The slope of a few crossing waves; the small ones die away where a pixel is wider than they are.
+float3 wave_normal(float2 p, float seconds, float height, float pixel)
+{
+    // Whole numbers of waves in 4096 m each way, so that nothing jumps where the place wraps.
+    // Lengths of 17, 9, 4.7, 2.3 and 1.1 m.
+    static const float3 WAVES[5] = { float3(224, 89, 1.0), float3(282, -355, 0.6), float3(-270, 828, 0.35),
+                                     float3(1763, -196, 0.22), float3(-3128, -2011, 0.12) };
+    float2 slope = 0;
+    for (uint k = 0; k < 5; k++)
+    {
+        float3 w = WAVES[k];
+        float2 wave = w.xy * (6.2831853 / 4096);
+        float number = length(wave);
+        float speed = sqrt(9.81 * number);
+        float phase = dot(wave, p) - seconds * speed;
+        float fade = saturate(6.2831853 / (number * 4 * pixel) - 0.25);
+        slope += wave * cos(phase) * w.z * height * 0.35 * fade;
+    }
+    return normalize(float3(-slope.x, 1, -slope.y));
+}
 
 uint hash(uint v)
 {
@@ -169,6 +191,15 @@ void surfaces(uint3 id : SV_DispatchThreadID)
         }
     }
 
+    if (m.waves > 0 && face.y > 0.7)
+    {
+        StructuredBuffer<Scene> scenes = ResourceDescriptorHeap[c.scene];
+        Scene s = scenes[0];
+        float2 place_of = at[0].xz + s.eye_world.xz;
+        normal = wave_normal(place_of, s.seconds, m.waves, seen_at * 2 * length(f.view.right.xyz) / f.width);
+        roughness = max(roughness * 0.1, 0.02);
+    }
+
     float3 glow = m.glow;
     if (m.vary > 0)
     {
@@ -180,7 +211,7 @@ void surfaces(uint3 id : SV_DispatchThreadID)
 
     out_colour[id.xy] = float4(sqrt(saturate(colour)), saturate(roughness));
     out_normal[id.xy] = pack_normal(normal);
-    out_extra[id.xy] = float4(saturate(metal), saturate(open_sky), m.unlit, 0);
+    out_extra[id.xy] = float4(saturate(metal), saturate(open_sky), m.unlit, m.waves > 0);
     out_glow[id.xy] = float4(glow, 0);
     out_distance[id.xy] = seen_at;
 }

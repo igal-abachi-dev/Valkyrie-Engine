@@ -38,7 +38,7 @@ pub use live::{Live, Pace, Ticking};
 pub use play::{Play, Playable, Played};
 pub use tuning::{Tunable, TunedValue, Tuning};
 pub use valkyrie_render::{Camera, Capture, Image, Look, Snapshot};
-pub use view::{Material, Model, Viewpoint, snapshot};
+pub use view::{Daylight, Light, Material, Model, Viewpoint, snapshot};
 pub mod pipe;
 
 /// Runs a game in a window until it is closed, or until [`Play::ticks`] have run.
@@ -355,6 +355,8 @@ impl Engine {
         world.register::<Model>().map_err(|e| vec![e])?;
         world.register::<Viewpoint>().map_err(|e| vec![e])?;
         world.register::<Material>().map_err(|e| vec![e])?;
+        world.register::<Light>().map_err(|e| vec![e])?;
+        world.register::<Daylight>().map_err(|e| vec![e])?;
         game.register(&mut world).map_err(|e| vec![e])?;
         if let Some(source) = &settings.scene {
             let (scene, prefabs) = source.documents()?;

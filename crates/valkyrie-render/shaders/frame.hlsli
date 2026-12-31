@@ -76,18 +76,23 @@ struct MaterialRow
     float tile;
     float vary;
     uint unlit;
+    float waves;
 };
 
 struct Scene
 {
     float4 sun_towards;
     float4 sun_colour;
-    float4 sky;
     float4 around;
     float4 grid;
     uint frame_index;
     uint has_history;
-    uint scene;
+    float seconds;
+    float night;
+    float clouds;
+    float fog;
+    float4 eye_world;
+    uint dome;
     uint lamps;
     uint cells;
     uint cell_lamps;

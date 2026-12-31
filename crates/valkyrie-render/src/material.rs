@@ -61,6 +61,9 @@ pub struct Material {
     pub vary: f32,
     /// Shown in its own colour and glow, lit by nothing, as a drawn line or a screen is.
     pub unlit: bool,
+    /// Water: how high its waves are, in m, 0 to 2. 0 is not water. Its colour is that of the
+    /// deep; where it is shallow it foams.
+    pub waves: f32,
 }
 
 impl Default for Material {
@@ -76,6 +79,7 @@ impl Default for Material {
             tile: 0.0,
             vary: 0.0,
             unlit: false,
+            waves: 0.0,
         }
     }
 }
@@ -103,6 +107,7 @@ impl Material {
         within("metal", &[self.metal], 0.0, 1.0)?;
         within("glow", &self.glow, 0.0, 1000.0)?;
         within("vary", &[self.vary], 0.0, 1.0)?;
+        within("waves", &[self.waves], 0.0, 2.0)?;
         if self.tile != 0.0 {
             within("tile", &[self.tile], 0.01, 1000.0)?;
         }
@@ -110,14 +115,15 @@ impl Material {
     }
 
     /// What tells two materials apart, so that each is written for the card once.
-    pub(crate) fn key(&self) -> [u32; 14] {
+    pub(crate) fn key(&self) -> [u32; 15] {
         let [r, g, b] = self.colour.map(f32::to_bits);
         let [x, y, z] = self.glow.map(f32::to_bits);
         let map = |m: Option<TextureId>| m.map_or(u32::MAX, |id| id.0);
         let numbers = [self.roughness, self.metal, self.tile, self.vary].map(f32::to_bits);
         let [rough, metal, tile, vary] = numbers;
         let maps = [map(self.colour_map), map(self.normal_map), map(self.surface_map)];
-        [r, g, b, rough, x, y, z, metal, maps[0], maps[1], maps[2], tile, vary, u32::from(self.unlit)]
+        let flags = [u32::from(self.unlit), self.waves.to_bits()];
+        [r, g, b, rough, x, y, z, metal, maps[0], maps[1], maps[2], tile, vary, flags[0], flags[1]]
     }
 }
 
@@ -134,6 +140,7 @@ shader_struct! {
         tile: f32,
         vary: f32,
         unlit: u32,
+        waves: f32,
     }
 }
 

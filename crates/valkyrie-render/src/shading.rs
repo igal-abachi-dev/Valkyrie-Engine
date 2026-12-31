@@ -1,16 +1,18 @@
 //! From the visibility buffer to the lit picture: what each pixel's surface is, then the light
 //! that falls on it from the sun, the lamps and all round.
 
-use crate::lights::{self, CELL, GRID, LampRow, Scene};
+use crate::lights::{self, CELL, GRID, LampRow, Scene, Sky};
 use crate::material::{self, MaterialRow};
 use crate::rays::Traced;
 use crate::{Graph, Lamp, Material, ResourceId, Seen, ShaderSet, ShaderStruct, Sun, TextureId, TextureKind};
 use valkyrie_core::{Error, Result, Vec3};
 use valkyrie_gpu::{Buffer, BufferDesc, Category, Format, Gpu, Pipeline, State, Texture, TextureDesc};
 
-/// What is seen where there is nothing, and the light from all round, until there is a sky.
-const SKY: [f32; 3] = [0.45, 0.62, 0.85];
+/// The light from all round until light bounces, beside what comes from straight up.
 const AROUND: [f32; 3] = [0.17, 0.21, 0.29];
+/// Columns and rows of the sky's picture, and in how many frames all of it is made again.
+const DOME: [u32; 2] = [512, 256];
+const DOME_FRAMES: u32 = 8;
 
 /// The screen-sized textures, two of each that the next frame reads again.
 #[derive(Clone, Copy)]
@@ -25,11 +27,13 @@ struct Targets {
     lamp_light: Texture,
     raw: Texture,
     smooth: Texture,
+    /// The light, before it is turned into what a screen shows.
+    hdr: Texture,
     picture: Texture,
 }
 
 impl Targets {
-    fn all(&self) -> [Texture; 14] {
+    fn all(&self) -> [Texture; 15] {
         let [normal, distance, history] = [self.normal, self.distance, self.history];
         [
             self.colour,
@@ -45,6 +49,7 @@ impl Targets {
             self.lamp_light,
             self.raw,
             self.smooth,
+            self.hdr,
             self.picture,
         ]
     }
@@ -77,6 +82,7 @@ impl Grown {
 /// What lights one frame.
 pub(crate) struct Lit<'a> {
     pub sun: Sun,
+    pub sky: Sky,
     pub lamps: &'a [Lamp],
     /// Where the eye is, in m.
     pub eye: [f64; 3],
@@ -89,6 +95,9 @@ pub(crate) struct Shading {
     temporal: Pipeline,
     filter: Pipeline,
     composite: Pipeline,
+    sky: Pipeline,
+    tone: Pipeline,
+    dome: Texture,
     textures: Vec<Texture>,
     materials: Grown,
     scene: Grown,
@@ -109,6 +118,9 @@ impl Shading {
             temporal: shaders.compute(gpu, "shadows over time", "direct.hlsl", "shadow_temporal")?,
             filter: shaders.compute(gpu, "shadows over space", "direct.hlsl", "shadow_filter")?,
             composite: shaders.compute(gpu, "composite", "composite.hlsl", "composite")?,
+            sky: shaders.compute(gpu, "sky", "sky.hlsl", "sky")?,
+            tone: shaders.compute(gpu, "tone", "tone.hlsl", "tone")?,
+            dome: gpu.create_texture(&TextureDesc::new("sky", DOME[0], DOME[1], Format::Rgba16Float).storage())?,
             textures: Vec::new(),
             materials: Grown::default(),
             scene: Grown::default(),
@@ -180,6 +192,7 @@ impl Shading {
                 tile: m.tile,
                 vary: m.vary,
                 unlit: u32::from(m.unlit),
+                waves: m.waves,
             }
             .put(&mut bytes);
         }
@@ -197,9 +210,8 @@ impl Shading {
             }
         }
         self.forget();
-        let mut make = |name: &str, format| {
-            gpu.create_texture(&TextureDesc::new(name, size[0], size[1], format).storage())
-        };
+        let mut make =
+            |name: &str, format| gpu.create_texture(&TextureDesc::new(name, size[0], size[1], format).storage());
         let targets = Targets {
             colour: make("surface colour", Format::Rgba8)?,
             extra: make("surface extra", Format::Rgba8)?,
@@ -211,6 +223,7 @@ impl Shading {
             lamp_light: make("lamplight", Format::Rgba16Float)?,
             raw: make("shadow rays", Format::Rg16Float)?,
             smooth: make("smooth shadows", Format::Rg16Float)?,
+            hdr: make("light", Format::Rgba16Float)?,
             picture: make("lit picture", Format::Rgba8)?,
         };
         self.targets = Some((targets, size));
@@ -248,12 +261,16 @@ impl Shading {
         let constants = Scene {
             sun_towards: wide(sun.to_array(), lit.sun.softness.max(0.0)),
             sun_colour: wide(lit.sun.colour, 0.0),
-            sky: wide(SKY, 0.0),
             around: wide(AROUND, 0.0),
             grid: [-half, -half, CELL, GRID as f32],
             frame_index: self.frames,
             has_history: u32::from(self.frames > 0),
-            scene: gpu.read_index(traced.accel)?,
+            seconds: lit.sky.seconds,
+            night: lit.sky.night.clamp(0.0, 1.0),
+            clouds: lit.sky.clouds,
+            fog: lit.sky.fog.max(0.0),
+            eye_world: [wrap(lit.eye[0]), lit.eye[1] as f32, wrap(lit.eye[2]), 0.0],
+            dome: gpu.read_index(self.dome)?,
             lamps: gpu.read_index(lamps)?,
             cells: gpu.read_index(cells)?,
             cell_lamps: gpu.read_index(cell_lamps)?,
@@ -261,6 +278,7 @@ impl Shading {
         let mut bytes = Vec::with_capacity(Scene::BYTES);
         constants.put(&mut bytes);
         let scene = self.scene.write(gpu, "scene", Scene::BYTES, &bytes)?;
+        let (first_row, row_step) = if self.frames == 0 { (0, 1) } else { (self.frames % DOME_FRAMES, DOME_FRAMES) };
         self.frames = self.frames.wrapping_add(1);
 
         let table = graph.import("materials", table);
@@ -281,33 +299,64 @@ impl Shading {
         let lamp_light = texture("lamplight", targets.lamp_light);
         let raw = texture("shadow rays", targets.raw);
         let smooth = texture("smooth shadows", targets.smooth);
+        let hdr = texture("light", targets.hdr);
+        let dome = texture("sky", self.dome);
         let picture = texture("lit picture", targets.picture);
+        let sky = self.sky;
+        let rows = DOME[1].div_ceil(row_step);
+        graph.pass("sky").reads(scene, State::ShaderRead).writes(dome, State::Storage).run(move |pass| {
+            let constants = [pass.read_index(scene)?, pass.storage_index(dome)?, first_row, row_step];
+            pass.commands.dispatch(sky, &constants, [DOME[0].div_ceil(8), rows.div_ceil(8), 1])
+        });
         let groups = [size[0].div_ceil(8), size[1].div_ceil(8), 1];
-        let mut add = |name: &str, pipeline: Pipeline, reads: &[ResourceId], writes: &[ResourceId], also: &[ResourceId]| {
-            add_pass(graph, name, pipeline, groups, reads, writes, also);
-        };
+        let mut add =
+            |name: &str, pipeline: Pipeline, reads: &[ResourceId], writes: &[ResourceId], also: &[ResourceId]| {
+                add_pass(graph, name, pipeline, groups, reads, writes, also);
+            };
 
         // Each pass is told the resources in the order it names them: what it reads, then what it
         // writes. `also` are those it reaches through `Scene`.
-        let reads = [seen.frame, seen.placed, seen.vertices, seen.indices, seen.ids, table];
+        let reads = [seen.frame, seen.placed, seen.vertices, seen.indices, seen.ids, table, scene];
         let writes = [colour, normal, extra, glow, distance];
         add("surfaces", self.surfaces, &reads, &writes, &[]);
 
-        let also = [traced.scene, lists[0], lists[1], cell_lamps];
-        let reads = [seen.frame, scene, distance, normal, colour, extra];
+        let also = [lists[0], lists[1], cell_lamps];
+        let reads = [seen.frame, scene, distance, normal, colour, extra, traced.scene];
         add("direct light", self.direct, &reads, &[sun_light, lamp_light, raw], &also);
 
         // The smoothing passes share their list of constants with `direct`.
         let none = seen.frame;
-        let reads = [seen.frame, scene, distance, normal, none, none, none, none, raw, seen.motion, old_distance, old_normal, old_history];
+        let reads = [
+            seen.frame,
+            scene,
+            distance,
+            normal,
+            none,
+            none,
+            none,
+            none,
+            none,
+            raw,
+            seen.motion,
+            old_distance,
+            old_normal,
+            old_history,
+        ];
         add("shadows over time", self.temporal, &reads, &[history], &[]);
-        let reads = [seen.frame, scene, distance, normal, none, none, none, none, none, none, none, none, none, history];
+        let reads =
+            [seen.frame, scene, distance, normal, none, none, none, none, none, none, none, none, none, none, history];
         add("shadows over space", self.filter, &reads, &[smooth], &[]);
 
-        let reads = [seen.frame, scene, distance, normal, colour, extra, glow, sun_light, lamp_light, smooth];
-        add("composite", self.composite, &reads, &[picture], &[]);
+        let reads = [seen.frame, scene, distance, normal, colour, extra, glow, sun_light, lamp_light, smooth, dome];
+        add("composite", self.composite, &reads, &[hdr], &[]);
+        add("tone", self.tone, &[hdr], &[picture], &[]);
         Ok(picture)
     }
+}
+
+/// A place along an axis, kept small enough to be exact on the card.
+fn wrap(metres: f64) -> f32 {
+    metres.rem_euclid(4096.0) as f32
 }
 
 /// One compute pass over the screen. Its constants are the numbers of `reads` and then of
