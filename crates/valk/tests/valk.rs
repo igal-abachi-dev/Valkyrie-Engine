@@ -935,6 +935,20 @@ fn an_agent_gives_a_scene_a_look_and_changes_one_value() {
     assert_ne!(fields(&mut mcp), alone);
     assert_eq!(apply(&mut mcp, "golden_coast")["isError"], false);
     assert_eq!(fields(&mut mcp), alone);
+    // The camera and the lamps did take the recipe: its numbers, not the scene's.
+    let close = |found: &Json, wanted: &[f64]| {
+        let found: Vec<f64> = match found.as_array() {
+            Some(list) => list.iter().filter_map(Json::as_f64).collect(),
+            None => found.as_f64().into_iter().collect(),
+        };
+        found.len() == wanted.len() && found.iter().zip(wanted).all(|(a, b)| (a - b).abs() < 1e-4)
+    };
+    let camera = &alone[3][0];
+    assert!(close(&camera["FollowCamera.distance"], &[5.5]), "{camera}");
+    assert!(close(&camera["FollowCamera.shoulder"], &[0.35]), "{camera}");
+    let key = &alone[4][0];
+    assert!(close(&key["Light.colour"], &[1.0, 0.7, 0.35]), "{key}");
+    assert!(close(&key["Material.glow"], &[4.0, 2.8, 1.4]), "{key}");
 
     let sky = mcp.tool("query", json!({"with": ["Daylight"]}));
     let id = sky["structuredContent"]["items"][0]["id"].clone();
@@ -964,6 +978,81 @@ fn an_agent_gives_a_scene_a_look_and_changes_one_value() {
     let verified = mcp.tool("call", json!({"name": "verify"}));
     assert_eq!(verified["isError"], false, "{verified}");
 
+    // A grade with a reach is a place's own and survives, even on the look entity; of the grades
+    // that hold everywhere only the recipe's is left.
+    let held = mcp.tool("query", json!({"with": ["Grade"]}));
+    let held = held["structuredContent"]["items"][0]["id"].clone();
+    let local = json!([
+        {"op": "set", "id": held, "field": "Grade.reach", "value": 5.0},
+        {"op": "set", "id": held, "field": "Grade.saturation", "value": 0.2},
+        {"op": "spawn", "id": "00000000000000a1", "components": {"Grade": {"saturation": 1.9}}},
+        {"op": "spawn", "id": "00000000000000a2", "components": {"Grade": {"saturation": 1.7}}}]);
+    assert_eq!(mcp.tool("edit", json!({"commands": local}))["isError"], false);
+    assert_eq!(apply(&mut mcp, "golden_coast")["isError"], false);
+    let grades = mcp.tool("query", json!({"with": ["Grade"], "fields": ["Grade.reach", "Grade.saturation"]}));
+    let grades = grades["structuredContent"]["items"].as_array().cloned().unwrap_or_default();
+    let mut found: Vec<(f64, f64)> = (grades.iter())
+        .map(|g| (g["Grade.reach"].as_f64().unwrap(), g["Grade.saturation"].as_f64().unwrap()))
+        .collect();
+    found.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!((found[0].1 - 1.25).abs() < 1e-4 && found[0].0 == 0.0, "{found:?}");
+    assert!(found[1].0 == 5.0 && (found[1].1 - 0.2).abs() < 1e-4, "{found:?}");
+
     let wrong = apply(&mut mcp, "disco");
     assert_eq!(wrong["structuredContent"]["errors"][0]["code"], "api.bad_argument", "{wrong}");
+}
+
+/// Each look on the shared scene, against the picture that was accepted for it in `tests/images/`.
+/// `cargo xtask pictures --accept` writes them anew.
+#[cfg(windows)]
+#[test]
+fn the_looks_are_as_accepted() {
+    use valkyrie_render::{Image, Tolerance, compare};
+    let dir = folder("look_pictures");
+    let images = repository().join("tests/images");
+    let scene = images.join("looks.valk");
+    let accept = std::env::var("VALKYRIE_ACCEPT_PICTURES").is_ok_and(|v| v == "1");
+    let every = [
+        "torch_woods",
+        "grey_town",
+        "neon_rain",
+        "candle_house",
+        "raw_concrete",
+        "golden_coast",
+        "ink_rain",
+        "painted_dream",
+        "smoke_front",
+    ];
+    let mut wrong = Vec::new();
+    for recipe in every {
+        let turns = json!([
+            {"tool": "edit", "args": {"commands": [{"op": "call", "name": "look", "args": {"recipe": recipe}}]}},
+            {"tool": "step", "args": {"ticks": 30}},
+            {"tool": "render_capture", "args": {"width": 640, "height": 360, "labels": 0,
+                                                "path": format!("{recipe}.png")}}]);
+        let script = dir.join(format!("{recipe}.json"));
+        std::fs::write(&script, json!({"title": recipe, "turns": turns}).to_string()).unwrap();
+        let run = valk(&dir, &["script", script.to_str().unwrap(), "--scene", scene.to_str().unwrap()]);
+        assert!(run.status.success(), "{recipe}: {}{}", text(&run), String::from_utf8_lossy(&run.stderr));
+        let read = |path: PathBuf| {
+            let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            Image::from_png(&bytes).unwrap()
+        };
+        let found = read(dir.join(format!("{recipe}.png")));
+        let accepted = images.join(format!("look-{recipe}.png"));
+        if accept {
+            std::fs::write(&accepted, found.to_png()).unwrap();
+        }
+        let result = compare(&read(accepted), &found, Tolerance::default()).unwrap();
+        if !result.same {
+            std::fs::write(dir.join(format!("{recipe}-difference.png")), result.difference.to_png()).unwrap();
+            wrong.push(format!("{recipe}: {} of the pixels differ, by up to {}", result.share, result.largest));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{wrong:#?}\nthe new pictures and differences are in {}; if meant, `cargo xtask pictures --accept`",
+        dir.display()
+    );
 }

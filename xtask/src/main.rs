@@ -45,8 +45,15 @@ fn main() {
 
 /// Writes the reference pictures anew. The check itself is a test, so `check` runs it.
 fn accept_pictures() -> util::Result {
-    let mut command = std::process::Command::new("cargo");
-    command.current_dir(util::root()).args(["test", "-q", "-p", "valkyrie-engine", "--test", "references"]);
-    command.env("VALKYRIE_ACCEPT_PICTURES", "1");
-    util::run(&mut command, "see the test's message")
+    let tests: [&[&str]; 2] = [
+        &["-p", "valkyrie-engine", "--test", "references"],
+        &["-p", "valk", "--test", "valk", "--", "the_looks_are_as_accepted"],
+    ];
+    for test in tests {
+        let mut command = std::process::Command::new("cargo");
+        command.current_dir(util::root()).args(["test", "-q"]).args(test);
+        command.env("VALKYRIE_ACCEPT_PICTURES", "1");
+        util::run(&mut command, "see the test's message")?;
+    }
+    Ok(())
 }

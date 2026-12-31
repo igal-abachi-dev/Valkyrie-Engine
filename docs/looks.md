@@ -19,9 +19,9 @@ The names are `torch_woods`, `grey_town`, `neon_rain`, `candle_house`, `raw_conc
 order. A recipe writes:
 
 - the sky (`Daylight`), the grade that holds everywhere and the `Lens`, each as a whole, so that
-  nothing of an earlier look stays. How long a day takes is kept, and a `Grade` with a `reach`
-  is left alone;
-- the distance, height, pitch, shoulder and angle of every `FollowCamera`;
+  nothing of an earlier look stays. How long a day takes is kept. A `Grade` with a `reach` is
+  left alone; if several grades hold everywhere, one is written and the others are taken away;
+- the distance, height, pitch, shoulder, angle and widening with speed of every `FollowCamera`;
 - the colour of each lamp named `key`, `fill` or `accent`, and of its own glow. Name your lamps
   so, and leave the others as they are.
 

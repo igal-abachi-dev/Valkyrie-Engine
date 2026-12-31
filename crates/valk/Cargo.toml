@@ -18,6 +18,9 @@ valkyrie-vehicle.workspace = true
 valkyrie-script.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+valkyrie-render.workspace = true
+
 [lints]
 workspace = true
 

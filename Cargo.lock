@@ -986,6 +986,7 @@ dependencies = [
  "valkyrie-ecs",
  "valkyrie-engine",
  "valkyrie-physics",
+ "valkyrie-render",
  "valkyrie-scene",
  "valkyrie-script",
  "valkyrie-vehicle",

@@ -23,6 +23,32 @@ ConstantBuffer<Constants> c : register(b0);
 
 // Things met beyond these are not drawn.
 static const uint MOST_LAYERS = 4;
+// Lamps of a place beyond these do not light them.
+static const uint MOST_LAMPS = 16;
+
+// The lamps of the place, each asked whether it can be seen. No chance takes part: nothing
+// smooths this pass over time, so it must not be noisy.
+float3 lamps_at(Scene s, RaytracingAccelerationStructure world, float3 position, float3 from, float3 normal)
+{
+    StructuredBuffer<uint2> cells = ResourceDescriptorHeap[s.cells];
+    StructuredBuffer<uint> listed = ResourceDescriptorHeap[s.cell_lamps];
+    StructuredBuffer<LampRow> lamps = ResourceDescriptorHeap[s.lamps];
+    uint2 cell = cell_of(s, cells, position);
+    float3 sum = 0;
+    for (uint k = 0; k < min(cell.y, MOST_LAMPS); k++)
+    {
+        LampRow lamp = lamps[listed[cell.x + k]];
+        float3 to;
+        float3 light = lamp_light(lamp, position, to) * saturate(dot(normal, to));
+        if (!any(light > 0))
+            continue;
+        float3 way = lamp.position - from;
+        float length_of = length(way);
+        if (sees(world, from, way / length_of, length_of - 0.02, MASK_LAMP))
+            sum += light;
+    }
+    return sum;
+}
 
 [numthreads(8, 8, 1)]
 void see_through(uint3 id : SV_DispatchThreadID)
@@ -108,12 +134,16 @@ void see_through(uint3 id : SV_DispatchThreadID)
         float3 lit = albedo;
         if (m.unlit == 0)
         {
-            // By the sun where it reaches, and by the sky.
+            // By the sun where it reaches, by the lamps there, and by the sky, of which a roof
+            // overhead leaves a fifth.
+            float3 from_hit = lifted(point_hit, normal, at);
             float3 toward = normalize(s.sun_towards.xyz);
             float facing = dot(normal, toward);
-            lit = albedo * sky_at(dome, float3(0, 1, 0)).rgb * (0.1 + 0.05 * normal.y);
-            if (facing > 0 && any(s.sun_colour.rgb > 0) && sees(world, lifted(point_hit, normal, at), toward, 2000, MASK_ALL))
+            float open = sees(world, from_hit, float3(0, 1, 0), 500, MASK_ALL) ? 1.0 : 0.2;
+            lit = albedo * sky_at(dome, float3(0, 1, 0)).rgb * (0.1 + 0.05 * normal.y) * open;
+            if (facing > 0 && any(s.sun_colour.rgb > 0) && sees(world, from_hit, toward, 2000, MASK_ALL))
                 lit += albedo * s.sun_colour.rgb * facing;
+            lit += albedo * lamps_at(s, world, point_hit, from_hit, normal);
         }
         lit += m.glow;
         light[count] = through_air(f, s, dome, uv, ray, at / length(ray), lit, m.unlit == 0) * alpha;

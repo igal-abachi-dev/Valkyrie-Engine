@@ -7,7 +7,7 @@
 use crate::error::{Error, Result};
 
 /// The version of the boundary. It changes when bytes are laid out differently.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// The type of a field, as far as plain data goes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -1540,11 +1540,13 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 - Time from frame to frame is close to the slower of the two sides, not their sum.
 
 **Delay in `valk play` (2026-12-31):** `valk play` ticks and draws on one thread, not the threaded path
-measured below. It held the picture back as if it had to wait for ticks that were already done: 22.5 to
-34.3 ms behind, 64.7 ms for the slowest 1% (five runs of the demo, hidden window, 900 ticks each). It
-now draws one tick behind: 16.7 ms, typical and slowest 1%, five runs. Not measured: from key to light
-on the screen, which needs a camera or PresentMon; one frame queued on the card instead of two. The
-threaded path is as before.
+measured below. It held the picture back as if it had to wait for ticks that were already done. How far
+the shown time was behind the time the loop read the clock: 22.5 to 34.3 ms, 64.7 ms for the slowest
+1% (five runs of the demo, hidden window, 900 ticks each). It now draws one tick behind, 16.7 ms by
+construction, so the difference is what was saved. Neither figure holds the time of the tick and the
+drawing themselves. Not measured: from key to light on the screen, which needs a camera or PresentMon;
+one frame queued on the card instead of two. The threaded path is as before. No test guards the
+window loop's own two lines.
 
 **Result:** Frame to frame is the card's work plus about 0.2 ms, whatever a tick costs: 14.5 ms with a 12 ms tick and 14.5 ms of card work, 16.5 ms with a 4 ms tick. Five runs, figures in `spikes.md`. Press to finished picture is 40 to 114 ms, much more than the plan assumed; bringing it down is not done. Without a window.
 
@@ -1872,8 +1874,10 @@ up to six times these, because the card lowers its clock while it waits.
 
 **So far (2026-12-31):** what is see-through (`Material.opacity` below 1) is left out of the visibility
 buffer, and a pass that sends one ray a pixel lays up to four such things over the finished light, so
-nothing has to be sorted. Glass tints, and reflects its surroundings where it is smooth. Skid marks use
-it too, with soft edges. Not done: it casts no shadow; a lit picture and `render_pick` name what is
+nothing has to be sorted. Glass tints, is lit by the sun, the lamps of its place and the sky (a fifth
+of the sky under a roof), and reflects its surroundings where it is smooth. Skid marks use it too, with
+soft edges. Not done: it casts no shadow; it gets no bounced light; it is not seen in mirrors, wet roads
+or bounced light, and what glows and is see-through lights nothing; a lit picture and `render_pick` name what is
 behind it; its own movement is not in the motion picture, so glass on a moving car may trail when
 upscaled; its cost is not measured. Cut-out textures (8.1) are not started.
 
@@ -2187,7 +2191,7 @@ to 1 degree; a cut between eyes was drawn half way. A rig that cannot be worked 
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valk`, docs | M6-15, M6-16, M6-18, M6-19, M6-22 | You | Claude |
+| Story | High | Done | M | `valk`, docs | M6-15, M6-16, M6-18, M6-19, M6-22 | You | Claude |
 
 **What:** As an agent, I give a new game a mood with one command, then change it. See `docs/looks.md`.
 
@@ -2202,8 +2206,9 @@ to 1 degree; a cut between eyes was drawn half way. A rig that cannot be worked 
 - Each recipe has an accepted picture.
 
 **Result (2026-12-31):** `call look` in `valk`, with the nine recipes as data in `looks.json`. A test
-applies each, changes one value, and checks that a look leaves nothing of the one before. **Waiting
-for you:** look at the nine pictures; accepted pictures are stored only on your yes.
+applies each, changes one value, and checks that a look leaves nothing of the one before. You
+accepted the nine pictures; they are `tests/images/look-*.png`, and a test draws each look again and
+compares. It was started before the tasks it depends on were Done, which the rules do not allow.
 
 
 ## M7. Assets and streaming

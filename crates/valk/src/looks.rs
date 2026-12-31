@@ -11,6 +11,7 @@ use valkyrie_scene::{Raw, describe};
 const RECIPES: &str = include_str!("looks.json");
 
 /// The entity a recipe writes the sky, grade and lens to, when the scene has none of its own.
+/// The IDs after it are used when it holds a grade with a reach.
 const LOOK: u64 = 0x6c6f_6f6b_0000_0001;
 
 fn recipes() -> Map<String, Json> {
@@ -35,7 +36,8 @@ fn holders(world: &World, component: &str, field: &str) -> valkyrie_core::Result
 /// The commands that give the World the look named `recipe`.
 ///
 /// The sky (`Daylight`), the grade that holds everywhere and the `Lens` are replaced as wholes,
-/// so that nothing of an earlier look stays; how long a day takes is kept. Every `FollowCamera`
+/// so that nothing of an earlier look stays; how long a day takes is kept, and grades with a
+/// reach are left alone. Every `FollowCamera`
 /// takes the recipe's rig, and lamps named `key`, `fill` or `accent` take its colours, as does
 /// their own glow if they have one.
 pub fn look(world: &World, args: &Values) -> valkyrie_core::Result<Vec<Command>> {
@@ -52,31 +54,44 @@ pub fn look(world: &World, args: &Values) -> valkyrie_core::Result<Vec<Command>>
     let look = StableId::new(LOOK);
 
     let sky = holders(world, "Daylight", "day_minutes")?.into_iter().next();
-    // A grade with a reach is a place's own and is left alone.
-    let everywhere = holders(world, "Grade", "reach")?.into_iter().find(|(_, reach)| reach.as_f64() == Some(0.0));
     let lens = holders(world, "Lens", "exposure")?.into_iter().next();
-    let parts = [("Daylight", sky.clone()), ("Grade", everywhere), ("Lens", lens)];
+    // Grades that hold everywhere are laid on in the order of their IDs, each wholly over the one
+    // before: the last is written and the others are taken away. One with a reach is a place's own.
+    let grades = holders(world, "Grade", "reach")?;
+    let mut everywhere: Vec<StableId> =
+        grades.iter().filter(|(_, reach)| reach.as_f64() == Some(0.0)).map(|(id, _)| *id).collect();
+    // Without one, the look entity, or the next that has no grade of its own.
+    let spare = (LOOK..).map(StableId::new).find(|id| grades.iter().all(|(held, _)| held != id)).unwrap_or(look);
+    let parts = [
+        ("Daylight", sky.as_ref().map_or(look, |(id, _)| *id)),
+        ("Grade", everywhere.pop().unwrap_or(spare)),
+        ("Lens", lens.map_or(look, |(id, _)| id)),
+    ];
 
     let mut commands = Vec::new();
-    if parts.iter().any(|(_, held)| held.is_none()) && world.entity(look).is_none() {
-        let label = Values::from([("name".to_string(), Raw::Text("look".to_string()))]);
-        commands.push(Command::Spawn { id: Some(look), components: BTreeMap::from([("Name".to_string(), label)]) });
+    let mut made = Vec::new();
+    for (_, id) in parts {
+        if world.entity(id).is_none() && !made.contains(&id) {
+            let label = Values::from([("name".to_string(), Raw::Text("look".to_string()))]);
+            commands.push(Command::Spawn { id: Some(id), components: BTreeMap::from([("Name".to_string(), label)]) });
+            made.push(id);
+        }
     }
-    for (component, held) in parts {
-        let id = held.as_ref().map_or(look, |(id, _)| *id);
+    for (component, id) in parts {
         let mut fields = values(&recipe[component]);
         if component == "Daylight"
-            && let Some(minutes) = held.as_ref().and_then(|(_, minutes)| minutes.as_f64())
+            && let Some(minutes) = sky.as_ref().and_then(|(_, minutes)| minutes.as_f64())
         {
             fields.insert("day_minutes".to_string(), Raw::Word(minutes.to_string()));
         }
-        // The look entity may hold the component from an earlier recipe even when it was not
-        // the one chosen, such as a grade that was given a reach since.
         let there = describe(world, id).is_ok_and(|d| d.lines.iter().any(|(key, _)| has(key, component)));
         if there {
             commands.push(Command::Remove { id, component: component.to_string() });
         }
         commands.push(Command::Add { id, component: component.to_string(), values: fields });
+    }
+    for id in everywhere {
+        commands.push(Command::Remove { id, component: "Grade".to_string() });
     }
 
     for (id, _) in holders(world, "FollowCamera", "distance")? {

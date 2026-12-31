@@ -707,7 +707,9 @@ impl Shading {
             add_pass(graph, "reference picture", self.composite_reference, groups, &reads, &[hdr], &airy, &[]);
             if traced.see_through {
                 let pipeline = self.see_through;
-                add_pass(graph, "see through", pipeline, groups, &clear_reads, &[hdr], &gathering, &[]);
+                // It reads the lamps of each place and the sums of the air.
+                let waits: Vec<ResourceId> = gathering.iter().chain(&airy).copied().collect();
+                add_pass(graph, "see through", pipeline, groups, &clear_reads, &[hdr], &waits, &[]);
             }
             self.end(graph, &ending, lit.lens, number == 0, size, [0.0; 2]);
             return Ok(picture);
@@ -733,7 +735,9 @@ impl Shading {
         add_pass(graph, "composite", self.composite, groups, &reads, &[hdr], &airy, &[]);
         if traced.see_through {
             let pipeline = self.see_through;
-            add_pass(graph, "see through", pipeline, groups, &clear_reads, &[hdr], &gathering, &[]);
+            // It reads the lamps of each place and the sums of the air.
+            let waits: Vec<ResourceId> = gathering.iter().chain(&airy).copied().collect();
+            add_pass(graph, "see through", pipeline, groups, &clear_reads, &[hdr], &waits, &[]);
         }
         if let Some((into, old)) = resolved {
             let reads = [seen.frame, hdr, seen.motion, old, distance, old_distance];

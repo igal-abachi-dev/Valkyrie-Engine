@@ -117,7 +117,8 @@ impl Rays {
         let mut wanted: BTreeMap<usize, f32> = BTreeMap::new();
         for (number, instance) in instances.iter().enumerate() {
             // Drawn lines are only to be looked at.
-            if instance.material.unlit && instance.material.glow == [0.0; 3] {
+            // What can be seen through is not in the visibility buffer and is drawn by its rays.
+            if instance.material.unlit && instance.material.glow == [0.0; 3] && instance.material.opacity >= 1.0 {
                 continue;
             }
             let turned = Mat3::from_quat(instance.rotation);
