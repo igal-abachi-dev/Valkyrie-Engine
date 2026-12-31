@@ -52,6 +52,28 @@ struct Poison {
     per_second: f32,
 }
 
+/// What every game folder has before its own code: names, physics and vehicles.
+pub struct Standard {
+    /// The game folder's name.
+    pub name: String,
+}
+
+impl Game for Standard {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
+        world.register::<Name>()?;
+        valkyrie_physics::register(world)?;
+        valkyrie_vehicle::register(world)
+    }
+
+    fn systems(&self, schedule: &mut Schedule) {
+        valkyrie_physics::add_systems(schedule);
+    }
+}
+
 /// The playground.
 pub struct Playground;
 

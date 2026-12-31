@@ -26,6 +26,7 @@
 //! ```
 #![forbid(unsafe_code)]
 
+pub mod abi;
 mod clock;
 mod error;
 mod hash;

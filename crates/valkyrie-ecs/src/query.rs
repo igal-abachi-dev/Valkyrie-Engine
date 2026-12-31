@@ -77,9 +77,9 @@ pub(crate) struct PageView<'w> {
     table: u32,
     page: u32,
     entities: &'w [Entity],
-    ids: &'w [StableId],
+    pub(crate) ids: &'w [StableId],
     /// In the order of the plan; `None` for an optional component the table lacks.
-    columns: Vec<Option<ColumnRef<'w>>>,
+    pub(crate) columns: Vec<Option<ColumnRef<'w>>>,
 }
 
 /// One query and the stamp its `Changed` filters compare with.

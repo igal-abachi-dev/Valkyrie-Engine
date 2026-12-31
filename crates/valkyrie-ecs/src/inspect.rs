@@ -63,6 +63,11 @@ impl World {
                 parts.push((format!("random stream {name}"), hasher.finish()));
             }
         }
+        for (name, &number) in self.state.memories.iter().filter(|m| *m.1 != 0) {
+            let mut hasher = Hasher64::new();
+            hasher.write_u64(number);
+            parts.push((format!("memory of system {name}"), hasher.finish()));
+        }
         parts
     }
 

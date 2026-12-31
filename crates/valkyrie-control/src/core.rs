@@ -4,11 +4,14 @@
 use crate::apply::{self, Done};
 use crate::command::{Action, Command};
 use crate::journal::Op;
+use crate::journal::Reload;
 use crate::rules::{self, Failure, Memory, Rule};
+use serde_json::Value as Json;
 use std::sync::Arc;
 use valkyrie_core::{Error, IdSource, Result};
 use valkyrie_ecs::World;
 use valkyrie_engine::Engine;
+use valkyrie_engine::{Input, Tuning};
 use valkyrie_scene::Change;
 
 /// The most IDs one op may hand out.
@@ -33,6 +36,10 @@ pub(crate) struct Core {
     pub redo: Vec<Arc<Step>>,
     pub rules: Vec<Rule>,
     pub memory: Memory,
+    /// The binding and tuning files as last read.
+    pub files: (Option<String>, Option<String>),
+    /// What the last change of code could not carry over.
+    pub reported: Vec<String>,
 }
 
 /// Applies commands as one: either all of them, or the World is untouched and every error is
@@ -88,6 +95,23 @@ pub(crate) fn try_all(
 }
 
 impl Core {
+    /// New code and data files. Everything that can fail is tried before anything changes.
+    fn reload(&mut self, next: &Reload) -> Result<Vec<String>> {
+        let input = next.input.as_deref().map(Input::from_json).transpose()?.unwrap_or_default();
+        let tuning = next.tuning.as_deref().map(Tuning::from_json).transpose()?.unwrap_or_default();
+        let before = self.files.1.as_deref().map(Tuning::from_json).transpose()?.unwrap_or_default();
+        let mut report = self.engine.reload(next.game.clone())?;
+        let world = self.engine.world_mut();
+        if let Some(live) = world.resource_mut::<Tuning>() {
+            report.extend(live.adopt(&before, tuning));
+        }
+        if let Some(live) = world.resource_mut::<Input>() {
+            live.adopt(input);
+        }
+        self.files = (next.input.clone(), next.tuning.clone());
+        Ok(report)
+    }
+
     pub fn fork(&self) -> Result<Core> {
         Ok(Core {
             engine: self.engine.fork()?,
@@ -96,6 +120,8 @@ impl Core {
             redo: self.redo.clone(),
             rules: self.rules.clone(),
             memory: self.memory.clone(),
+            files: self.files.clone(),
+            reported: Vec::new(),
         })
     }
 
@@ -112,6 +138,10 @@ impl Core {
         };
         let nothing = || (step("", "", Vec::new(), (before, before), None), Vec::new());
         match op {
+            Op::Written(written) => {
+                let read = self.read(written).map_err(|e| vec![e])?;
+                self.play(actions, &read)
+            }
             Op::Apply { by, label, commands } => {
                 let done = batch(self.engine.world_mut(), &mut self.ids, actions, commands)?;
                 let stamps = (before, self.engine.world().change_stamp());
@@ -160,6 +190,10 @@ impl Core {
                 }
                 Ok(nothing())
             }
+            Op::Reload(next) => {
+                self.reported = self.reload(next).map_err(|e| vec![e])?;
+                Ok(nothing())
+            }
             Op::Rebuild => {
                 self.engine.world_mut().drop_caches();
                 Ok(nothing())
@@ -176,6 +210,22 @@ impl Core {
                 Ok(nothing())
             }
         }
+    }
+
+    /// An op of a journal file, read with the components there are now.
+    fn read(&self, written: &Json) -> Result<Op> {
+        let world = self.engine.world();
+        if !written["rule"].is_null() {
+            return Ok(Op::Rule(Rule::from_json(world, &written["rule"])?));
+        }
+        let bad = |what: &str| {
+            let message = format!("the journal cannot be read: {what}");
+            Error::new("api.bad_journal", message, "record the journal again")
+        };
+        let text = |key: &str| written[key].as_str().map(String::from).ok_or_else(|| bad("a string is missing"));
+        let commands = written["commands"].as_array().ok_or_else(|| bad("an op is of no kind"))?;
+        let commands = commands.iter().map(|c| Command::from_json(world, &[], c)).collect::<Result<_>>()?;
+        Ok(Op::Apply { by: text("by")?, label: text("label")?, commands })
     }
 
     /// Checks `rules` from here on. A rule that is the same as before keeps counting.

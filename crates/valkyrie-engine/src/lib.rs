@@ -21,7 +21,19 @@
 //! ```
 #![deny(unsafe_code)]
 
+mod capture;
 #[cfg(windows)]
+mod input;
+mod live;
+mod tuning;
+mod view;
+
+pub use capture::{Photo, Shot};
+pub use input::{ActionState, Binding, Input};
+pub use live::{Live, Pace, Ticking};
+pub use tuning::{Tunable, TunedValue, Tuning};
+pub use valkyrie_render::{Camera, Capture, Image, Look};
+pub use view::{Model, Viewpoint, snapshot};
 pub mod pipe;
 
 use std::collections::BTreeMap;
@@ -38,9 +50,10 @@ pub enum Mode {
     /// Nothing is drawn and no graphics card is needed.
     #[default]
     Null,
-    /// Pictures without a window. Not available before milestone 4.
+    /// Pictures without a window: the card is opened at start, so that a PC without one says
+    /// so at once. Ticks run as in `Null`.
     Offscreen,
-    /// A window. Not available before milestone 4.
+    /// A window. Not available yet.
     Window,
 }
 
@@ -118,11 +131,15 @@ pub struct Settings {
     pub seed: u64,
     /// The scene to load, if any.
     pub scene: Option<SceneSource>,
+    /// The text of the game's binding file (see [`Input::from_json`]), if it has one.
+    pub input: Option<String>,
+    /// The text of the game's tuning file (see [`Tuning::from_json`]), if it has one.
+    pub tuning: Option<String>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { mode: Mode::Null, tick_rate: 60, threads: 0, seed: 1, scene: None }
+        Settings { mode: Mode::Null, tick_rate: 60, threads: 0, seed: 1, scene: None, input: None, tuning: None }
     }
 }
 
@@ -136,6 +153,15 @@ pub trait Game: Send + Sync {
 
     /// Adds the systems. Called again for every fork of the engine.
     fn systems(&self, schedule: &mut Schedule);
+
+    /// Takes over a World that an earlier build of this game has been running: registers what
+    /// is new, carries changed components over by field name, and returns what could not be
+    /// carried over. Nothing already in the World is started afresh. A game that is compiled
+    /// into the program cannot be reloaded.
+    fn reload(&self, _: &mut World) -> Result<Vec<String>> {
+        let fix = "only game code loaded at run time can be changed while running";
+        Err(Error::new("engine.cannot_reload", format!("`{}` cannot be reloaded", self.name()), fix))
+    }
 
     /// The steps that bring old scene data up to date.
     fn upgrades(&self) -> Upgrades {
@@ -260,6 +286,8 @@ pub struct Engine {
     mode: Mode,
     reader: Option<Reader>,
     failed: Option<Error>,
+    #[cfg(windows)]
+    darkroom: Option<capture::darkroom::Darkroom>,
 }
 
 impl Engine {
@@ -271,8 +299,8 @@ impl Engine {
 
     /// Like [`Engine::start`], with every error.
     pub fn start_all(settings: Settings, game: Arc<dyn Game>) -> std::result::Result<Self, Vec<Error>> {
-        if settings.mode != Mode::Null {
-            let fix = "use the null mode; drawing comes in milestone 4";
+        if settings.mode == Mode::Window {
+            let fix = "use the null or the offscreen mode";
             let message = format!("the {:?} mode is not available", settings.mode);
             return Err(vec![Error::new("engine.no_such_mode", message, fix)]);
         }
@@ -285,6 +313,14 @@ impl Engine {
         world.use_pool(pool.clone());
         *world.clock_mut() = Clock::new(settings.tick_rate).map_err(|e| vec![e])?;
         valkyrie_scene::register(&mut world).map_err(|e| vec![e])?;
+        let input = settings.input.as_deref().map(Input::from_json).transpose().map_err(|e| vec![e])?;
+        let tuning = settings.tuning.as_deref().map(Tuning::from_json).transpose().map_err(|e| vec![e])?;
+        world.insert_resource(input.unwrap_or_default());
+        world.insert_resource(tuning.unwrap_or_default());
+        world.publish::<Input>().map_err(|e| vec![e])?;
+        world.publish::<Tuning>().map_err(|e| vec![e])?;
+        world.register::<Model>().map_err(|e| vec![e])?;
+        world.register::<Viewpoint>().map_err(|e| vec![e])?;
         game.register(&mut world).map_err(|e| vec![e])?;
         if let Some(source) = &settings.scene {
             let (scene, prefabs) = source.documents()?;
@@ -294,7 +330,43 @@ impl Engine {
         valkyrie_scene::propagate(&mut world).map_err(|e| vec![e])?;
         let mut schedule = schedule_of(&*game);
         schedule.build(&mut world).map_err(|e| vec![e])?;
-        Ok(Engine { world, schedule, game, pool, mode: settings.mode, reader: None, failed: None })
+        #[cfg(windows)]
+        let darkroom = match settings.mode {
+            Mode::Offscreen => Some(capture::darkroom::Darkroom::open().map_err(|e| vec![e])?),
+            _ => None,
+        };
+        Ok(Engine {
+            world,
+            schedule,
+            game,
+            pool,
+            mode: settings.mode,
+            reader: None,
+            failed: None,
+            #[cfg(windows)]
+            darkroom,
+        })
+    }
+
+    /// Changes the game's code between two ticks. The state stays; only what game code kept
+    /// about itself, such as how often a system has failed, starts afresh. Returns what could
+    /// not be carried over. When it fails, nothing has changed.
+    pub fn reload(&mut self, game: Arc<dyn Game>) -> Result<Vec<String>> {
+        // Tried on a copy, so that a build that cannot be taken over leaves no half behind.
+        let marks = self.schedule.marks();
+        let mut trial = self.world.fork();
+        game.reload(&mut trial)?;
+        schedule_of(&*game).resume(&mut trial, &marks)?;
+
+        let report = game.reload(&mut self.world)?;
+        let mut schedule = schedule_of(&*game);
+        schedule.resume(&mut self.world, &marks)?;
+        for (system, _) in &marks {
+            self.world.forget_system_memory(system);
+        }
+        self.schedule = schedule;
+        self.game = game;
+        Ok(report)
     }
 
     /// A second engine with the same state, to run on without touching this one.
@@ -310,6 +382,9 @@ impl Engine {
             mode: self.mode,
             reader: None,
             failed: self.failed.clone(),
+            // A copy for trying things out opens its own card if it ever takes a picture.
+            #[cfg(windows)]
+            darkroom: None,
         })
     }
 
@@ -328,6 +403,10 @@ impl Engine {
             // Before the tick: the events of the last one are cleared by it, and nothing else
             // may point at text or a list from outside a component. Counted by the World's
             // clock, so that a replay frees at the same ticks.
+            // Before any system: what was just pressed and let go.
+            if let Some(input) = world.resource_mut::<Input>() {
+                input.sample();
+            }
             if world.clock().tick().0.is_multiple_of(COLLECT_EVERY) {
                 world.collect_garbage();
             }
@@ -384,6 +463,19 @@ impl Engine {
     /// The game being run.
     pub fn game(&self) -> &Arc<dyn Game> {
         &self.game
+    }
+
+    /// Why the engine takes no more ticks, when one has failed.
+    ///
+    /// ```
+    /// use valkyrie_engine::{Engine, Settings};
+    ///
+    /// let engine = Engine::start(Settings::default(), std::sync::Arc::new(valkyrie_engine::Empty))?;
+    /// assert!(engine.stopped().is_none());
+    /// # Ok::<(), valkyrie_core::Error>(())
+    /// ```
+    pub fn stopped(&self) -> Option<&Error> {
+        self.failed.as_ref()
     }
 
     /// Worker threads.

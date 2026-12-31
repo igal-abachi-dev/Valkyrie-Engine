@@ -4,11 +4,15 @@ use crate::ffi;
 use std::ffi::{CStr, c_void};
 use std::ptr::NonNull;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicPtr, Ordering};
 use valkyrie_core::{Error, Result, ThreadPool};
 
 /// What PhysX's tasks are handed to.
 struct Workers {
     pool: Option<Arc<ThreadPool>>,
+    /// The scene the tasks are of, so that what they report is known to be about it. Set once,
+    /// before PhysX has a task to hand over.
+    scene: AtomicPtr<ffi::Scene>,
 }
 
 impl Workers {
@@ -17,15 +21,16 @@ impl Workers {
     }
 }
 
-/// A task on its way to a worker.
-struct Task(*mut c_void);
+/// A task on its way to a worker, and the scene it is of.
+struct Task(*mut c_void, *const ffi::Scene);
 // SAFETY: PhysX makes its tasks to be run by whichever thread its dispatcher chooses.
 unsafe impl Send for Task {}
 
 impl Task {
     fn run(self) {
-        // SAFETY: the pointer came from `submit` and is run exactly once.
-        unsafe { ffi::vp_run_task(self.0) }
+        // SAFETY: the pointer came from `submit` and is run exactly once; the scene is only used
+        // to say which one a message is about, and outlives the task.
+        unsafe { ffi::vp_run_task(self.1, self.0) }
     }
 }
 
@@ -33,7 +38,7 @@ extern "C" fn submit(context: *mut c_void, task: *mut c_void) {
     // SAFETY: the context is the `Workers` the scene owns, which outlives every task: a step
     // does not return before its tasks have run.
     let workers = unsafe { &*context.cast::<Workers>() };
-    let task = Task(task);
+    let task = Task(task, workers.scene.load(Ordering::Relaxed));
     workers.pool().spawn(move || task.run());
 }
 
@@ -50,7 +55,7 @@ unsafe impl Sync for Scene {}
 
 impl Scene {
     pub fn new(gravity: [f32; 3], pool: Option<Arc<ThreadPool>>) -> Result<Self> {
-        let mut workers = Box::new(Workers { pool });
+        let mut workers = Box::new(Workers { pool, scene: AtomicPtr::new(std::ptr::null_mut()) });
         let count = workers.pool().threads() as u32;
         let context = (&raw mut *workers).cast::<c_void>();
         // SAFETY: three floats, and a context that lives in the returned value.
@@ -58,6 +63,7 @@ impl Scene {
         let raw = NonNull::new(raw).ok_or_else(|| {
             Error::new("physics.no_start", "PhysX could not make a scene", "see that there is free memory")
         })?;
+        workers.scene.store(raw.as_ptr(), Ordering::Relaxed);
         Ok(Scene { raw, workers })
     }
 
@@ -65,13 +71,22 @@ impl Scene {
         self.raw.as_ptr()
     }
 
-    /// The first message PhysX reported since the last call, if it reported any.
-    pub fn complaint(&mut self) -> Option<String> {
+    /// What PhysX has said about this scene since it was last asked, and the ID of the entity it
+    /// was working on, if it was on one.
+    pub fn complaint(&mut self) -> Option<(String, Option<u64>)> {
         let mut text = [0i8; 256];
-        // SAFETY: the buffer and its length; the shim ends the text with a zero.
-        let count = unsafe { ffi::vp_errors(self.raw(), text.as_mut_ptr(), text.len() as u32) };
+        let mut key = 0;
+        // SAFETY: the buffer and its length, and one number; the shim ends the text with a zero.
+        let count = unsafe { ffi::vp_errors(self.raw(), text.as_mut_ptr(), text.len() as u32, &raw mut key) };
         // SAFETY: zero-terminated above.
-        (count > 0).then(|| unsafe { CStr::from_ptr(text.as_ptr()) }.to_string_lossy().into_owned())
+        let said = (count > 0).then(|| unsafe { CStr::from_ptr(text.as_ptr()) }.to_string_lossy().into_owned())?;
+        Some((said, (key != 0).then_some(key)))
+    }
+
+    #[cfg(test)]
+    fn say(&mut self, severity: u32, text: &CStr) {
+        // SAFETY: a zero-terminated text, read during the call.
+        unsafe { ffi::vp_say(self.raw(), severity, text.as_ptr()) }
     }
 
     /// The handle of the new body, or `None` when PhysX cannot make its shape.
@@ -203,6 +218,10 @@ impl Scene {
         self.results(ffi::vp_triggers)
     }
 
+    pub fn parted(&self) -> &[ffi::Pair] {
+        self.results(ffi::vp_parted)
+    }
+
     pub fn breaks(&self) -> &[u64] {
         self.results(ffi::vp_breaks)
     }
@@ -295,5 +314,52 @@ impl Drop for Scene {
     fn drop(&mut self) {
         // SAFETY: made by `vp_create` and released once; no step is running.
         unsafe { ffi::vp_release(self.raw()) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_complaint_reaches_only_the_world_it_is_about_and_names_the_entity() {
+        let mut first = Scene::new([0.0, -9.81, 0.0], None).unwrap();
+        let mut second = Scene::new([0.0, -9.81, 0.0], None).unwrap();
+        // Two points make no hull.
+        let points: [f32; 6] = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+        // SAFETY: a body is plain numbers, and all zero is a valid one.
+        let mut body: ffi::Body = unsafe { std::mem::zeroed() };
+        (body.key, body.pose.rotation) = (77, [0.0, 0.0, 0.0, 1.0]);
+        let shape = ffi::Shape {
+            kind: ffi::HULL,
+            half: [0.0; 3],
+            radius: 0.0,
+            half_height: 0.0,
+            offset: [0.0; 3],
+            points: points.as_ptr(),
+            point_count: 2,
+            indices: std::ptr::null(),
+            index_count: 0,
+            heights: std::ptr::null(),
+            columns: 0,
+            rows: 0,
+            spacing: 0.0,
+        };
+        assert!(first.add_body(&body, &shape).is_none());
+        assert_eq!(second.complaint(), None, "the other world heard of it");
+        let (said, about) = first.complaint().expect("PhysX says why");
+        assert!(!said.is_empty());
+        assert_eq!(about, Some(77));
+        assert_eq!(first.complaint(), None, "it is said once");
+    }
+
+    #[test]
+    fn warnings_are_not_complaints_and_errors_stay_with_their_scene() {
+        let (mut mine, mut other) = (Scene::new([0.0; 3], None).unwrap(), Scene::new([0.0; 3], None).unwrap());
+        mine.say(ffi::WARNING, c"only a warning");
+        assert_eq!(mine.complaint(), None);
+        mine.say(ffi::ERROR, c"a real error");
+        assert_eq!(other.complaint(), None);
+        assert_eq!(mine.complaint(), Some(("a real error".into(), None)));
     }
 }

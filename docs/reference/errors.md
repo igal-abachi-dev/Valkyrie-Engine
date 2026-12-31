@@ -21,10 +21,12 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `api.file` | A file could not be read or written. | A missing folder | Check the folder and the name. |
 | `api.has_children` | An entity with children is despawned. | Removing a car whose wheels are its children | Despawn or reparent the children first. |
 | `api.journal_version` | A journal is from another engine or journal format. | Replaying after an update | Use the engine that wrote it, or record again. |
-| `api.nested_call` | A game action answered with another call. | A bug in the game | Actions return plain commands. |
 | `api.more_errors` | More errors than one answer holds. | Thousands of bad commands | Fix the listed ones. |
+| `api.nested_call` | A game action answered with another call. | A bug in the game | Actions return plain commands. |
 | `api.no_checkpoint` | No checkpoint is as early as asked. | A tick before the oldest kept | Start from tick 0. |
+| `api.no_engine_state` | A command pushes a control or tunes a value in a World no engine made. | A test that builds its own World | Run it in an engine. |
 | `api.no_entity` | No entity has this ID. | `get` of a despawned entity | Find it with `query`. |
+| `api.no_game_folder` | `reload` in a session that was not started from a game folder. | `reload` in the playground | Start with `--game DIR`. |
 | `api.no_rule` | No rule has this name. | A misspelled `rule_remove` | List them with `rules`. |
 | `api.no_such_action` | The game has no action of this name. | `call` `gird` | See the suggestion in `fix`. |
 | `api.no_such_tick` | A tick that has not run yet is asked for. | `branch` from the future | Give a tick up to the current one. |
@@ -40,7 +42,9 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `api.too_fast` | A caller sends more commands per second than allowed. | A loop without pause | Send fewer, in batches. |
 | `api.too_large` | The commands of one request are too large. | Megabytes of spawns | Split the request. |
 | `api.too_many_transactions` | A caller holds 8 open transactions. | Begin without commit | Commit or roll back. |
+| `api.unknown_build` | A journal changes the code to a build this session has not loaded. | Replaying a `valk dev` session in a new process | Replay it in the session that recorded it, or after reloading that build. |
 | `api.wrong_type` | A value does not fit the field's type. | A string for a number | See the type with `components`. |
+| `build.failed` | The game folder's code does not build. | A typing mistake in `src/lib.rs` | Fix the file and line the message names; the old code keeps running. |
 | `core.bad_id` | Text is not an ID. | `@xyz` | Give 16 hex digits. |
 | `core.bad_thread_count` | A thread count outside 1 to 256. | `--threads 1000` | Choose 1 to 256, or 0 for all. |
 | `core.bad_tick_rate` | A tick rate outside 1 to 1,000. | Rate 0 | 60 is the default. |
@@ -49,15 +53,20 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `ecs.aliasing_queries` | Two queries of a system can reach one component and one writes it. | A system with two `&mut Transform` queries | Make them disjoint with With and Without. |
 | `ecs.aliasing_query` | One query names a component twice and writes it. | `Query<(&mut A, &A)>` | Name it once. |
 | `ecs.aliasing_resource` | A system takes a resource twice and writes it. | `Res<T>` and `ResMut<T>` | Take it once. |
+| `ecs.bad_component` | A component described at run time cannot be used. | A field with no bytes, or two with one name | Fix the component's definition. |
+| `ecs.bad_record` | A record described at run time cannot be read. | A field asked for twice, or with another size | Ask for the record's fields as it has them. |
 | `ecs.component_twice` | A spawn gives a component twice. | `spawn((A, A))` | Give each once. |
 | `ecs.duplicate_component` | Two component types have one name. | Two `Health` structs | Rename one. |
 | `ecs.duplicate_id` | Two entities would share an ID. | A scene with one ID twice | Give each its own. |
 | `ecs.duplicate_system` | Two systems have one name. | Adding `move` twice | Rename one. |
 | `ecs.event_read_before_sent` | A system reads events ordered before every sender, so it would see none. | Reading contacts before physics | Order the reader after the sender. |
+| `ecs.layout_changed` | A component's fields changed in a way its stored values cannot follow. | A game module reloaded with a field of another type | Restart the game, or give the field a new name. |
 | `ecs.missing_resource` | A system needs a resource the World lacks. | `Res<Score>` never inserted | Insert it before building the schedule. |
 | `ecs.no_id` | An entity would have ID zero. | `spawn_with_id(NONE)` | Use any other ID. |
+| `ecs.no_resource` | Something asked for is not in the World. | A game system reading events nothing publishes | Add what provides it, such as physics. |
 | `ecs.no_such_component` | The entity has no such component. | Reading `Health` of a lamp | Add it first. |
 | `ecs.no_such_entity` | The entity is gone. | A handle kept after despawn | Look it up by its ID. |
+| `ecs.not_plain_data` | A field described at run time is not a plain number. | Text or a list in a game component | Use numbers, arrays and IDs. |
 | `ecs.order_cycle` | Systems must each run before another of them. | a before b and b before a | Remove one statement. |
 | `ecs.out_of_range` | A number is outside the field's range. | `Lamp.watts` = -1 | See the range with `components`. |
 | `ecs.two_commands` | A system takes `Commands` twice. | Two `Commands` parameters | Take it once. |
@@ -65,20 +74,29 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `ecs.two_streams` | A system takes `Random` twice. | Two `Random` parameters | Take it once. |
 | `ecs.unknown_component` | No component has this name. | `Lapm` | See the suggestion in `fix`. |
 | `ecs.unknown_field` | The component has no field of this name. | `Lamp.power` | See the suggestion in `fix`. |
+| `ecs.unknown_record` | Nothing can be read under this name. | A game system reading `Contacts` | Use a name the engine publishes, such as Contact. |
 | `ecs.unknown_system` | An order names a system that does not exist. | `.after("mvoe")` | See the suggestion in `fix`. |
 | `ecs.unordered_systems` | Two systems share data, one writes it, and no order is stated. | Two movers of `Transform` | State before or after. |
+| `ecs.wrong_field_type` | A field asked for has another type than the component's. | Reading an f32 as a u32 | Use the component's own type. |
 | `ecs.wrong_type` | A value does not fit the field. | Text for a number | Give the field's type. |
 | `engine.bad_pipe_name` | A session name has other than letters, digits and dashes. | `--name a b` | Use a simple name. |
+| `engine.cannot_reload` | A game compiled into the program is asked to change its code. | `reload` of the playground | Only a game folder can be reloaded. |
+| `engine.no_pictures` | No picture can be taken. | A PC without Windows or a DirectX 12 card | Take pictures on a Windows PC with such a card. |
 | `engine.no_scene` | The scene file cannot be read. | A wrong path | Give an existing .valk file. |
 | `engine.no_session` | No session of this name runs, or it went away. | `--connect x` with no server | Start `valk serve --name x`. |
-| `engine.no_such_mode` | A run mode that is not built yet. | Window mode | Use null. |
+| `engine.no_such_mode` | A run mode that is not built yet. | Window mode | Use null or offscreen. |
+| `engine.no_thread` | The system refused a thread for the simulation. | Too many programs running | Close some and start again. |
 | `engine.pipe_failed` | A connection could not be taken. | A client that left at once | Connect again. |
 | `engine.pipe_taken` | Another session has the name. | Two servers called `dev` | Choose another name. |
 | `engine.stopped` | A tick failed earlier; no more run. | Stepping after a system error | Start again from before it. |
 | `engine.system_panicked` | A system panicked. | A bug in the game | Fix the system. |
+| `input.bad_file` | The binding file cannot be read. | `input.json` with a list at the top | See the fix in the message. |
+| `input.bad_value` | A control is pushed further than it goes. | `{"op":"input","action":"steer","value":2}` | Give -1 to 1. |
+| `input.no_such_action` | A control the binding file does not have. | `acelerate` | Use a name from `input.json`. |
 | `physics.across_areas` | A joint holds bodies of two physics areas. | A rope from one area into the next | Keep joined bodies inside one area. |
 | `physics.bad_character` | A character has a size or a number PhysX cannot use. | `Character.radius` 0 | Give real numbers and sizes above 0. |
 | `physics.bad_joint` | A joint names no first body, names an entity without a shape, or joins two fixed things. | `Joint.first` left empty | Set `first` and `second` to entities with shapes, one of them a RigidBody. |
+| `physics.bad_ragdoll` | A ragdoll's parts do not make one tree of bodies. | A part joined to nothing | See the fix in the message. |
 | `physics.bad_shape` | A shape has no size, too few points, or points PhysX cannot use. | `SphereShape.radius` 0 | See the fix in the message. |
 | `physics.mesh_moves` | A mesh or a height field has a RigidBody. | A moving `MeshShape` | Use a box or a hull for what moves. |
 | `physics.no_start` | PhysX could not make a scene. | No memory left | Free memory and start again. |
@@ -110,6 +128,53 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `scene.unknown_prefab` | A prefab file is not there. | A moved prefab | Put it in the scene's folder. |
 | `scene.upgrade_first` | A prefab holds old data that must be rewritten first. | Applying to an old prefab | Upgrade and save the prefab. |
 | `scene.wrong_type` | A value in a scene does not fit the field. | Text for a number | Give the field's type. |
+| `script.bad_bytes` | Game code and engine read the bytes between them differently. | A module built with another version of `valkyrie-game` | Build it with this engine's `valkyrie-game`. |
+| `script.bad_module` | A file is not a game module the engine can run. | A module that imports a host function | Build a `cdylib` with `valkyrie-game` and `game!`. |
+| `script.bad_value` | Game code wrote a number that is not one. | Dividing by zero | Check before dividing; the system's writes are dropped. |
+| `script.failed` | A game system panicked or trapped. | An index past the end | See the file and line in the message. |
+| `script.out_of_fuel` | A game system ran for too long. | `loop {}` | Make it end, or do less in one tick. |
+| `script.out_of_range` | Game code wrote a number outside its field's `min` and `max`. | A counter that passes `max = 100.0` | Clamp it, or widen the range; the call's writes are dropped. |
+| `gpu.bad_buffer` | A buffer of no size, or with a stride the card cannot use. | A stride of 6 | Give at least 1 byte and a stride of 0 or a multiple of 4. |
+| `gpu.bad_frame` | A frame could not be recorded and was thrown away. | A barrier or a command that the card refuses | Run with the debug layer, which names it. |
+| `gpu.bad_instances` | A scene for rays is built from shapes that are not built, or from too many. | A shape made this frame and not built | Build every shape first and make room for all. |
+| `gpu.bad_pipeline` | A pipeline is used for what it was not made for. | Drawing with a compute pipeline | Use the pipeline made for this. |
+| `gpu.bad_texture` | A texture the card cannot make, or that does not fit its place. | 20,000 texels across | Use sides of 1 to 16384. |
+| `gpu.bad_triangles` | A ray tracing shape whose counts do not fit its buffers. | Two indices | Give three indices a triangle. |
+| `gpu.debug_too_late` | The debug layer was asked for after a card was opened without it. | A second card opened with other settings | Open the first with the debug layer, or close it first. |
+| `gpu.device_lost` | The graphics card stopped. | A shader that never ends | Restart; the message names the passes that were in flight. |
+| `gpu.failed` | DirectX refused something. | No memory left | Run with the debug layer to see why. |
+| `gpu.frame_open` | Something that waits for the card was asked for inside a frame. | `upload` between `begin_frame` and `end_frame` | Do it before the frame. |
+| `gpu.no_compiler` | The shader compiler was not found. | No Windows SDK | Install the Windows 11 SDK, or set VALKYRIE_DXC. |
+| `gpu.no_debug_layer` | DirectX's debug layer is not installed. | A fresh Windows | Add the optional feature Graphics Tools, or turn debug off. |
+| `gpu.no_frame` | Work for a frame was asked for when none is being recorded. | A pass before `begin_frame` | Start a frame first. |
+| `gpu.no_shaders` | The shader folder is not there. | An incomplete copy of the engine | Run from a full copy. |
+| `gpu.no_targets` | A drawing pass draws into nothing. | No target and no depth | Name one. |
+| `gpu.not_readable` | Shaders cannot read this resource. | A ray tracing shape | Read the scene built from it. |
+| `gpu.not_ready` | There is nothing to read back for this ticket. | Taking it twice | Take each ticket once, after the frame ended. |
+| `gpu.not_writable` | Shaders cannot write this resource. | A texture made without storage | Make it with `storage`. |
+| `gpu.out_of_range` | Data does not fit where it is to go. | Writing past the end of a buffer | Stay within it. |
+| `gpu.shader` | A shader does not compile. | A missing semicolon | Correct the line named; a running program keeps the old shader. |
+| `gpu.stale_handle` | A resource is used after it was destroyed. | Keeping a handle too long | Keep a handle only as long as what it names. |
+| `gpu.too_many_constants` | A pass hands a shader more than 32 numbers. | A large structure as constants | Put it in a buffer and hand over its index. |
+| `gpu.too_many_groups` | A dispatch asks for more groups than the card takes. | A count taken from data that is too large | Split it: at most 65535 along each side. |
+| `gpu.too_many_passes` | One frame holds more than 128 passes. | A pass for every object | Draw many objects in one pass. |
+| `gpu.too_many_views` | Too many resources are alive at once. | Never destroying textures | Destroy what is no longer drawn. |
+| `gpu.unsupported_card` | The card or driver cannot do what the engine needs. | A card without mesh shaders | Use a DirectX 12 Ultimate card with 6 GB and a current driver. |
+| `gpu.upload_full` | A frame uploads more than its upload space. | Loading a city inside a frame | Use `upload` before the frame. |
+| `gpu.wrong_state` | A texture is drawn into that was not prepared for it. | A pass that declares no write | Declare it in the render graph. |
+| `render.bad_mesh` | A mesh cannot be drawn, or an instance names one that is not loaded. | An index past the last vertex | Give three indices a triangle, each naming a vertex with real numbers. |
+| `render.bad_picture` | A picture could not be read. | A PNG that this engine did not write | Read only pictures the engine wrote. |
+| `render.bad_size` | A picture of an impossible size was asked for. | A width of 0 | Ask for 1 to 8192 pixels a side. |
+| `render.bad_use` | A pass declares or asks for a resource in a way that cannot be. | Writing in the ShaderRead state | See the fix in the message. |
+| `render.never_written` | A pass reads what no earlier pass wrote. | Passes declared in the wrong order | Declare the writer first. |
+| `render.undeclared` | A pass asks for a resource it did not declare. | A forgotten `reads` | Declare it with `reads` or `writes`. |
+| `render.unknown_resource` | A pass names a resource of another graph. | An ID kept from last frame | Use this graph's own. |
+| `script.out_of_memory` | A game system asked for more memory than it may have, or ran out of stack. | A list that grows without end | Keep less; 64 MiB a call. |
+| `script.switched_off` | A system failed ten ticks in a row and is not run any more. | A panic on every tick | Fix it and `reload`. |
+| `script.wrong_version` | The module speaks another version of the game boundary. | A module built before the engine was updated | Build it again. |
+| `tuning.bad_file` | The tuning file cannot be read, or a value is outside its own range. | A value without `units` | Give value, min, max, units and docs. |
+| `tuning.no_such_value` | A value the tuning file does not have. | `jump_hight` | Use a name from `tuning.json`. |
+| `tuning.out_of_range` | A value outside the range its file gives. | A grip of 9 when `max` is 2 | Give a value within the range. |
 | `vehicle.bad_input` | A VehicleInput value is out of its range. | `throttle` 2 | throttle, brake, handbrake and clutch are 0 to 1; steer and the tracks -1 to 1. |
 | `vehicle.bad_setup` | A vehicle names a wheel it does not have, or has a number it cannot use. | A differential of wheel 4 on a two-wheeler | See the fix in the message. |
 | `vehicle.bad_wheels` | A vehicle's wheels are not numbered 0 to n-1. | Two wheels numbered 0 | Give it 1 to 24 child wheels numbered 0, 1, 2, ... |

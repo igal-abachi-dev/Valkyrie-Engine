@@ -1,0 +1,5 @@
+{
+  "accelerate": { "docs": "The accelerator.", "keys": ["W", "Up"], "pad": ["RightTrigger"] },
+  "brake": { "docs": "The brake.", "keys": ["S", "Down"], "pad": ["LeftTrigger"] },
+  "steer": { "docs": "Right is positive.", "keys": ["D", "Right"], "negative": ["A", "Left"], "pad": ["LeftStickX"] }
+}

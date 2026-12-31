@@ -1,0 +1,19 @@
+[package]
+name = "{name}"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+valkyrie-game = { path = "{engine}" }
+
+# A game builds on its own, apart from any workspace around it.
+[workspace]
+
+[profile.release]
+# Errors in game code name the file and line.
+debug = "line-tables-only"
+strip = false

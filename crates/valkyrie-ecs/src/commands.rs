@@ -2,11 +2,32 @@
 //! happens until every system of the tick has run.
 
 use crate::component::{Column, Component};
+use crate::field::Value;
 use crate::table::Entity;
-use crate::world::{Bundle, BundleParts, Register, World, register_type};
+use crate::world::{Bundle, BundleParts, EntityData, Register, World, register_type};
 use valkyrie_core::{Result, StableId};
 
+/// A component given by name, with the values of those fields that differ from the default.
+///
+/// ```
+/// use valkyrie_ecs::{Named, Value};
+///
+/// let lamp = Named { component: "Lamp".into(), fields: vec![("watts".into(), Value::F32(60.0))] };
+/// assert_eq!(lamp.fields.len(), 1);
+/// ```
+#[derive(Clone, PartialEq, Debug)]
+pub struct Named {
+    /// The component.
+    pub component: String,
+    /// Field names and values.
+    pub fields: Vec<(String, Value)>,
+}
+
 enum Operation {
+    SpawnNamed(Vec<Named>),
+    DespawnId(StableId),
+    InsertNamed(StableId, Named),
+    RemoveNamed(StableId, String),
     Spawn(Option<StableId>, BundleParts),
     Despawn(Entity),
     Insert(Entity, Register, Box<dyn Column>),
@@ -71,6 +92,26 @@ impl<'w> Commands<'w> {
         self.queue_spawn(None, bundle);
     }
 
+    /// Creates an entity from components known by name, for code that has no types of them.
+    pub fn spawn_named(&mut self, components: Vec<Named>) {
+        self.buffer.operations.push(Operation::SpawnNamed(components));
+    }
+
+    /// Deletes the entity with this ID.
+    pub fn despawn_id(&mut self, id: StableId) {
+        self.buffer.operations.push(Operation::DespawnId(id));
+    }
+
+    /// Adds a component to the entity with this ID, or replaces its value.
+    pub fn insert_named(&mut self, id: StableId, component: Named) {
+        self.buffer.operations.push(Operation::InsertNamed(id, component));
+    }
+
+    /// Takes a component away from the entity with this ID.
+    pub fn remove_named(&mut self, id: StableId, component: String) {
+        self.buffer.operations.push(Operation::RemoveNamed(id, component));
+    }
+
     /// Creates an entity with a chosen ID. An ID in use is an error of the tick.
     pub fn spawn_with_id(&mut self, id: StableId, bundle: impl Bundle) {
         self.queue_spawn(Some(id), bundle);
@@ -100,18 +141,59 @@ impl<'w> Commands<'w> {
 
 impl CommandBuffer {
     /// Applies every queued change. One that fails does not stop the rest; the first error is
-    /// returned.
-    pub fn apply(&mut self, world: &mut World) -> Result<()> {
+    /// returned. A change asked for by name comes from data, such as game code, so one that
+    /// cannot be made is written to the log as `system`'s and nothing more.
+    pub fn apply(&mut self, world: &mut World, system: &str) -> Result<()> {
         let mut first = Ok(());
         for operation in self.operations.drain(..) {
-            first = first.and(apply_one(operation, world));
+            let by_name =
+                matches!(operation, Operation::SpawnNamed(_) | Operation::InsertNamed(..) | Operation::RemoveNamed(..));
+            match apply_one(operation, world) {
+                Err(error) if by_name => {
+                    let message = format!("{}: {}", error.code(), error.message());
+                    world.write_log(crate::log::Level::Error, system, error.entity(), message);
+                }
+                done => first = first.and(done),
+            }
         }
         first
     }
 }
 
+fn gather(world: &mut World, components: &[Named]) -> Result<EntityData> {
+    let mut data = EntityData::default();
+    for one in components {
+        world.set_data(&mut data, &one.component, None)?;
+        for (field, value) in &one.fields {
+            world.set_data(&mut data, &one.component, Some((field, value)))?;
+        }
+    }
+    Ok(data)
+}
+
 fn apply_one(operation: Operation, world: &mut World) -> Result<()> {
     match operation {
+        Operation::SpawnNamed(components) => {
+            let data = gather(world, &components)?;
+            let id = world.fresh_id();
+            world.spawn_data(id, &data)?;
+        }
+        Operation::DespawnId(id) => {
+            if let Some(entity) = world.entity(id) {
+                world.despawn(entity);
+            }
+        }
+        Operation::InsertNamed(id, component) => {
+            if let Some(entity) = world.entity(id) {
+                let data = gather(world, std::slice::from_ref(&component))?;
+                world.insert_data(entity, &data);
+            }
+        }
+        Operation::RemoveNamed(id, component) => {
+            if let Some(entity) = world.entity(id) {
+                world.remove_named(entity, &component)?;
+            }
+        }
         Operation::Spawn(id, parts) => {
             let data = parts.data(&mut world.registry)?;
             let id = id.unwrap_or_else(|| world.fresh_id());

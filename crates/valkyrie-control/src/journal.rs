@@ -5,12 +5,13 @@ use crate::command::Command;
 use crate::rules::Rule;
 use serde_json::{Map, Value as Json, json};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use valkyrie_core::{Error, Result};
-use valkyrie_ecs::World;
+use valkyrie_engine::Game;
 use valkyrie_engine::SceneSource;
 
 /// The number that changes when a journal can no longer be read.
-pub const JOURNAL_FORMAT: u64 = 2;
+pub const JOURNAL_FORMAT: u64 = 3;
 
 /// The engine that wrote a journal. A journal is replayed only by the same one, since any
 /// change to the engine may change the results.
@@ -38,6 +39,53 @@ pub(crate) enum Op {
     /// A checkpoint of the running World: what can be built again from it, such as the
     /// physics scene, was dropped. It changes what happens next, so a replay does it too.
     Rebuild,
+    /// The game's code or data files were changed to these.
+    Reload(Reload),
+    /// Commands or a rule as a journal file has them. They name components and fields, which
+    /// are those of the code loaded when they were made, so they are read only when played.
+    Written(Json),
+}
+
+/// A game's code and data files, to be taken over by a running session.
+///
+/// ```
+/// use std::sync::Arc;
+///
+/// let next = valkyrie_control::Reload::code(Arc::new(valkyrie_engine::Empty));
+/// assert!(next.tuning.is_none());
+/// ```
+#[derive(Clone)]
+pub struct Reload {
+    /// The code. Its name must tell it from every other build, so it holds the module's hash.
+    pub game: Arc<dyn Game>,
+    /// The text of the binding file, if there is one.
+    pub input: Option<String>,
+    /// The text of the tuning file, if there is one.
+    pub tuning: Option<String>,
+}
+
+impl Reload {
+    /// New code with no data files.
+    ///
+    /// ```
+    /// let next = valkyrie_control::Reload::code(std::sync::Arc::new(valkyrie_engine::Empty));
+    /// assert_eq!(next.game.name(), "empty");
+    /// ```
+    pub fn code(game: Arc<dyn Game>) -> Self {
+        Reload { game, input: None, tuning: None }
+    }
+}
+
+impl PartialEq for Reload {
+    fn eq(&self, other: &Self) -> bool {
+        self.game.name() == other.game.name() && self.input == other.input && self.tuning == other.tuning
+    }
+}
+
+impl std::fmt::Debug for Reload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.game.name())
+    }
 }
 
 /// The state after one tick.
@@ -68,6 +116,10 @@ pub struct Journal {
     pub tick_rate: u32,
     /// The scene it started from.
     pub scene: Option<SceneSource>,
+    /// The game's binding file, if it had one.
+    pub input: Option<String>,
+    /// The game's tuning file as it was at the start, if it had one.
+    pub tuning: Option<String>,
     pub(crate) ops: Vec<(u64, Op)>,
     pub(crate) marks: Vec<Mark>,
 }
@@ -108,6 +160,10 @@ impl Journal {
                 Op::Rule(rule) => json!([tick, {"rule": rule.to_json()}]),
                 Op::Unrule(name) => json!([tick, {"unrule": name}]),
                 Op::Rebuild => json!([tick, {"rebuild": true}]),
+                Op::Written(written) => json!([tick, written]),
+                Op::Reload(next) => {
+                    json!([tick, {"reload": next.game.name(), "input": next.input, "tuning": next.tuning}])
+                }
             })
             .collect();
         let ticks: Vec<Json> = self
@@ -125,14 +181,16 @@ impl Journal {
             "seed": self.seed,
             "tick_rate": self.tick_rate,
             "scene": scene,
+            "input": self.input,
+            "tuning": self.tuning,
             "ops": ops,
             "ticks": ticks,
         });
         out.to_string() + "\n"
     }
 
-    /// Reads a journal. Commands are checked against the components of `world`.
-    pub(crate) fn from_text(world: &World, text: &str) -> Result<Journal> {
+    /// Reads a journal. Commands and rules are checked when they are played.
+    pub(crate) fn from_text(builds: &[Arc<dyn Game>], text: &str) -> Result<Journal> {
         let json: Json = serde_json::from_str(text).map_err(bad)?;
         let format = json["valkyrie_journal"].as_u64();
         let engine = json["engine"].as_str().unwrap_or("unknown");
@@ -168,19 +226,18 @@ impl Journal {
                 Op::Ids(count)
             } else if op["rebuild"] == true {
                 Op::Rebuild
+            } else if let Some(name) = op["reload"].as_str() {
+                let found = builds.iter().find(|b| b.name() == name).ok_or_else(|| {
+                    let message = format!("the journal changes the code to `{name}`, which is not loaded here");
+                    let fix = "replay it in the session that recorded it, or one that has loaded that build";
+                    Error::new("api.unknown_build", message, fix)
+                })?;
+                let file = |key: &str| op[key].as_str().map(String::from);
+                Op::Reload(Reload { game: found.clone(), input: file("input"), tuning: file("tuning") })
             } else if let Some(name) = op["unrule"].as_str() {
                 Op::Unrule(name.into())
-            } else if !op["rule"].is_null() {
-                Op::Rule(Rule::from_json(world, &op["rule"])?)
             } else {
-                Op::Apply {
-                    by: text_of(&op["by"])?,
-                    label: text_of(&op["label"])?,
-                    commands: list(&op["commands"])?
-                        .iter()
-                        .map(|c| Command::from_json(world, &[], c))
-                        .collect::<Result<_>>()?,
-                }
+                Op::Written(op.clone())
             };
             ops.push((tick, op));
         }
@@ -195,6 +252,8 @@ impl Journal {
             seed: json["seed"].as_u64().ok_or_else(|| bad("no seed"))?,
             tick_rate: json["tick_rate"].as_u64().and_then(|r| u32::try_from(r).ok()).ok_or_else(|| bad("no rate"))?,
             scene,
+            input: json["input"].as_str().map(String::from),
+            tuning: json["tuning"].as_str().map(String::from),
             ops,
             marks,
         })

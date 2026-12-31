@@ -83,6 +83,11 @@ typedef struct {
     uint32_t entered;
 } vp_trigger;
 
+// Two things that stopped touching, the smaller key first.
+typedef struct {
+    uint64_t a, b;
+} vp_pair;
+
 typedef struct {
     float from[3];
     float direction[3];  // a unit vector
@@ -147,9 +152,13 @@ typedef struct {
 // NULL when PhysX cannot start.
 vp_scene* vp_create(const float gravity[3], vp_submit submit, void* context, uint32_t workers);
 void vp_release(vp_scene*);
-void vp_run_task(void* task);
+// Runs one of the tasks of this world.
+void vp_run_task(const vp_scene*, void* task);
+enum { VP_WARNING, VP_ERROR };
+// Reports `text` as PhysX would while working on this world. For tests of the reporting.
+void vp_say(vp_scene*, uint32_t severity, const char* text);
 // Copies the oldest message PhysX reported into `out` and forgets all of them. Returns their number.
-uint32_t vp_errors(vp_scene*, char* out, uint32_t capacity);
+uint32_t vp_errors(vp_scene*, char* out, uint32_t capacity, uint64_t* key);
 
 // Returns a handle of 0 or more, or -1 when the shape cannot be made (see vp_errors).
 int32_t vp_add_body(vp_scene*, const vp_body*, const vp_shape*);
@@ -187,6 +196,7 @@ void vp_fetch(vp_scene*);  // waits when not ready
 uint32_t vp_states(vp_scene*, const vp_state** out);       // dynamic bodies awake or just asleep
 uint32_t vp_contacts(vp_scene*, const vp_contact** out);   // sorted by a, b
 uint32_t vp_triggers(vp_scene*, const vp_trigger** out);   // sorted by trigger, other
+uint32_t vp_parted(vp_scene*, const vp_pair** out);        // contacts that ended, sorted by a, b
 uint32_t vp_breaks(vp_scene*, const uint64_t** keys);      // joints broken, sorted
 
 void vp_raycasts(vp_scene*, const vp_ray* rays, uint32_t count, vp_hit* hits);

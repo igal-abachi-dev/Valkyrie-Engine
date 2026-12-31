@@ -11,6 +11,8 @@ publish.workspace = true
 valkyrie-core.workspace = true
 valkyrie-ecs.workspace = true
 valkyrie-scene.workspace = true
+valkyrie-render.workspace = true
+serde_json.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = [
@@ -21,6 +23,9 @@ windows-sys = { workspace = true, features = [
     "Win32_System_IO",
     "Win32_System_Pipes",
 ] }
+
+[target.'cfg(windows)'.dev-dependencies]
+valkyrie-gpu.workspace = true
 
 [lints]
 workspace = true

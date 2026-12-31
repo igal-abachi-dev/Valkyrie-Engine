@@ -157,7 +157,7 @@ fn wrong(code: &'static str, id: StableId, message: String, fix: &str) -> Error 
 /// Gives the entities that have `Has` but not `C` the usual `C`, in ID order.
 fn complete<Has: Component, C: Component>(world: &mut World) -> Result<()> {
     let mut missing: Vec<StableId> = Vec::new();
-    world.query_filtered::<StableId, (With<Has>, Without<C>)>()?.for_each_page(|ids| missing.extend_from_slice(&ids));
+    world.query_filtered::<StableId, (With<Has>, Without<C>)>()?.for_each_page(|ids| missing.extend_from_slice(ids));
     missing.sort_unstable();
     for id in missing {
         if let Some(entity) = world.entity(id) {
@@ -257,7 +257,7 @@ fn check(v: &Read, wheels: &[ReadWheel]) -> Result<()> {
         }
     }
     let g = &v.gearbox;
-    if g.forward_gears > 8 || g.reverse_gears > 4 || !(g.clutch_release_time > 0.0) {
+    if g.forward_gears > 8 || g.reverse_gears > 4 || g.clutch_release_time.is_nan() || g.clutch_release_time <= 0.0 {
         return bad("Gearbox has more gears than it can hold, or no clutch release time", "see the fields of Gearbox");
     }
     let e = &v.engine;

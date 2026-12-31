@@ -21,6 +21,10 @@ struct Tracked {
 pub(crate) struct Characters(BTreeMap<StableId, Tracked>);
 
 impl Characters {
+    pub(crate) fn has(&self, id: StableId) -> bool {
+        self.0.contains_key(&id)
+    }
+
     fn remove(&mut self, id: StableId, cache_areas: &mut BTreeMap<StableId, crate::sync::Area>) {
         if let Some(one) = self.0.remove(&id)
             && let Some(area) = cache_areas.get_mut(&one.area)
@@ -30,7 +34,7 @@ impl Characters {
     }
 }
 
-struct Wanted {
+pub(crate) struct Wanted {
     id: StableId,
     character: Character,
     control: CharacterControl,
@@ -39,7 +43,9 @@ struct Wanted {
     position: [f64; 3],
 }
 
-pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, seconds: f32) -> Result<()> {
+/// Gives every character its controller, where the World has it, and takes away those of
+/// characters that are gone. Returns the characters in ID order.
+pub(crate) fn sync(world: &mut World, cache: &mut Cache, places: &Places) -> Result<Vec<Wanted>> {
     let mut wanted: Vec<Wanted> = Vec::new();
     world
         .query::<(
@@ -65,9 +71,10 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
     let gone: Vec<StableId> = cache.characters.0.keys().filter(|id| !present.contains(id)).copied().collect();
     for id in gone {
         cache.characters.remove(id, &mut cache.areas);
+        cache.gone.insert(id);
     }
 
-    for w in wanted {
+    for w in &wanted {
         let c = w.character;
         let numbers = [c.radius, c.half_height, c.step_height, c.slope_limit, c.gravity];
         let input = w.control.walk.iter().chain(&w.motion.velocity).chain([&w.control.jump, &w.state.rise]);
@@ -89,6 +96,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
         let key = places.area_of(w.position);
         if cache.characters.0.get(&w.id).is_some_and(|t| t.make != make || t.area != key) {
             cache.characters.remove(w.id, &mut cache.areas);
+            cache.gone.insert(w.id);
         }
         cache.area(key, places, world.shared_pool(), w.position)?;
         let area = cache.areas.get_mut(&key).expect("made above");
@@ -98,7 +106,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
             std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
             std::collections::btree_map::Entry::Vacant(e) => {
                 let handle = area.scene.add_character(w.id.get(), &make, local(w.position)).ok_or_else(|| {
-                    let said = area.scene.complaint().unwrap_or_else(|| "no reason given".into());
+                    let said = area.scene.complaint().map_or_else(|| "no reason given".into(), |c| c.0);
                     let message = format!("PhysX cannot make the character: {said}");
                     Error::new("physics.bad_character", message, "check its sizes").with_entity(w.id)
                 })?;
@@ -107,8 +115,21 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
         };
         if tracked.position != w.position {
             area.scene.place_character(tracked.handle, local(w.position));
+            tracked.position = w.position;
         }
+    }
+    Ok(wanted)
+}
 
+/// Moves every character, in ID order, against the scene as the last step left it.
+pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, seconds: f32) -> Result<()> {
+    // Read again: a driver may have changed what a character is to do.
+    for w in sync(world, cache, places)? {
+        let c = w.character;
+        let up = Vec3::from(c.up).normalize_or(Vec3::Y).to_array();
+        let tracked = cache.characters.0.get_mut(&w.id).expect("made by `sync`");
+        let area = cache.areas.get_mut(&tracked.area).expect("a character's area exists");
+        let origin = area.origin;
         let mut rise = w.state.rise;
         let driven = w.motion.active;
         let jumping = !driven && w.state.grounded && w.control.jump > 0.0;

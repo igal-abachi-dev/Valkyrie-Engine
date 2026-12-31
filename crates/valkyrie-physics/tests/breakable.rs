@@ -235,3 +235,85 @@ fn a_breaking_wall_is_the_same_on_any_threads_and_after_the_cache_is_dropped() {
         assert_eq!(fork.world().state_hash(), eight.world().state_hash(), "tick {tick} after the checkpoint");
     }
 }
+
+/// A slab that rests, without welds, on a fixed pillar. `trigger` puts a trigger volume beside
+/// the pillar that reaches up to the slab just as the pillar does.
+fn slab_on_a_pillar(trigger: bool) -> (Engine, Entity, Entity) {
+    let mut e = town(1, move |w| {
+        floor(w)?;
+        w.spawn((at([0.0, 1.0, 0.0]), cube([0.5, 1.0, 0.5])))?;
+        if trigger {
+            w.spawn((at([0.8, 1.0, 0.0]), cube([0.2, 1.0, 0.2]), valkyrie_physics::Trigger {}))?;
+        }
+        let of = building(w, Breakable::default())?;
+        piece(w, of, [0.0, 2.2, 0.0], [1.0, 0.2, 1.0]).map(drop)
+    });
+    e.step(5).unwrap();
+    let slab = pieces(&e)[0];
+    let pillar = e
+        .world()
+        .ids()
+        .map(|i| entity(&e, i))
+        .find(|&i| e.world().get::<valkyrie_physics::BoxShape>(i).is_some_and(|b| b.half == [0.5, 1.0, 0.5]));
+    (e, slab, pillar.expect("there is a pillar"))
+}
+
+#[test]
+fn a_piece_falls_when_what_it_rested_on_is_taken_away() {
+    let (mut e, slab, pillar) = slab_on_a_pillar(false);
+    e.world_mut().despawn(pillar);
+    e.step(60).unwrap();
+    assert!(!get::<RigidBody>(&e, slab).kinematic, "the slab is still held in the air");
+    assert!(position(&e, slab)[1] < 1.0, "the slab is at {:?}", position(&e, slab));
+}
+
+#[test]
+fn a_trigger_volume_carries_nothing() {
+    let (mut e, slab, pillar) = slab_on_a_pillar(true);
+    e.world_mut().despawn(pillar);
+    e.step(60).unwrap();
+    assert!(!get::<RigidBody>(&e, slab).kinematic, "the slab rests on a trigger volume");
+}
+
+#[test]
+fn what_the_limit_removes_carries_nothing_any_more() {
+    let mut e = town(1, |w| {
+        floor(w)?;
+        let of = building(w, Breakable { radius: 0.1, most_loose: 1, ..Breakable::default() })?;
+        // A thin post welded to the ground, a slab welded on top of it, and a block far away.
+        let post = piece(w, of, [0.0, 1.0, 0.0], [0.1, 1.0, 0.1])?;
+        let slab = piece(w, of, [0.0, 2.2, 0.0], [1.0, 0.2, 1.0])?;
+        piece(w, of, [8.0, 0.5, 0.0], [0.5; 3])?;
+        weld(w, post, None, 1.0e9)?;
+        weld(w, slab, Some(post), 1.0e9)
+    });
+    let all = pieces(&e);
+    let (post, slab, block) = (all[0], all[1], all[2]);
+    e.step(2).unwrap();
+    // Two are pushed loose and one may stay: the smallest, the post, goes.
+    for pushed in [post, block] {
+        e.world_mut().insert(pushed, Impulse { linear: [1.0, 0.0, 0.0], ..Impulse::default() }).unwrap();
+    }
+    e.step(60).unwrap();
+    assert!(!e.world().is_alive(post), "the limit removed the post");
+    assert!(!get::<RigidBody>(&e, slab).kinematic, "the slab is still held in the air");
+}
+
+#[test]
+fn a_piece_placed_relative_to_its_building_breaks_off_where_it_is() {
+    let mut e = town(1, |w| {
+        floor(w)?;
+        let made = w.spawn((Breakable::default(), at([5.0, 0.0, 0.0])))?;
+        let of = id(w, made);
+        let brick = piece(w, of, [0.0; 3], [0.5; 3])?;
+        *w.get_mut::<Transform>(brick).expect("placed") =
+            Transform { position: [0.0, 0.5, 0.0], ..Transform::default() };
+        w.insert(brick, valkyrie_scene::Parent { entity: of })?;
+        throw(w, 500.0, 20.0, [5.0, 0.5, -3.0]).map(drop)
+    });
+    let brick = pieces(&e)[0];
+    e.step(30).unwrap();
+    assert!(!get::<RigidBody>(&e, brick).kinematic, "the ball went through");
+    let at = position(&e, brick);
+    assert!((at[0] - 5.0).abs() < 1.0 && at[2] > 0.1, "the brick is at {at:?}");
+}

@@ -342,3 +342,19 @@ fn what_a_ragdoll_cannot_be_is_said() {
     });
     assert_eq!(half_held, "physics.bad_ragdoll");
 }
+
+#[test]
+fn a_ragdoll_whose_root_has_no_shape_to_speak_of_is_refused_not_fatal() {
+    let mut e = engine(1, |w| {
+        floor(w)?;
+        let flat = valkyrie_physics::HullShape { points: w.stores_mut().add_list(&[[0.0f32; 3]; 3]) };
+        let root = w.spawn((at([0.0, 3.0, 0.0]), flat, loose()))?;
+        let limb = w.spawn((at([0.0, 4.0, 0.0]), cube([0.2; 3]), loose()))?;
+        let (root, limb) = (id(w, root), id(w, limb));
+        w.spawn((Joint { first: limb, second: root, ..Joint::default() }, Ragdoll {})).map(drop)
+    });
+    assert_eq!(e.tick().unwrap_err().code(), "physics.bad_shape");
+    // A tool that asks about the same World builds it again, and is told the same.
+    let ray = valkyrie_physics::Ray::default();
+    assert_eq!(valkyrie_physics::raycasts(e.world(), &[ray]).unwrap_err().code(), "physics.bad_shape");
+}

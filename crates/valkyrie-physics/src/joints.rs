@@ -126,7 +126,7 @@ pub struct SliderJoint {
 #[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
 pub struct BallJoint {
     /// How far the second body may swing from the axis; 0 swings freely.
-    #[field(units = "rad", min = 0.0, max = 3.14)]
+    #[field(units = "rad", min = 0.0, max = 3.13)]
     pub cone: f32,
 }
 

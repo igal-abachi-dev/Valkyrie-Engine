@@ -4,6 +4,7 @@
 #include <PxPhysicsAPI.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -24,18 +25,41 @@ constexpr PxU32 POSITION_ITERATIONS = 8;
 constexpr PxU32 VELOCITY_ITERATIONS = 1;
 constexpr size_t SCRATCH = 16 * 1024 * 1024;
 
+// PhysX has one error callback for the whole process. What this thread is working on says which
+// world a message is about, and which entity. A worker running a task knows only the world.
+thread_local const vp_scene* t_scene = nullptr;
+thread_local uint64_t t_key = 0;
+
+struct Working {
+    Working(const vp_scene* scene, uint64_t key) { t_scene = scene, t_key = key; }
+    ~Working() { t_scene = nullptr, t_key = 0; }
+};
+
+struct Message {
+    const vp_scene* scene;
+    uint64_t key;
+    std::string text;
+};
 std::mutex g_messages_lock;
-std::vector<std::string> g_messages;
-uint32_t g_message_count = 0;
+std::vector<Message> g_messages;
 
 struct Errors final : PxErrorCallback {
     void reportError(PxErrorCode::Enum code, const char* message, const char*, int) override {
         if (code == PxErrorCode::eDEBUG_INFO) return;
+        // A warning is something PhysX went on from, so it must not stop the simulation.
+        if (code == PxErrorCode::eDEBUG_WARNING || code == PxErrorCode::ePERF_WARNING) {
+            static std::atomic<int> shown{0};
+            if (shown.fetch_add(1) < 16) std::fprintf(stderr, "PhysX warning: %s\n", message);
+            return;
+        }
         std::lock_guard<std::mutex> lock(g_messages_lock);
-        ++g_message_count;
-        if (g_messages.size() < 4) g_messages.emplace_back(message);
+        if (g_messages.size() < 16) g_messages.push_back({t_scene, t_key, message});
     }
 };
+
+// PhysX 5.9.1 lists every controller manager of the process in one array and locks nothing
+// around it, so two worlds making or releasing theirs at once would corrupt it.
+std::mutex g_managers_lock;
 
 PxDefaultAllocator g_allocator;
 Errors g_errors;
@@ -92,17 +116,22 @@ PxFilterFlags filter(PxFilterObjectAttributes a, PxFilterData fa, PxFilterObject
         return PxFilterFlag::eDEFAULT;
     }
     flags = PxPairFlag::eCONTACT_DEFAULT | PxPairFlag::eDETECT_CCD_CONTACT | PxPairFlag::eNOTIFY_TOUCH_FOUND |
-            PxPairFlag::eNOTIFY_CONTACT_POINTS;
+            PxPairFlag::eNOTIFY_TOUCH_LOST | PxPairFlag::eNOTIFY_CONTACT_POINTS;
     return PxFilterFlag::eDEFAULT;
 }
 
 struct Events final : PxSimulationEventCallback {
     std::vector<vp_contact> contacts;
     std::vector<vp_trigger> triggers;
+    std::vector<vp_pair> parted;  // contacts that ended
 
     void onContact(const PxContactPairHeader& header, const PxContactPair* pairs, PxU32 count) override {
         if (header.flags & (PxContactPairHeaderFlag::eREMOVED_ACTOR_0 | PxContactPairHeaderFlag::eREMOVED_ACTOR_1)) return;
         for (PxU32 i = 0; i < count; ++i) {
+            if (pairs[i].events & PxPairFlag::eNOTIFY_TOUCH_LOST) {
+                const uint64_t first = key_of(header.actors[0]), second = key_of(header.actors[1]);
+                parted.push_back({std::min(first, second), std::max(first, second)});
+            }
             if (!(pairs[i].events & PxPairFlag::eNOTIFY_TOUCH_FOUND)) continue;
             PxContactPairPoint points[8];
             const PxU32 n = pairs[i].extractContacts(points, 8);
@@ -336,7 +365,15 @@ vp_scene* vp_create(const float gravity[3], vp_submit submit, void* context, uin
 }
 
 void vp_release(vp_scene* s) {
-    if (s->characters_manager) s->characters_manager->release();
+    {
+        std::lock_guard<std::mutex> lock(g_messages_lock);
+        g_messages.erase(std::remove_if(g_messages.begin(), g_messages.end(), [s](const Message& m) { return m.scene == s; }),
+                         g_messages.end());
+    }
+    if (s->characters_manager) {
+        std::lock_guard<std::mutex> lock(g_managers_lock);
+        s->characters_manager->release();
+    }
     for (Joint& j : s->joints)
         if (j.joint) j.joint->release();
     for (Tree& t : s->trees)
@@ -348,21 +385,36 @@ void vp_release(vp_scene* s) {
     delete s;
 }
 
-void vp_run_task(void* task) {
+void vp_say(vp_scene* s, uint32_t severity, const char* text) {
+    const Working working(s, 0);
+    const PxErrorCode::Enum code = severity == VP_WARNING ? PxErrorCode::eDEBUG_WARNING : PxErrorCode::eINTERNAL_ERROR;
+    g_errors.reportError(code, text, "", 0);
+}
+
+void vp_run_task(const vp_scene* s, void* task) {
+    const Working working(s, 0);
     PxBaseTask* t = static_cast<PxBaseTask*>(task);
     t->run();
     t->release();
 }
 
-uint32_t vp_errors(vp_scene*, char* out, uint32_t capacity) {
+uint32_t vp_errors(vp_scene* s, char* out, uint32_t capacity, uint64_t* key) {
     std::lock_guard<std::mutex> lock(g_messages_lock);
-    const uint32_t count = g_message_count;
-    if (capacity) {
-        out[0] = 0;
-        if (!g_messages.empty()) std::snprintf(out, capacity, "%s", g_messages.front().c_str());
+    uint32_t count = 0;
+    if (capacity) out[0] = 0;
+    *key = 0;
+    size_t kept = 0;
+    for (size_t i = 0; i < g_messages.size(); ++i) {
+        Message& m = g_messages[i];
+        if (m.scene && m.scene != s) {
+            if (kept != i) g_messages[kept] = std::move(m);
+            ++kept;
+        } else if (!count++) {
+            if (capacity) std::snprintf(out, capacity, "%s", m.text.c_str());
+            *key = m.key;
+        }
     }
-    g_messages.clear();
-    g_message_count = 0;
+    g_messages.erase(g_messages.begin() + kept, g_messages.end());
     return count;
 }
 
@@ -472,6 +524,7 @@ void weigh(PxRigidBody* body, const vp_body* d) {
 }  // namespace
 
 int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
+    const Working working(s, d->key);
     const PxTransform pose = transform(d->pose);
     PxRigidActor* actor = nullptr;
     PxRigidDynamic* body = nullptr;
@@ -519,6 +572,7 @@ int32_t vp_begin_ragdoll(vp_scene* s) {
 
 int32_t vp_add_link(vp_scene* s, int32_t ragdoll, const vp_body* d, const vp_shape* shape, int32_t parent,
                     const vp_joint* j) {
+    const Working working(s, d->key);
     Tree& tree = s->trees[size_t(ragdoll)];
     PxArticulationLink* above =
         parent < 0 ? nullptr : static_cast<PxArticulationLink*>(s->bodies[size_t(parent)].actor);
@@ -571,11 +625,19 @@ int32_t vp_add_link(vp_scene* s, int32_t ragdoll, const vp_body* d, const vp_sha
 
 void vp_end_ragdoll(vp_scene* s, int32_t ragdoll) {
     Tree& tree = s->trees[size_t(ragdoll)];
+    if (tree.links.empty()) {
+        // Nothing could be made of it, and PhysX crashes on adding a ragdoll without links.
+        tree.articulation->release();
+        tree = Tree{};
+        s->free_trees.push_back(ragdoll);
+        return;
+    }
     s->scene->addArticulation(*tree.articulation);
     place(s, tree);
 }
 
 void vp_remove_body(vp_scene* s, int32_t handle) {
+    const Working working(s, 0);
     Body& b = s->bodies[size_t(handle)];
     if (b.tree >= 0 && b.actor) {
         // The first link to go takes the tree with it.
@@ -593,6 +655,7 @@ void vp_remove_body(vp_scene* s, int32_t handle) {
 }
 
 void vp_set_pose(vp_scene* s, int32_t handle, const vp_pose* pose) {
+    const Working working(s, key_of(s->bodies[handle].actor));
     Body& b = s->bodies[size_t(handle)];
     if (b.tree < 0) {
         b.actor->setGlobalPose(transform(*pose));
@@ -604,6 +667,7 @@ void vp_set_pose(vp_scene* s, int32_t handle, const vp_pose* pose) {
 }
 
 void vp_set_velocity(vp_scene* s, int32_t handle, const float linear[3], const float angular[3]) {
+    const Working working(s, key_of(s->bodies[handle].actor));
     Body& b = s->bodies[size_t(handle)];
     if (b.motion != VP_DYNAMIC) return;
     if (b.tree >= 0) {
@@ -619,6 +683,7 @@ void vp_set_velocity(vp_scene* s, int32_t handle, const float linear[3], const f
 }
 
 void vp_set_sleep(vp_scene* s, int32_t handle, uint32_t asleep, float time_left, uint32_t report) {
+    const Working working(s, key_of(s->bodies[handle].actor));
     Body& b = s->bodies[size_t(handle)];
     if (b.motion != VP_DYNAMIC) return;
     if (b.tree >= 0) {
@@ -638,6 +703,7 @@ void vp_set_sleep(vp_scene* s, int32_t handle, uint32_t asleep, float time_left,
 }
 
 void vp_set_target(vp_scene* s, int32_t handle, const vp_pose* pose) {
+    const Working working(s, key_of(s->bodies[handle].actor));
     static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor)->setKinematicTarget(transform(*pose));
 }
 
@@ -663,6 +729,7 @@ void vp_set_weightless(vp_scene* s, int32_t handle, uint32_t weightless) {
 void vp_set_gravity(vp_scene* s, const float gravity[3]) { s->scene->setGravity(vec(gravity)); }
 
 void vp_impulse(vp_scene* s, int32_t handle, const float linear[3], const float angular[3]) {
+    const Working working(s, key_of(s->bodies[handle].actor));
     Body& b = s->bodies[size_t(handle)];
     if (b.motion != VP_DYNAMIC) return;
     if (b.tree >= 0) {
@@ -676,6 +743,7 @@ void vp_impulse(vp_scene* s, int32_t handle, const float linear[3], const float 
 }
 
 int32_t vp_add_joint(vp_scene* s, const vp_joint* d) {
+    const Working working(s, d->key);
     PxRigidActor* first = s->bodies[size_t(d->first)].actor;
     PxRigidActor* second = d->second < 0 ? nullptr : s->bodies[size_t(d->second)].actor;
     const PxTransform a = transform(d->frame_first), b = transform(d->frame_second);
@@ -761,6 +829,7 @@ int32_t vp_add_joint(vp_scene* s, const vp_joint* d) {
 }
 
 void vp_remove_joint(vp_scene* s, int32_t handle) {
+    const Working working(s, 0);
     Joint& j = s->joints[size_t(handle)];
     j.joint->release();
     j.joint = nullptr;
@@ -768,8 +837,10 @@ void vp_remove_joint(vp_scene* s, int32_t handle) {
 }
 
 void vp_simulate(vp_scene* s, float seconds) {
+    const Working working(s, 0);
     s->events.contacts.clear();
     s->events.triggers.clear();
+    s->events.parted.clear();
     for (Tree& tree : s->trees)
         if (tree.articulation && tree.dirty) place(s, tree);
     for (Body& b : s->bodies) {
@@ -796,6 +867,7 @@ void vp_simulate(vp_scene* s, float seconds) {
 uint32_t vp_ready(vp_scene* s) { return s->scene->checkResults(false) ? 1 : 0; }
 
 void vp_fetch(vp_scene* s) {
+    const Working working(s, 0);
     s->scene->fetchResults(true);
     s->states.clear();
     for (size_t i = 0; i < s->bodies.size(); ++i) {
@@ -828,6 +900,8 @@ void vp_fetch(vp_scene* s) {
     std::sort(s->events.triggers.begin(), s->events.triggers.end(), [](const vp_trigger& x, const vp_trigger& y) {
         return std::make_tuple(x.trigger, x.other, x.entered) < std::make_tuple(y.trigger, y.other, y.entered);
     });
+    std::sort(s->events.parted.begin(), s->events.parted.end(),
+              [](const vp_pair& x, const vp_pair& y) { return std::make_tuple(x.a, x.b) < std::make_tuple(y.a, y.b); });
     s->broken.clear();
     for (Joint& j : s->joints) {
         if (!j.joint || j.reported || !(j.joint->getConstraintFlags() & PxConstraintFlag::eBROKEN)) continue;
@@ -848,6 +922,10 @@ uint32_t vp_contacts(vp_scene* s, const vp_contact** out) {
 uint32_t vp_triggers(vp_scene* s, const vp_trigger** out) {
     *out = s->events.triggers.data();
     return uint32_t(s->events.triggers.size());
+}
+uint32_t vp_parted(vp_scene* s, const vp_pair** out) {
+    *out = s->events.parted.data();
+    return uint32_t(s->events.parted.size());
 }
 uint32_t vp_breaks(vp_scene* s, const uint64_t** keys) {
     *keys = s->broken.data();
@@ -943,6 +1021,7 @@ PxGeometryHolder geometry(const vp_probe& p, PxQuat& turn) {
 extern "C" {
 
 void vp_raycasts(vp_scene* s, const vp_ray* rays, uint32_t count, vp_hit* hits) {
+    const Working working(s, 0);
     for (uint32_t i = 0; i < count; ++i) {
         const vp_ray& ray = rays[i];
         vp_hit& out = hits[i];
@@ -964,6 +1043,7 @@ void vp_raycasts(vp_scene* s, const vp_ray* rays, uint32_t count, vp_hit* hits) 
 }
 
 void vp_sweeps(vp_scene* s, const vp_probe* probe, const vp_ray* rays, uint32_t count, vp_hit* hits) {
+    const Working working(s, 0);
     PxQuat turn;
     const PxGeometryHolder shape = geometry(*probe, turn);
     for (uint32_t i = 0; i < count; ++i) {
@@ -988,6 +1068,7 @@ void vp_sweeps(vp_scene* s, const vp_probe* probe, const vp_ray* rays, uint32_t 
 
 uint32_t vp_overlap(vp_scene* s, const vp_probe* probe, const float at[3], uint64_t ignore, uint32_t layers,
                     uint64_t* keys, uint32_t capacity) {
+    const Working working(s, 0);
     if (layers == 0) return 0;
     PxQuat turn;
     const PxGeometryHolder shape = geometry(*probe, turn);
@@ -1139,7 +1220,11 @@ void vp_shift(vp_scene* s, const float shift[3]) {
 }
 
 int32_t vp_add_character(vp_scene* s, uint64_t key, const vp_character* d, const float position[3]) {
-    if (!s->characters_manager) s->characters_manager = PxCreateControllerManager(*s->scene);
+    const Working working(s, key);
+    if (!s->characters_manager) {
+        std::lock_guard<std::mutex> lock(g_managers_lock);
+        s->characters_manager = PxCreateControllerManager(*s->scene);
+    }
     PxCapsuleControllerDesc desc;
     desc.radius = d->radius;
     desc.height = d->half_height * 2.0f;
@@ -1193,6 +1278,7 @@ void vp_place_character(vp_scene* s, int32_t handle, const float position[3]) {
 }
 
 void vp_move_character(vp_scene* s, int32_t handle, const float displacement[3], float seconds, vp_moved* out) {
+    const Working working(s, s->characters[size_t(handle)].key);
     Character& c = s->characters[size_t(handle)];
     Skip skip;
     skip.ignore = c.key;

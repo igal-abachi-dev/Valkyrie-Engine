@@ -36,16 +36,18 @@ fn tests(root: &Path) -> Result {
     util::output(&mut cargo(root, &["test", "--workspace", "--quiet"]), "fix the failing test").map(drop)
 }
 
-/// `valkyrie-core` is also compiled into game code, so it must build for Wasm.
+/// `valkyrie-core` and `valkyrie-game` are compiled into game code, so they must build for Wasm.
 fn wasm(root: &Path) -> Result {
-    if !root.join("crates/valkyrie-core").is_dir() {
-        return Ok(());
+    for name in ["valkyrie-core", "valkyrie-game"] {
+        if !root.join("crates").join(name).is_dir() {
+            continue;
+        }
+        util::output(
+            &mut cargo(root, &["build", "-p", name, "--target", "wasm32-unknown-unknown", "--quiet"]),
+            "keep Windows calls and threads out of the Wasm build of the crates games use",
+        )?;
     }
-    util::output(
-        &mut cargo(root, &["build", "-p", "valkyrie-core", "--target", "wasm32-unknown-unknown", "--quiet"]),
-        "keep Windows calls and threads out of valkyrie-core's Wasm build",
-    )
-    .map(drop)
+    Ok(())
 }
 
 type Step = (&'static str, fn(&Path) -> Result);

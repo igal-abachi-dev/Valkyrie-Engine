@@ -10,6 +10,7 @@ at run time, and every change can be undone.
 | Change a scene | [edit.md](edit.md) |
 | Run it and check that it works | [run-and-check.md](run-and-check.md) |
 | Find a bug | [find-a-bug.md](find-a-bug.md) |
+| Write game code | [write-a-game.md](write-a-game.md) |
 
 Reference: [components](../reference/components.md), [tools](../reference/tools.md),
 [error codes](../reference/errors.md),

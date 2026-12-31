@@ -125,6 +125,19 @@ impl fmt::Display for Value {
     }
 }
 
+/// The bytes of one field of every row, one after another. For `#[derive(Component)]`.
+#[doc(hidden)]
+pub fn column_bytes<C, T: Field>(column: &[C], out: &mut Vec<u8>, field: impl Fn(&C) -> &T) {
+    if T::BYTES == 0 {
+        return;
+    }
+    let start = out.len();
+    out.resize(start + column.len() * T::BYTES, 0);
+    for (row, out) in column.iter().zip(out[start..].chunks_exact_mut(T::BYTES)) {
+        field(row).put_bytes(out);
+    }
+}
+
 /// A type a component field may have: fixed size, no pointers.
 pub trait Field: Copy + Default + Send + Sync + 'static {
     /// How the schema and scene files see it.
@@ -141,6 +154,20 @@ pub trait Field: Copy + Default + Send + Sync + 'static {
 
     /// Notes the side-store entries this value points to, so that they are kept.
     fn mark(&self, _marks: &mut Marks) {}
+
+    #[doc(hidden)]
+    /// Bytes of the value as plain data; 0 for text and lists, which are not plain data.
+    const BYTES: usize = 0;
+
+    #[doc(hidden)]
+    /// Writes the value into `out`, which is `BYTES` long, little-endian.
+    fn put_bytes(&self, _out: &mut [u8]) {}
+
+    #[doc(hidden)]
+    /// The value those bytes hold, or `None` when they hold none.
+    fn from_bytes(_bytes: &[u8]) -> Option<Self> {
+        None
+    }
 }
 
 /// A field that points to nothing in a side store, and so may be an element of a [`List`].
@@ -163,6 +190,20 @@ impl Field for bool {
     fn hash(&self, _: &Stores, hasher: &mut Hasher64) {
         hasher.write_u64(u64::from(*self));
     }
+
+    const BYTES: usize = 1;
+
+    fn put_bytes(&self, out: &mut [u8]) {
+        out[0] = u8::from(*self);
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        match bytes {
+            [0] => Some(false),
+            [1] => Some(true),
+            _ => None,
+        }
+    }
 }
 
 impl Item for bool {}
@@ -182,6 +223,16 @@ macro_rules! whole {
 
             fn hash(&self, _: &Stores, hasher: &mut Hasher64) {
                 hasher.write_u64(*self as u64);
+            }
+
+            const BYTES: usize = std::mem::size_of::<$ty>();
+
+            fn put_bytes(&self, out: &mut [u8]) {
+                out.copy_from_slice(&self.to_le_bytes());
+            }
+
+            fn from_bytes(bytes: &[u8]) -> Option<Self> {
+                Some(<$ty>::from_le_bytes(bytes.try_into().ok()?))
             }
         }
 
@@ -218,6 +269,16 @@ impl Field for f32 {
     fn hash(&self, _: &Stores, hasher: &mut Hasher64) {
         hasher.write_f32(*self);
     }
+
+    const BYTES: usize = std::mem::size_of::<f32>();
+
+    fn put_bytes(&self, out: &mut [u8]) {
+        out.copy_from_slice(&self.to_le_bytes());
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        Some(<f32>::from_le_bytes(bytes.try_into().ok()?))
+    }
 }
 
 impl Item for f32 {}
@@ -235,6 +296,16 @@ impl Field for f64 {
 
     fn hash(&self, _: &Stores, hasher: &mut Hasher64) {
         hasher.write_f64(*self);
+    }
+
+    const BYTES: usize = std::mem::size_of::<f64>();
+
+    fn put_bytes(&self, out: &mut [u8]) {
+        out.copy_from_slice(&self.to_le_bytes());
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        Some(<f64>::from_le_bytes(bytes.try_into().ok()?))
     }
 }
 
@@ -256,6 +327,16 @@ impl Field for StableId {
 
     fn hash(&self, _: &Stores, hasher: &mut Hasher64) {
         hasher.write_u64(self.get());
+    }
+
+    const BYTES: usize = 8;
+
+    fn put_bytes(&self, out: &mut [u8]) {
+        out.copy_from_slice(&self.get().to_le_bytes());
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        Some(StableId::new(u64::from_le_bytes(bytes.try_into().ok()?)))
     }
 }
 
@@ -293,6 +374,25 @@ where
         for v in self {
             v.mark(marks);
         }
+    }
+
+    const BYTES: usize = T::BYTES * N;
+
+    fn put_bytes(&self, out: &mut [u8]) {
+        if T::BYTES > 0 {
+            self.iter().zip(out.chunks_exact_mut(T::BYTES)).for_each(|(v, out)| v.put_bytes(out));
+        }
+    }
+
+    fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        if T::BYTES == 0 || bytes.len() != Self::BYTES {
+            return None;
+        }
+        let mut out = Self::default();
+        for (slot, bytes) in out.iter_mut().zip(bytes.chunks_exact(T::BYTES)) {
+            *slot = T::from_bytes(bytes)?;
+        }
+        Some(out)
     }
 }
 

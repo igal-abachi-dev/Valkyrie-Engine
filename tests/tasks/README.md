@@ -1,4 +1,4 @@
-# Tasks for fresh agents (M2-12, and M3-10 from 11 on)
+# Tasks for fresh agents (M2-12, M3-10 is 11, M4-08 is 12)
 
 Each file here is what one agent is told. The starting files and the checks are in
 `xtask/src/tasks/`, where the agent cannot see them.

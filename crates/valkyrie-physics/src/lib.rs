@@ -53,6 +53,7 @@ mod drive;
 mod events;
 mod ffi;
 mod joints;
+mod probe;
 mod query;
 mod scene;
 mod sync;
@@ -66,6 +67,7 @@ pub use components::{
 pub use drive::{Driver, Driving, GroundHit, Motion, Sweep, SweepShape, add_driver};
 pub use events::{Contact, JointBroke, TriggerEvent};
 pub use joints::{BallJoint, DistanceJoint, HingeJoint, Joint, Ragdoll, SliderJoint};
+pub use probe::RayProbe;
 pub use query::{Hit, Probe, Ray};
 
 use std::collections::BTreeMap;
@@ -225,9 +227,13 @@ pub fn overlaps(world: &World, probe: Probe, at: &[WorldPos], layers: u32) -> Re
 pub fn register(world: &mut World) -> Result<()> {
     sync::register_components(world)?;
     world.insert_resource(Physics::default());
+    world.insert_resource(events::Remembered::default());
     world.insert_resource(Events::<Contact>::default());
     world.insert_resource(Events::<TriggerEvent>::default());
     world.insert_resource(Events::<JointBroke>::default());
+    world.publish::<Events<Contact>>()?;
+    world.publish::<Events<TriggerEvent>>()?;
+    world.publish::<Events<JointBroke>>()?;
     Ok(())
 }
 
@@ -260,7 +266,7 @@ pub fn add_systems(schedule: &mut Schedule) {
         .in_stage(Stage::Prepare);
     schedule
         .add_exclusive("physics.step", |world| {
-            let seconds = world.clock().step_seconds() as f32;
+            let seconds = world.clock().step_seconds();
             let drivers: Vec<Driver> =
                 world.resource::<Physics>().map_or_else(Vec::new, |p| p.drivers.values().copied().collect());
             with_cache(world, |w, c| sync::step(w, c, &drivers, seconds))

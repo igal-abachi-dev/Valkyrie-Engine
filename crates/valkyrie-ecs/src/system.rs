@@ -17,6 +17,8 @@ pub(crate) enum Access {
         write: bool,
     },
     Stream(String),
+    /// The number a run-time system keeps, by its name.
+    Memory(String),
     /// The whole World, for an exclusive system.
     Everything,
 }
@@ -27,6 +29,7 @@ pub(crate) enum Grant<'w> {
     Read(&'w dyn AnyResource),
     Write(&'w mut dyn AnyResource),
     Stream(&'w mut Rng),
+    Memory(&'w mut u64),
 }
 
 /// Collects what one system asks for.
@@ -41,6 +44,33 @@ pub struct Setup<'a> {
 impl<'a> Setup<'a> {
     pub(crate) fn new(world: &'a mut World, name: &'a str) -> Self {
         Setup { world, name, access: Vec::new(), commands: false, log: false }
+    }
+
+    /// Adds a query, unless it clashes with another of this system: two queries of one system
+    /// are alive at the same time.
+    pub(crate) fn add_query(&mut self, plan: QueryPlan) -> Result<()> {
+        for other in &self.access {
+            let Access::Query(other) = other else { continue };
+            if plan.disjoint(other) {
+                continue;
+            }
+            let clash = plan
+                .touched()
+                .find(|(c, write)| other.touched().any(|(o, other_write)| o == *c && (*write || other_write)));
+            if let Some((component, _)) = clash {
+                return Err(Error::new(
+                    "ecs.aliasing_queries",
+                    format!(
+                        "two queries of system `{}` can reach the same `{}` and one writes it",
+                        self.name,
+                        self.world.registry.info(component).name
+                    ),
+                    "make the queries disjoint with With and Without, or merge them",
+                ));
+            }
+        }
+        self.access.push(Access::Query(plan));
+        Ok(())
     }
 
     pub(crate) fn take_log(&mut self) -> Result<()> {
@@ -59,8 +89,8 @@ pub struct Given<'w> {
     log: Option<&'w mut LogBuffer>,
     entities: &'w Entities,
     pool: &'w ThreadPool,
-    time: Time,
-    stamp: u64,
+    pub(crate) time: Time,
+    pub(crate) stamp: u64,
 }
 
 impl<'w> Given<'w> {
@@ -76,11 +106,15 @@ impl<'w> Given<'w> {
         Given { grants: grants.into_iter(), commands: Some(commands), log: Some(log), entities, pool, time, stamp }
     }
 
+    pub(crate) fn commands(&mut self) -> Commands<'w> {
+        Commands::new(self.commands.take().expect("taken once, as setup checked"))
+    }
+
     pub(crate) fn log(&mut self) -> &'w mut LogBuffer {
         self.log.take().expect("taken once, as setup checked")
     }
 
-    fn grant(&mut self) -> Grant<'w> {
+    pub(crate) fn grant(&mut self) -> Grant<'w> {
         self.grants.next().expect("one grant for each access")
     }
 }
@@ -101,29 +135,7 @@ impl<D: QueryData, F: QueryFilter> SystemParam for Query<'_, D, F> {
 
     fn setup(setup: &mut Setup<'_>) -> Result<()> {
         let plan = QueryPlan::of::<D, F>(&mut setup.world.registry)?;
-        // Two queries of one system are alive at the same time.
-        for other in &setup.access {
-            let Access::Query(other) = other else { continue };
-            if plan.disjoint(other) {
-                continue;
-            }
-            let clash = plan
-                .touched()
-                .find(|(c, write)| other.touched().any(|(o, other_write)| o == *c && (*write || other_write)));
-            if let Some((component, _)) = clash {
-                return Err(Error::new(
-                    "ecs.aliasing_queries",
-                    format!(
-                        "two queries of system `{}` can reach the same `{}` and one writes it",
-                        setup.name,
-                        setup.world.registry.info(component).name
-                    ),
-                    "make the queries disjoint with With and Without, or merge them",
-                ));
-            }
-        }
-        setup.access.push(Access::Query(plan));
-        Ok(())
+        setup.add_query(plan)
     }
 
     fn take<'w>(given: &mut Given<'w>) -> Self::Item<'w> {
@@ -158,7 +170,7 @@ impl<R: Resource> DerefMut for ResMut<'_, R> {
     }
 }
 
-fn want_resource<R: Resource>(setup: &mut Setup<'_>, write: bool) -> Result<()> {
+pub(crate) fn want_resource<R: Resource>(setup: &mut Setup<'_>, write: bool) -> Result<()> {
     let index = setup.world.resource_index::<R>().ok_or_else(|| {
         Error::new(
             "ecs.missing_resource",
@@ -333,6 +345,10 @@ pub trait System: Send + Sync {
     fn setup(&mut self, setup: &mut Setup<'_>) -> Result<()>;
     #[doc(hidden)]
     fn run(&mut self, given: Given<'_>);
+    #[doc(hidden)]
+    fn memory_used(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// Turns a function whose parameters are [`SystemParam`]s into a [`System`].

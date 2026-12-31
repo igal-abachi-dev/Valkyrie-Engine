@@ -115,7 +115,7 @@ impl Builder<'_> {
     }
 }
 
-fn build(world: &mut World, vehicle: Vehicle) -> Result<()> {
+pub fn build(world: &mut World, vehicle: Vehicle) -> Result<()> {
     let ground = BoxShape { half: [80.0, 1.0, 80.0], ..BoxShape::default() };
     let ground = world.spawn((at(0.0, -1.0, 0.0), ground, surface()))?;
     let whole = world.spawn((Breakable::default(),))?;

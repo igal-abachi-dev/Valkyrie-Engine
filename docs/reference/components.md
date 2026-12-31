@@ -19,7 +19,7 @@ The joint turns every way, like a shoulder or a rope link. Version 1.
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
-| `cone` | F32 | rad | 0.0 to 3.14 | How far the second body may swing from the axis; 0 swings freely. |
+| `cone` | F32 | rad | 0.0 to 3.13 | How far the second body may swing from the axis; 0 swings freely. |
 
 ## BoxShape
 
@@ -257,6 +257,16 @@ A surface of triangles, for the fixed world only: an entity with it cannot have 
 | `points` | List(Array(F32, 3)) | m |  | The corners, from the entity's position. |
 | `triangles` | List(U32) | 1 |  | Three indices into `points` for each triangle. Seen from the solid side they turn left. |
 
+## Model
+
+How an entity with a `Transform` looks.  ``` let model = valkyrie_engine::Model::default(); assert_eq!(model.size, [1.0; 3]); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `shape` | U32 | 1 | 0.0 to 3.0 | 0 a box, 1 a ball, 2 an upright cylinder, 3 a level square. |
+| `size` | Array(F32, 3) | m |  | Along the entity's own axes, before its scale. |
+| `colour` | Array(F32, 3) | 1 | 0.0 to 1.0 | Red, green and blue. |
+
 ## Name
 
 What to call an entity, for people and agents. Version 1.
@@ -296,6 +306,19 @@ Makes its joint part of a ragdoll: the bodies are solved as one tree that cannot
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
+
+## RayProbe
+
+A ray cast after every physics step from where the entity is, turned with it. Its start is stretched by the entity's `scale` like the rest of it. It passes through the entity's own shape, and through its parent's when it has one.  ``` use valkyrie_physics::RayProbe;  let ahead = RayProbe::default(); assert_eq!((ahead.direction, ahead.max), ([0.0, 0.0, 1.0], 100.0)); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `offset` | Array(F32, 3) | m |  | Where it starts, from the entity's position, before it is turned. |
+| `direction` | Array(F32, 3) | 1 |  | Which way it looks, before it is turned; forward is +z. Any length above 0. |
+| `max` | F32 | m | 0.0 to  | How far it looks. |
+| `layers` | U32 | 1 |  | One bit for each collision layer it sees: bit 3 is layer 3. |
+| `distance` | F32 | m |  | The answer: how far the first thing is, or `max` when there is nothing. |
+| `hit` | Id |  |  | The answer: what was met, or none. |
 
 ## RigidBody
 
@@ -455,6 +478,14 @@ How something moves. For a body, physics writes it after each step; write it to 
 |---|---|---|---|---|
 | `linear` | Array(F32, 3) | m/s |  | Of the centre of mass. |
 | `angular` | Array(F32, 3) | rad/s |  | Around each axis. |
+
+## Viewpoint
+
+The game's eye: at the entity's place, looking along its own north (-z). Of several, the one with the lowest ID counts.  ``` assert_eq!(valkyrie_engine::Viewpoint::default().fov_degrees, 74.0); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `fov_degrees` | F32 | deg | 1.0 to 170.0 | The angle it sees from left to right. |
 
 ## Wander
 

@@ -3,7 +3,7 @@
 use crate::components::*;
 use crate::desc::{Curve, VehicleDesc};
 use crate::presets;
-use valkyrie_core::{Result, StableId};
+use valkyrie_core::Result;
 use valkyrie_ecs::{Entity, World};
 use valkyrie_physics::{BoxShape, MassProperties, RigidBody, Surface};
 use valkyrie_scene::{Parent, Transform};
@@ -232,7 +232,7 @@ pub fn spawn(world: &mut World, design: &Design, at: Transform) -> Result<Entity
     world.insert(chassis, VehicleInput::default())?;
     let idle = VehicleState { rpm: design.engine.min_rpm, ..VehicleState::default() };
     world.insert(chassis, idle)?;
-    let parent = Parent { entity: world.id(chassis).unwrap_or(StableId::default()) };
+    let parent = Parent { entity: world.id(chassis).unwrap_or_default() };
     for wheel in &design.wheels {
         let shown = Transform { position: wheel.position.map(f64::from), ..Transform::default() };
         world.spawn((shown, parent, *wheel, WheelState::default()))?;

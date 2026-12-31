@@ -8,6 +8,8 @@ call query::data_tuple!(A, B, C, D, E)
 call query::data_tuple!(A, B, C, D, E, F)
 call query::data_tuple!(A, B, C, D, E, F, G)
 call query::data_tuple!(A, B, C, D, E, F, G, H)
+call query::data_tuple!(A, B, C, D, E, F, G, H, I)
+call query::data_tuple!(A, B, C, D, E, F, G, H, I, J)
 call query::filter_tuple!()
 call query::filter_tuple!(A)
 call query::filter_tuple!(A, B)
@@ -37,12 +39,21 @@ const table::PAGE_ROWS: usize = 1024
 enum field::FieldKind { Bool, U8, U16, U32, U64, I8, I16, I32, I64, F32, F64, Id, Text, Array(&'static FieldKind, usize), List(&'static FieldKind) } derives(Clone, Copy, PartialEq, Eq, Debug)
 enum field::Value { Bool(bool), Int(i64), UInt(u64), F32(f32), F64(f64), Id(StableId), Text(String), List(Vec<Value>) } derives(Clone, PartialEq, Debug)
 enum log::Level { Info, Warn, Error } derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)
+field::fn column_bytes<C, T: Field>(column: &[C], out: &mut Vec<u8>, field: impl Fn(&C) -> &T)
 impl Clone for Box<dyn AnyResource>
-impl CommandBuffer: fn apply(&mut self, world: &mut World) -> Result<()>
+impl Column for DynColumn
+impl CommandBuffer: fn apply(&mut self, world: &mut World, system: &str) -> Result<()>
 impl ComponentInfo: fn default_value(&self, index: usize, stores: &mut Stores) -> Option<Value>
 impl ComponentInfo: fn field_index(&self, field: &str) -> Result<usize>
 impl Deref for Random<'_>
 impl DerefMut for Random<'_>
+impl DynNode: fn new(system: Box<dyn DynSystem>) -> Self
+impl DynPages<'_, '_>: fn ids(&self, out: &mut Vec<StableId>)
+impl DynPages<'_, '_>: fn is_empty(&self) -> bool
+impl DynPages<'_, '_>: fn len(&self) -> usize
+impl DynPages<'_, '_>: fn out_of_range(&self, column: usize, field: usize, bytes: &[u8]) -> Option<Error>
+impl DynPages<'_, '_>: fn read(&self, column: usize, field: usize, out: &mut Vec<u8>)
+impl DynPages<'_, '_>: fn write(&mut self, column: usize, field: usize, bytes: &[u8]) -> bool
 impl Entities: fn id(&self, entity: Entity) -> Option<StableId>
 impl Entities: fn location(&self, entity: Entity) -> Option<Location>
 impl Entity: fn to_bits(self) -> u64
@@ -52,6 +63,10 @@ impl Field for bool
 impl Field for f32
 impl Field for f64
 impl FieldInfo: fn check_range(&self, value: &Value) -> Result<()>
+impl FieldKind: fn bytes(self) -> Option<usize>
+impl FieldKind: fn read(self, bytes: &[u8]) -> Option<Value>
+impl FieldKind: fn write(self, value: &Value, out: &mut [u8]) -> bool
+impl From<abi::Kind> for FieldKind
 impl Item for StableId
 impl Item for bool
 impl Item for f32
@@ -72,16 +87,21 @@ impl Registry: fn id<C: Component>(&self) -> Option<ComponentId>
 impl Registry: fn info(&self, id: ComponentId) -> &ComponentInfo
 impl Registry: fn named(&self, name: &str) -> Result<ComponentId>
 impl Registry: fn register<C: Component>(&mut self) -> Result<ComponentId>
+impl Registry: fn register_dynamic(&mut self, spec: &ComponentSpec) -> Result<ComponentId>
 impl Registry: fn schema(&self) -> String
 impl Resource for Logs
 impl Resource for Stores
 impl Schedule: fn add<Marker>(&mut self, name: &str, system: impl IntoSystem<Marker>) -> SystemConfig<'_>
+impl Schedule: fn add_dynamic(&mut self, name: &str, system: impl DynSystem) -> SystemConfig<'_>
+impl Schedule: fn add_exclusive(&mut self, name: &str, system: impl FnMut(&mut World) -> Result<()> + Send + 'static,) -> SystemConfig<'_>
 impl Schedule: fn build(&mut self, world: &mut World) -> Result<()>
 impl Schedule: fn describe(&self, world: &World) -> String
 impl Schedule: fn marks(&self) -> Vec<(String, u64)>
 impl Schedule: fn new() -> Self
 impl Schedule: fn resume(&mut self, world: &mut World, marks: &[(String, u64)]) -> Result<()>
+impl Schedule: fn retain(&mut self, mut keep: impl FnMut(&str) -> bool)
 impl Schedule: fn run(&mut self, world: &mut World) -> Result<()>
+impl Schedule: fn system_memory(&self) -> Vec<(&str, u64)>
 impl Schedule: fn timings(&self) -> Vec<(&str, Duration)>
 impl Schedule: fn to_dot(&self) -> String
 impl Schedule: fn wrote(&self, stamp: u64) -> Option<(&str, bool, Tick)>
@@ -92,6 +112,7 @@ impl Stores: fn is_empty(&self) -> bool
 impl Stores: fn len(&self) -> usize
 impl Stores: fn list<T: Item>(&self, list: List<T>) -> Option<&[T]>
 impl Stores: fn text(&self, handle: Text) -> Option<&str>
+impl System for DynNode
 impl SystemConfig<'_>: fn after(self, name: &str) -> Self
 impl SystemConfig<'_>: fn before(self, name: &str) -> Self
 impl SystemParam for Commands<'_>
@@ -103,6 +124,7 @@ impl Table: fn push<'a>(&mut self, registry: &Registry, entity: Entity, id: Stab
 impl Table: fn remove(&mut self, page: u32, row: u32, stamp: u64) -> Option<Entity>
 impl Value: fn as_f64(&self) -> Option<f64>
 impl World: fn add_named(&mut self, entity: Entity, component: &str) -> Result<bool>
+impl World: fn change_component(&mut self, spec: &ComponentSpec) -> Result<Vec<String>>
 impl World: fn change_stamp(&self) -> u64
 impl World: fn clock(&self) -> &Clock
 impl World: fn clock_mut(&mut self) -> &mut Clock
@@ -110,9 +132,11 @@ impl World: fn collect_garbage(&mut self) -> usize
 impl World: fn column_values(&self, component: &str, field: &str) -> Result<Vec<(StableId, Value)>>
 impl World: fn components_of(&self, entity: Entity) -> Vec<&'static str>
 impl World: fn despawn(&mut self, entity: Entity) -> bool
+impl World: fn drop_caches(&mut self) -> bool
 impl World: fn entity(&self, id: StableId) -> Option<Entity>
 impl World: fn field(&self, entity: Entity, component: &str, field: &str) -> Result<Value>
 impl World: fn first_difference(&self, other: &World) -> Option<Difference>
+impl World: fn forget_system_memory(&mut self, system: &str)
 impl World: fn fork(&self) -> World
 impl World: fn get<C: Component>(&self, entity: Entity) -> Option<&C>
 impl World: fn get_mut<C: Component>(&mut self, entity: Entity) -> Option<&mut C>
@@ -128,10 +152,13 @@ impl World: fn len(&self) -> usize
 impl World: fn logs(&self) -> &Logs
 impl World: fn memory(&self) -> Vec<(&'static str, usize)>
 impl World: fn new(seed: u64) -> Self
+impl World: fn publish<R: Records>(&mut self) -> Result<()>
+impl World: fn published(&self, name: &str) -> Result<&'static [(&'static str, FieldKind)]>
 impl World: fn query<D: QueryData>(&mut self) -> Result<Query<'_, D>>
 impl World: fn query_filtered<D: QueryData, F: QueryFilter>(&mut self) -> Result<Query<'_, D, F>>
 impl World: fn query_since<D: QueryData, F: QueryFilter>(&mut self, since: u64) -> Result<Query<'_, D, F>>
 impl World: fn register<C: Component>(&mut self) -> Result<ComponentId>
+impl World: fn register_dynamic(&mut self, spec: &ComponentSpec) -> Result<ComponentId>
 impl World: fn registry(&self) -> &Registry
 impl World: fn remove<C: Component>(&mut self, entity: Entity) -> bool
 impl World: fn remove_named(&mut self, entity: Entity, component: &str) -> Result<bool>
@@ -140,6 +167,7 @@ impl World: fn resource_mut<R: Resource>(&mut self) -> Option<&mut R>
 impl World: fn restore(&mut self, snapshot: &Snapshot)
 impl World: fn set_data(&mut self, data: &mut EntityData, component: &str, field: Option<(&str, &Value)>) -> Result<()>
 impl World: fn set_field(&mut self, entity: Entity, component: &str, field: &str, value: &Value) -> Result<()>
+impl World: fn shared_pool(&self) -> Option<Arc<ThreadPool>>
 impl World: fn snapshot(&self) -> Snapshot
 impl World: fn spawn(&mut self, bundle: impl Bundle) -> Result<Entity>
 impl World: fn spawn_data(&mut self, id: StableId, data: &EntityData) -> Result<Entity>
@@ -149,6 +177,7 @@ impl World: fn state_parts(&self) -> Vec<(String, u64)>
 impl World: fn stores(&self) -> &Stores
 impl World: fn stores_mut(&mut self) -> &mut Stores
 impl World: fn stream(&mut self, name: &str) -> &mut Rng
+impl World: fn system_memory(&self, system: &str) -> u64
 impl World: fn use_pool(&mut self, pool: Arc<ThreadPool>)
 impl World: fn write_log(&mut self, level: Level, system: &str, entity: Option<StableId>, message: impl Into<String>)
 impl fmt::Display for Difference
@@ -160,10 +189,17 @@ impl<'w, D: QueryData, F: QueryFilter> Query<'w, D, F>: fn len(&self) -> usize
 impl<'w, D: QueryData, F: QueryFilter> Query<'w, D, F>: fn par_for_each_page(&mut self, work: impl Fn(D::Page<'_>) + Send + Sync)
 impl<'w, D: QueryData, F: QueryFilter> Query<'w, D, F>: fn par_map_pages<R: Send>(&mut self, work: impl Fn(D::Page<'_>) -> R + Send + Sync) -> Vec<R>
 impl<'w> Commands<'w>: fn despawn(&mut self, entity: Entity)
+impl<'w> Commands<'w>: fn despawn_id(&mut self, id: StableId)
 impl<'w> Commands<'w>: fn insert<C: Component>(&mut self, entity: Entity, value: C)
+impl<'w> Commands<'w>: fn insert_named(&mut self, id: StableId, component: Named)
 impl<'w> Commands<'w>: fn remove<C: Component>(&mut self, entity: Entity)
+impl<'w> Commands<'w>: fn remove_named(&mut self, id: StableId, component: String)
 impl<'w> Commands<'w>: fn spawn(&mut self, bundle: impl Bundle)
+impl<'w> Commands<'w>: fn spawn_named(&mut self, components: Vec<Named>)
 impl<'w> Commands<'w>: fn spawn_with_id(&mut self, id: StableId, bundle: impl Bundle)
+impl<'w> DynRun<'_, 'w>: fn commands(&mut self) -> &mut crate::commands::Commands<'w>
+impl<'w> DynRun<'_, 'w>: fn log(&mut self, level: crate::log::Level, entity: Option<StableId>, code: Option<&'static str>, text: String,)
+impl<'w> DynRun<'_, 'w>: fn records(&self, which: usize, out: &mut Vec<u8>) -> usize
 impl<'w> Log<'w>: fn error(&mut self, error: &Error)
 impl<'w> Log<'w>: fn info(&mut self, entity: Option<StableId>, message: impl Into<String>)
 impl<'w> Log<'w>: fn warn(&mut self, entity: Option<StableId>, message: impl Into<String>)
@@ -181,6 +217,7 @@ impl<D: QueryData, F: QueryFilter> SystemParam for Query<'_, D, F>
 impl<E: Clone + Send + Sync + 'static> Resource for Events<E>
 impl<E: Clone + Send + Sync + 'static> SystemParam for EventReader<'_, E>
 impl<E: Clone + Send + Sync + 'static> SystemParam for EventWriter<'_, E>
+impl<E: Record> Records for Events<E>
 impl<E> Default for Events<E>
 impl<E> EventReader<'_, E>: fn read(&self) -> &[E]
 impl<E> EventWriter<'_, E>: fn send(&mut self, event: E)
@@ -202,10 +239,18 @@ impl<T> Default for List<T>
 impl<T> PartialEq for List<T>
 impl<T> fmt::Debug for List<T>
 struct commands::Commands<'w> { .. }
+struct commands::Named { component: String, fields: Vec<(String, Value)> } derives(Clone, PartialEq, Debug)
 struct component::ComponentId(..) derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)
 struct component::ComponentInfo { name: &'static str, version: u32, docs: &'static str, fields: &'static [FieldInfo], size: usize, .. } derives(Clone)
 struct component::FieldInfo { name: &'static str, docs: &'static str, kind: FieldKind, units: &'static str, min: Option<f64>, max: Option<f64> } derives(Clone, Copy, Debug)
 struct component::Registry { .. } derives(Default, Clone)
+struct dynamic::ComponentSpec { name: String, version: u32, docs: String, fields: Vec<FieldSpec> } derives(Clone, PartialEq, Debug)
+struct dynamic::DynAccess { queries: Vec<DynQuery>, records: Vec<(String, Vec<(String, FieldKind)>)>, random: bool, memory: bool } derives(Clone, Default, Debug)
+struct dynamic::DynColumnAsk { component: String, fields: Vec<(String, FieldKind)>, write: bool } derives(Clone, Debug)
+struct dynamic::DynPages<'a, 'w> { .. }
+struct dynamic::DynQuery { columns: Vec<DynColumnAsk>, with: Vec<String>, without: Vec<String> } derives(Clone, Default, Debug)
+struct dynamic::DynRun<'a, 'w> { time: Time, queries: Vec<DynPages<'a, 'w>>, random: Option<&'w mut Rng>, memory: Option<&'w mut u64>, .. }
+struct dynamic::FieldSpec { name: String, docs: String, kind: FieldKind, units: String, min: Option<f64>, max: Option<f64>, default: Option<Value> } derives(Clone, PartialEq, Debug)
 struct log::Log<'w> { .. }
 struct log::LogLine { number: u64, tick: Tick, level: Level, system: String, entity: Option<StableId>, code: Option<&'static str>, message: String } derives(Clone, PartialEq, Eq, Debug)
 struct log::Logs { .. } derives(Clone, Default)
@@ -243,15 +288,31 @@ trait component::Component::const DOCS: &'static str
 trait component::Component::const FIELDS: &'static [FieldInfo]
 trait component::Component::const NAME: &'static str
 trait component::Component::const VERSION: u32
+trait component::Component::fn field_bytes(_column: &[Self], _index: usize, _out: &mut Vec<u8>)
 trait component::Component::fn get_field(&self, index: usize, stores: &Stores) -> Option<Value>
 trait component::Component::fn hash_fields(&self, stores: &Stores, hasher: &mut Hasher64)
 trait component::Component::fn mark_handles(&self, marks: &mut Marks)
 trait component::Component::fn set_field(&mut self, index: usize, value: &Value, stores: &mut Stores) -> bool
+trait component::Component::fn set_field_bytes(&mut self, _index: usize, _bytes: &[u8]) -> bool
+trait dynamic::DynSystem: Send + Sync + 'static
+trait dynamic::DynSystem::fn access(&self) -> DynAccess
+trait dynamic::DynSystem::fn memory_used(&self) -> Option<u64>
+trait dynamic::DynSystem::fn run(&mut self, run: &mut DynRun<'_, '_>)
+trait dynamic::Record: Clone + Send + Sync + 'static
+trait dynamic::Record::const FIELDS: &'static [(&'static str, FieldKind)]
+trait dynamic::Record::const NAME: &'static str
+trait dynamic::Record::fn put(&self, field: usize, out: &mut [u8])
+trait dynamic::Records: Resource
+trait dynamic::Records::fn records(&self) -> &[Self::Record]
+trait dynamic::Records::type Record
 trait field::Field: Copy + Default + Send + Sync + 'static
+trait field::Field::const BYTES: usize = 0
 trait field::Field::const KIND: FieldKind
+trait field::Field::fn from_bytes(_bytes: &[u8]) -> Option<Self>
 trait field::Field::fn from_value(value: &Value, stores: &mut Stores) -> Option<Self>
 trait field::Field::fn hash(&self, stores: &Stores, hasher: &mut Hasher64)
 trait field::Field::fn mark(&self, _marks: &mut Marks)
+trait field::Field::fn put_bytes(&self, _out: &mut [u8])
 trait field::Field::fn to_value(&self, stores: &Stores) -> Value
 trait field::Item: Field
 trait query::QueryData
@@ -262,12 +323,14 @@ trait query::QueryFilter
 trait query::QueryFilter::fn plan(registry: &mut Registry, plan: &mut QueryPlan) -> Result<()>
 trait resource::Resource: Clone + Send + Sync + 'static
 trait resource::Resource::const NAME: &'static str
+trait resource::Resource::fn drop_cache(&mut self) -> bool
 trait resource::Resource::fn hash(&self, hasher: &mut Hasher64)
 trait resource::Resource::fn lasts_one_tick(&self) -> bool
 trait resource::Resource::fn start_tick(&mut self)
 trait system::IntoSystem::fn into_system(self) -> Box<dyn System>
 trait system::IntoSystem<Marker>
 trait system::System: Send + Sync
+trait system::System::fn memory_used(&self) -> Option<u64>
 trait system::System::fn run(&mut self, given: Given<'_>)
 trait system::System::fn setup(&mut self, setup: &mut Setup<'_>) -> Result<()>
 trait system::SystemParam
@@ -276,8 +339,10 @@ trait system::SystemParam::fn take<'w>(given: &mut Given<'w>) -> Self::Item<'w>
 trait system::SystemParam::type Item
 trait world::Bundle
 trait world::Bundle::fn parts(self, out: &mut BundleParts)
-use : commands::Commands
+use : commands::{ Commands, Named }
 use : component::{ Component, ComponentId, ComponentInfo, FieldInfo, Registry, nearest }
+use : dynamic::{ ComponentSpec, DynAccess, DynColumnAsk, DynPages, DynQuery, DynRun, DynSystem, FieldSpec, Record, Records, }
+use : field::column_bytes
 use : field::{ Field, FieldKind, Item, Value }
 use : log::{ LOG_LINES, Level, Log, LogLine, Logs }
 use : query::{ Changed, Columns, PageMut, Query, QueryData, QueryFilter, QueryPlan, With, Without }

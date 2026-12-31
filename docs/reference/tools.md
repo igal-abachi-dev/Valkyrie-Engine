@@ -104,6 +104,35 @@ Run until something is true. Needs: execute.
 | `where` (required) | array | stop when an entity passes all of these |
 | `with` | array | only entities that have all of these components |
 
+## render_capture
+
+A picture of the World now. Numbered labels say which entity is where: id, kind, pixel, position and distance. x is east, y up, z south. Needs: read, core.
+
+| Argument | Type | About |
+|---|---|---|
+| `fov` | number | angle across in degrees, default 74; with `from` and `to` |
+| `from` | array | where to look from, [x, y, z] in m; default the game's eye, or all from above |
+| `height` | integer | pixels, 16 to 1080, default 360 |
+| `labels` | integer | how many of the nearest entities to number, 0 to 100, default 20 |
+| `look` | string | lit (default), depth, normal, object or wireframe |
+| `path` | string | write a .png in the session folder instead of answering with the picture |
+| `to` | array | what to look at, [x, y, z] in m; given with `from` |
+| `views` | array | 1 to 9 of {from, to, fov?}: one sheet, each view width by height, no labels |
+| `width` | integer | pixels, 16 to 1920, default 640 |
+
+## render_pick
+
+The entity at a pixel of a picture, and the point of the World seen there. Needs: read.
+
+| Argument | Type | About |
+|---|---|---|
+| `fov` | number | as in render_capture |
+| `from` | array | as in render_capture; give the same view and size |
+| `height` | integer | as in render_capture |
+| `pixel` (required) | array | [x, y] from the left and top |
+| `to` | array | as in render_capture |
+| `width` | integer | as in render_capture |
+
 ## rules
 
 The rules checked after every tick, and their failures. Needs: read, core.
@@ -113,13 +142,25 @@ The rules checked after every tick, and their failures. Needs: read, core.
 | `cursor` | string | `next` of the page before |
 | `limit` | integer | items per page, 1 to 1000 |
 
+## reload
+
+Build the game folder again and take over its code and data files, keeping the state. Needs: execute.
+
+## tune_save
+
+Write the tuned values as they are now to a tuning file. Needs: write.
+
+| Argument | Type | About |
+|---|---|---|
+| `file` (required) | string | a .json file in the session folder |
+
 ## rule_add
 
 State something that must always hold; step stops when it breaks. Needs: write, core.
 
 | Argument | Type | About |
 |---|---|---|
-| `rule` (required) | object | {name, check: field\|finite\|inside_world\|parents_exist\|speed, allow_ticks?, with?, field, compare, value, limit, max} |
+| `rule` (required) | object | {name, check: field\|finite\|inside_world\|parents_exist\|speed\|no_errors, allow_ticks?, with?, field, compare, value, limit, max, system?} |
 
 ## rule_remove
 

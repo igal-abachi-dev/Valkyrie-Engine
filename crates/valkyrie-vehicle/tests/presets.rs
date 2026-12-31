@@ -204,7 +204,8 @@ fn tank(design: &Design, height: f32, page: &mut String) {
         r.state(0).angular.y.abs().to_degrees() > 10.0
     };
     let least = (1..=10u8).map(|i| f32::from(i) / 10.0).find(|&v| turns(-v, v)).expect("turns at full");
-    writeln!(page, "- Standing, it turns only with opposite values of {least} or more: smaller ones do nothing.").unwrap();
+    writeln!(page, "- Standing, it turns only with opposite values of {least} or more: smaller ones do nothing.")
+        .unwrap();
     if !turns(0.0, 1.0) {
         writeln!(page, "- Standing, one track alone does not move it: use opposite values.").unwrap();
     }

@@ -31,8 +31,23 @@ pub fn engine(threads: usize, setup: impl Fn(&mut World) -> Result<()> + Send + 
     Engine::start(settings, Arc::new(Test(Box::new(setup)))).expect("the test world starts")
 }
 
-pub fn at(position: [f64; 3]) -> Transform {
-    Transform { position, ..Transform::default() }
+thread_local! {
+    static FAR: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// Puts the scenes this thread builds from now on that far from the centre along x. `at` adds
+/// it and `position` takes it off again, so that a check reads the same numbers either way.
+pub fn set_far(distance: f64) {
+    FAR.set(distance);
+}
+
+/// The distance given to `set_far`, for places that are not set through `at`.
+pub fn far() -> f64 {
+    FAR.get()
+}
+
+pub fn at([x, y, z]: [f64; 3]) -> Transform {
+    Transform { position: [x + far(), y, z], ..Transform::default() }
 }
 
 pub fn cube(half: [f32; 3]) -> BoxShape {
@@ -67,7 +82,8 @@ pub fn id(world: &World, entity: Entity) -> StableId {
 }
 
 pub fn position(engine: &Engine, entity: Entity) -> [f64; 3] {
-    get::<Transform>(engine, entity).position
+    let [x, y, z] = get::<Transform>(engine, entity).position;
+    [x - far(), y, z]
 }
 
 pub fn entity(engine: &Engine, id: StableId) -> Entity {

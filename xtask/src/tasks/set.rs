@@ -655,6 +655,178 @@ fn drive_solve(tool: &Valk) -> Outcome {
     tool.play("town.valk", &turns).map(drop)
 }
 
+fn course_setup(tool: &Valk) -> Outcome {
+    tool.ok(&["new", "course"]).map(drop)
+}
+
+/// Plays tool calls in a fresh session of the game `course` and gives every answer.
+fn play_course(tool: &Valk, turns: &[Json]) -> Outcome<Vec<Json>> {
+    tool.write("_play.json", &json!({ "turns": turns }).to_string())?;
+    let out = tool.ok(&["script", "_play.json", "--game", "course"]);
+    let _ = std::fs::remove_file(tool.folder.join("_play.json"));
+    let out = out?;
+    let answers = out.lines().filter_map(|l| l.strip_prefix("< ")).map(serde_json::from_str::<Json>);
+    let answers = answers.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+    match answers.iter().find(|a| a["errors"].is_array()) {
+        Some(refused) => Err(format!("the course refused: {refused}")),
+        None => Ok(answers),
+    }
+}
+
+fn asked(with: &[&str], fields: &[&str]) -> Json {
+    json!({"tool": "query", "args": {"with": with, "fields": fields, "limit": 100}})
+}
+
+fn triple(value: &Json) -> [f64; 3] {
+    std::array::from_fn(|i| value[i].as_f64().unwrap_or(f64::NAN))
+}
+
+/// The player's part of a journal: at each tick, the actions pushed. Anything else that
+/// changes the World would be cheating.
+fn player_input(journal: &Json) -> Outcome<Vec<(u64, Vec<Json>)>> {
+    let mut inputs = Vec::new();
+    for op in journal["ops"].as_array().ok_or("run.json is not a journal")? {
+        let (tick, what) = (op[0].as_u64().ok_or("run.json is not a journal")?, &op[1]);
+        if let Some(commands) = what["commands"].as_array() {
+            if let Some(other) = commands.iter().find(|c| c["op"] != "input") {
+                return Err(format!("the run does more than push controls: {other}"));
+            }
+            inputs.push((tick, commands.clone()));
+        } else if ["undo", "redo", "reload"].iter().any(|k| !what[*k].is_null()) {
+            return Err(format!("the run does more than push controls: {what}"));
+        }
+    }
+    Ok(inputs)
+}
+
+fn course_check(tool: &Valk) -> Outcome {
+    let step = |ticks: u64| json!({"tool": "step", "args": {"ticks": ticks}});
+    let course = || asked(&["Course"], &["Course.finished", "Course.time"]);
+    let looked = play_course(
+        tool,
+        &[
+            asked(&["Ramp", "BoxShape"], &["Transform.position", "Transform.rotation"]),
+            asked(&["Cone", "RigidBody"], &[]),
+            asked(&["Finish", "Trigger"], &["Transform.position"]),
+            asked(&["Vehicle"], &["Transform.position"]),
+            step(1800),
+            course(),
+        ],
+    )?;
+    let items = |at: usize| looked[at]["items"].as_array().cloned().unwrap_or_default();
+    let ramps = items(0);
+    let tilted = |r: &&Json| {
+        let q = &r["Transform.rotation"];
+        let (x, z) = (q[0].as_f64().unwrap_or(0.0), q[2].as_f64().unwrap_or(0.0));
+        1.0 - 2.0 * (x * x + z * z) < 0.999
+    };
+    if ramps.iter().filter(tilted).count() < 2 {
+        return Err(format!("there are {} ramps, not two tilted ones", ramps.len()));
+    }
+    let cones = items(1).len();
+    if cones < 8 {
+        return Err(format!("there are {cones} loose cones, wanted 8"));
+    }
+    let (finishes, cars) = (items(2), items(3));
+    let ([finish], [car]) = (&finishes[..], &cars[..]) else {
+        return Err(format!("wanted one finish trigger and one car, found {} and {}", finishes.len(), cars.len()));
+    };
+    let (finish, car) = (triple(&finish["Transform.position"]), triple(&car["Transform.position"]));
+    let apart = |a: [f64; 3], b: [f64; 3]| (a[0] - b[0]).hypot(a[2] - b[2]);
+    if apart(finish, car) < 40.0 {
+        return Err(format!("the finish is {:.0} m from the car, wanted 40", apart(finish, car)));
+    }
+    let [runs] = &items(5)[..] else {
+        return Err("wanted one entity with a Course".into());
+    };
+    if runs["Course.finished"] != false {
+        return Err("it is finished before anybody drives".into());
+    }
+    let straight = json!({"tool": "edit", "args": {"commands": [{"op": "input", "action": "accelerate", "value": 1}]}});
+    let held = play_course(tool, &[straight, step(1800), course()])?;
+    if held[2]["items"][0]["Course.finished"] != false {
+        return Err("holding accelerate alone finishes it".into());
+    }
+
+    let journal: Json = serde_json::from_str(&tool.read("course/run.json")?).map_err(|e| format!("run.json: {e}"))?;
+    let ticks = journal["ticks"].as_array().map_or(0, Vec::len) as u64;
+    if ticks > 36_000 {
+        return Err("the run is longer than ten minutes".into());
+    }
+    let mut turns = Vec::new();
+    let mut at = 0;
+    let mut run_to = |turns: &mut Vec<Json>, tick: u64| {
+        while at < tick {
+            let some = (tick - at).min(10);
+            turns.push(step(some));
+            turns.push(asked(&["Vehicle"], &["Transform.position"]));
+            at += some;
+        }
+    };
+    for (tick, commands) in player_input(&journal)? {
+        run_to(&mut turns, tick);
+        turns.push(json!({"tool": "edit", "args": {"commands": commands}}));
+    }
+    run_to(&mut turns, ticks);
+    turns.push(course());
+    let run = play_course(tool, &turns)?;
+    let end = &run.last().ok_or("an empty run")?["items"][0];
+    if end["Course.finished"] != true || end["Course.time"].as_f64().is_none_or(|t| t < 1.0) {
+        return Err(format!("the player's input does not finish the course: {end}"));
+    }
+    let driven: Vec<[f64; 3]> =
+        run.iter().filter_map(|a| a["items"][0].get("Transform.position")).map(triple).collect();
+    let over = ramps.iter().filter(tilted).filter(|r| {
+        let ramp = triple(&r["Transform.position"]);
+        driven.iter().any(|&p| apart(p, ramp) < 3.0)
+    });
+    if over.count() < 2 {
+        return Err("the run does not go over two ramps".into());
+    }
+    Ok(())
+}
+
+fn course_solve(tool: &Valk) -> Outcome {
+    tool.write("course/src/lib.rs", include_str!("course/lib.rs"))?;
+    tool.write("course/input.json", include_str!("course/input.json"))?;
+    tool.write("course/main.valk", "valk 1\n")?;
+    let boxed = |at: [f64; 3], half: [f64; 3]| json!({"op": "spawn", "components": {"Transform": {"position": at}, "BoxShape": {"half": half}}});
+    let with = |mut command: Json, name: &str, value: Json| {
+        command["components"][name] = value;
+        command
+    };
+    let ramp = |at: [f64; 3], half: [f64; 3]| {
+        let ramp = with(boxed(at, half), "Ramp", json!({}));
+        // Six degrees, the far end up.
+        with(ramp, "Transform", json!({"position": at, "rotation": [-0.0523, 0.0, 0.0, 0.99863]}))
+    };
+    let mut commands = vec![
+        boxed([0.0, -0.5, 0.0], [200.0, 0.5, 200.0]),
+        json!({"op": "spawn", "components": {"Course": {}}}),
+        ramp([-1.8, 0.05, 10.0], [3.0, 0.15, 2.0]),
+        ramp([-13.0, 0.05, 27.0], [4.0, 0.15, 2.5]),
+        with(with(boxed([-45.6, 2.0, 34.3], [1.0, 2.0, 6.0]), "Trigger", json!({})), "Finish", json!({})),
+    ];
+    let cones = [(4, 8), (5, 18), (2, 24), (-12, 14), (-18, 20), (-20, 40), (-32, 28), (-34, 43)];
+    for (x, z) in cones {
+        let cone = boxed([f64::from(x), 0.3, f64::from(z)], [0.2, 0.3, 0.2]);
+        commands.push(with(with(cone, "Cone", json!({})), "RigidBody", json!({"mass": 3})));
+    }
+    let car = json!({"kind": "car", "x": 0, "y": 0.7, "z": 0, "heading": 0});
+    commands.push(json!({"op": "call", "name": "vehicle", "args": car}));
+    let edit = |commands: Json| json!({"tool": "edit", "args": {"commands": commands}});
+    let save = json!({"tool": "scene_save", "args": {"path": "main.valk"}});
+    play_course(tool, &[edit(json!(commands)), save])?;
+    let push = |action: &str, value: f64| json!({"op": "input", "action": action, "value": value});
+    let drive = [
+        json!({"tool": "step", "args": {"ticks": 30}}),
+        edit(json!([push("accelerate", 0.5), push("steer", 0.15)])),
+        json!({"tool": "step", "args": {"ticks": 720}}),
+        json!({"tool": "journal_save", "args": {"path": "run.json"}}),
+    ];
+    play_course(tool, &drive).map(drop)
+}
+
 macro_rules! task {
     ($name:literal, $setup:ident, $check:ident, $solve:ident) => {
         Task { name: $name, setup: $setup, check: $check, solve: $solve }
@@ -673,4 +845,5 @@ pub const TASKS: &[Task] = &[
     task!("09-load", load_setup, load_check, load_solve),
     task!("10-survey", survey_setup, survey_check, survey_solve),
     task!("11-drive", drive_setup, drive_check, drive_solve),
+    task!("12-course", course_setup, course_check, course_solve),
 ];

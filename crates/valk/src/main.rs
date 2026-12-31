@@ -9,6 +9,7 @@ mod docs;
 mod errors;
 mod game;
 mod mcp;
+mod project;
 
 use crate::args::Args;
 use crate::backend::{Backend, Failed, Local, Remote, Start};
@@ -38,8 +39,11 @@ valk <command> [--scene FILE | --connect NAME] [--json]
   api dump | api docs FOLDER    every component, tool, action and error code
   serve --name NAME [--allow read,write,execute]     a session over a local pipe
   mcp                           Model Context Protocol on stdin and stdout
+  new DIR                       a new game: code, scene, data files, test and notes
+  dev --game DIR [--name NAME]  serve a game and reload it when its files change
 
-  --seed N, --threads N, --folder DIR (where tools may read and write files)
+  --game DIR (a game folder in place of the built-in playground), --seed N, --threads N,
+  --folder DIR (where tools may read and write files; the game folder unless given)
 ";
 
 /// Why a command ended.
@@ -81,11 +85,14 @@ fn start(args: &Args) -> Result<Start, String> {
             rights
         }
     };
+    let game = args.get("game").map(PathBuf::from);
+    let folder = args.get("folder").map(PathBuf::from).or_else(|| game.clone()).unwrap_or_else(|| ".".into());
     Ok(Start {
+        game,
         scene: args.get("scene").map(PathBuf::from),
         seed: args.number("seed")?.unwrap_or(1),
         threads: args.number("threads")?.unwrap_or(0),
-        folder: args.get("folder").map_or_else(|| PathBuf::from("."), PathBuf::from),
+        folder,
         rights,
     })
 }
@@ -147,6 +154,13 @@ fn say(text: &str) {
 }
 
 fn show(args: &Args, value: &Json) {
+    let mut value = value.clone();
+    // The bytes of a picture are no use in a terminal.
+    if let Some(png) = value.get_mut("png") {
+        let bytes = png.as_str().map_or(0, |p| p.len() / 4 * 3);
+        *png = json!(format!("a picture of about {bytes} bytes is not printed; give `path` to save it"));
+    }
+    let value = &value;
     if args.flag("json") {
         say(&format!("{value}\n"));
     } else {
@@ -471,9 +485,28 @@ fn run(args: &Args) -> Result<End, Problem> {
             }
             other => Err(format!("api has no `{other}`").into()),
         },
-        "serve" => {
-            let name = args.get("name").ok_or("give --name".to_string())?;
-            backend::serve(&start(args)?, name, &mut || eprintln!("serving `{name}`; end with Ctrl+C"))?;
+        "serve" | "dev" => {
+            let watch = command == "dev";
+            let begin = start(args)?;
+            let name = match (args.get("name"), &begin.game) {
+                (Some(name), _) => name.to_string(),
+                (None, Some(game)) if watch => {
+                    let game = game.canonicalize().map_err(|e| format!("{}: {e}", game.display()))?;
+                    game.file_name().ok_or("give --name".to_string())?.to_string_lossy().into_owned()
+                }
+                _ => return Err(if watch { "give --game" } else { "give --name" }.to_string().into()),
+            };
+            if watch && begin.game.is_none() {
+                return Err("dev needs --game".to_string().into());
+            }
+            let doing = if watch { ", reloading on changes" } else { "" };
+            backend::serve(&begin, &name, watch, &mut || eprintln!("serving `{name}`{doing}; end with Ctrl+C"))?;
+            Ok(End::Done)
+        }
+        "new" => {
+            let folder = PathBuf::from(args.word(1, "a folder")?);
+            let files = project::create(&folder).map_err(|e| vec![valkyrie_control::error_json(&e)])?;
+            show(args, &json!({"created": folder.to_string_lossy(), "files": files}));
             Ok(End::Done)
         }
         "mcp" => {

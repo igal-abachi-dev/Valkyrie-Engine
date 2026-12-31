@@ -4,7 +4,12 @@
 use crate::command::{Action, Command, Values};
 use valkyrie_core::{Error, IdSource, Result, StableId};
 use valkyrie_ecs::{EntityData, Value, World};
+use valkyrie_engine::{Input, Tuning};
 use valkyrie_scene::{Block, Change, Path, Raw, describe, value_of};
+
+fn no_engine() -> Error {
+    Error::new("api.no_engine_state", "this World has no controls or tuned values", "run it in an engine")
+}
 
 /// Components that only the engine writes.
 const COMPUTED: [&str; 2] = ["GlobalTransform", "PrefabOrigin"];
@@ -87,6 +92,14 @@ pub(crate) fn apply(world: &mut World, ids: &mut IdSource, actions: &[Action], c
     let mut changes = Vec::new();
     match &mut command {
         Command::Call { name, args } => return call(world, ids, actions, name, args),
+        // Controls and tuned values are not part of the scene, so there is no change to take
+        // back with `undo`.
+        Command::Input { action, value } => {
+            world.resource_mut::<Input>().ok_or_else(no_engine)?.set(action, *value)?;
+        }
+        Command::Tune { name, value } => {
+            world.resource_mut::<Tuning>().ok_or_else(no_engine)?.set(name, *value)?;
+        }
         Command::Spawn { id, components } => {
             let mut block = Block::default();
             for (component, values) in components.iter() {

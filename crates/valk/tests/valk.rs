@@ -111,7 +111,11 @@ fn every_tool_gives_the_same_answer_from_the_command_line_and_mcp() {
         ("commit", json!({"transaction": 1})),
         ("rollback", json!({"transaction": 1})),
         ("run_until", json!({"where": [{"field": "Health.points", "compare": "<", "value": 1}], "max_ticks": 100})),
+        ("render_capture", json!({"width": 64, "height": 36})),
+        ("render_pick", json!({"pixel": [320, 180]})),
         ("rules", json!({})),
+        ("reload", json!({})),
+        ("tune_save", json!({"file": "tuned.json"})),
         ("rule_add", json!({"rule": {"name": "sane", "check": "finite"}})),
         ("rule_remove", json!({"name": "none"})),
         ("history", json!({})),
@@ -379,12 +383,30 @@ fn every_error_code_is_documented() {
                     folders.push(path);
                 }
             } else if path.extension().is_some_and(|x| x == "rs") {
-                for part in std::fs::read_to_string(&path).unwrap().split('"').skip(1) {
+                let mut before = "";
+                for part in std::fs::read_to_string(&path).unwrap().split('"') {
+                    // The name of a system or a resource, not an error code.
+                    let system = ["add_exclusive(", ".add(", "const NAME: &'static str ="]
+                        .iter()
+                        .any(|s| before.trim_end().ends_with(s));
+                    before = part;
                     let Some((area, rest)) = part.split_once('.') else { continue };
-                    let code = matches!(area, "api" | "core" | "ecs" | "engine" | "scene")
-                        && !rest.is_empty()
+                    let code = matches!(
+                        area,
+                        "api"
+                            | "build"
+                            | "core"
+                            | "ecs"
+                            | "engine"
+                            | "input"
+                            | "physics"
+                            | "scene"
+                            | "script"
+                            | "tuning"
+                            | "vehicle"
+                    ) && !rest.is_empty()
                         && rest.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
-                    if code && !matches!(rest, "rs" | "md" | "valk" | "json") {
+                    if code && !system && !matches!(rest, "rs" | "md" | "valk" | "json" | "exe") {
                         seen += 1;
                         if !catalogue.contains(&format!("(\"{part}\",")) {
                             missing.insert(part.to_string());
@@ -539,4 +561,264 @@ fn an_agent_can_ask_the_physics_world_questions() {
         let refused = ask(&mut mcp, name, args);
         assert_eq!(refused["structuredContent"]["errors"][0]["code"], "api.bad_argument", "{refused}");
     }
+}
+
+/// A game made by `valk new`, ready to build without the network.
+fn new_game(name: &str) -> PathBuf {
+    let dir = folder(name);
+    let made = valk(&dir, &["new", "cart"]);
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    dir.join("cart")
+}
+
+/// Changes one thing in a game's source.
+fn rewrite(game: &Path, from: &str, to: &str) {
+    let file = game.join("src/lib.rs");
+    let source = std::fs::read_to_string(&file).unwrap();
+    assert!(source.contains(from), "{source}");
+    std::fs::write(file, source.replace(from, to)).unwrap();
+}
+
+/// One tool over MCP, by name for those that are listed and through `call` for the rest.
+fn tool(mcp: &mut Mcp, name: &str, args: Json) -> Json {
+    let params = match name {
+        "reload" | "tune_save" => json!({"name": "call", "arguments": {"name": name, "args": args}}),
+        _ => json!({"name": name, "arguments": args}),
+    };
+    mcp.request("tools/call", params)["result"]["structuredContent"].clone()
+}
+
+fn travelled(mcp: &mut Mcp) -> f64 {
+    let found = tool(mcp, "query", json!({"with": ["Cart"], "fields": ["Cart.travelled"]}));
+    found["items"][0]["Cart.travelled"].as_f64().unwrap_or_else(|| panic!("{found}"))
+}
+
+#[test]
+fn a_new_game_builds_and_passes_its_own_test() {
+    let game = new_game("new-game");
+    let ran = Command::new(VALK)
+        .args(["script", "test.json", "--game", "."])
+        .current_dir(&game)
+        .env("CARGO_NET_OFFLINE", "true")
+        .output()
+        .unwrap();
+    assert!(ran.status.success(), "{}{}", text(&ran), String::from_utf8_lossy(&ran.stderr));
+    // Never over files that are there.
+    let again = valk(game.parent().unwrap(), &["new", "cart"]);
+    assert_eq!(again.status.code(), Some(2), "{}", text(&again));
+}
+
+#[test]
+fn code_changed_in_a_running_session_keeps_the_state() {
+    let game = new_game("reload-game");
+    let mut mcp = Mcp::start(&game, &["--game", "."]);
+    tool(&mut mcp, "edit", json!({"commands": [{"op": "input", "action": "accelerate", "value": 1}]}));
+    tool(&mut mcp, "step", json!({"ticks": 60}));
+    let before = travelled(&mut mcp);
+    assert!((before - 3.0).abs() < 0.01, "{before}");
+    assert_eq!(tool(&mut mcp, "reload", json!({}))["reloaded"], false);
+
+    // A build error says where, and the old code keeps running.
+    rewrite(&game, "cart.travelled += step;", "cart.travelled += stpe;");
+    let refused = tool(&mut mcp, "reload", json!({}));
+    assert_eq!(refused["errors"][0]["code"], "build.failed", "{refused}");
+    let message = refused["errors"][0]["message"].as_str().unwrap().replace('\\', "/");
+    assert!(message.contains("src/lib.rs:"), "{message}");
+    tool(&mut mcp, "step", json!({"ticks": 60}));
+    assert!((travelled(&mut mcp) - 6.0).abs() < 0.01);
+
+    // Twice as fast from here on; what was travelled stays.
+    rewrite(&game, "cart.travelled += stpe;", "cart.travelled += step * 2.0;");
+    let started = std::time::Instant::now();
+    let reloaded = tool(&mut mcp, "reload", json!({}));
+    eprintln!("reload after a one-line change: {:.2} s", started.elapsed().as_secs_f64());
+    assert_eq!(reloaded["reloaded"], true, "{reloaded}");
+    assert!((travelled(&mut mcp) - 6.0).abs() < 0.01);
+    tool(&mut mcp, "step", json!({"ticks": 60}));
+    assert!((travelled(&mut mcp) - 12.0).abs() < 0.01);
+
+    // A tuned value holds through a reload, until its file says something new.
+    tool(&mut mcp, "edit", json!({"commands": [{"op": "tune", "name": "cart_speed", "value": 6}]}));
+    rewrite(&game, "step * 2.0;", "step;");
+    tool(&mut mcp, "reload", json!({}));
+    assert_eq!(tool(&mut mcp, "summary", json!({}))["tuning"]["cart_speed"]["value"], 6.0);
+    assert_eq!(tool(&mut mcp, "tune_save", json!({"file": "tuning.json"}))["saved"], "tuning.json");
+    assert!(std::fs::read_to_string(game.join("tuning.json")).unwrap().contains("6.0"));
+    assert_eq!(tool(&mut mcp, "verify", json!({}))["same"], true);
+
+    // A file that cannot be read, such as one saved as UTF-16, is not a file that is not there.
+    let bindings = std::fs::read_to_string(game.join("input.json")).unwrap();
+    let wide: Vec<u8> = "\u{feff}".encode_utf16().chain(bindings.encode_utf16()).flat_map(u16::to_le_bytes).collect();
+    std::fs::write(game.join("input.json"), wide).unwrap();
+    let refused = tool(&mut mcp, "reload", json!({}));
+    assert_eq!(refused["errors"][0]["code"], "input.bad_file", "{refused}");
+    assert_eq!(tool(&mut mcp, "summary", json!({}))["tuning"]["cart_speed"]["value"], 6.0);
+}
+
+#[test]
+fn dev_reloads_when_a_file_changes() {
+    let game = new_game("dev-game");
+    let name = format!("valk-dev-{}", std::process::id());
+    let child = Command::new(VALK)
+        .args(["dev", "--game", ".", "--name", &name])
+        .current_dir(&game)
+        .env("CARGO_NET_OFFLINE", "true")
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut served = Served(child);
+    let errors = BufReader::new(served.0.stderr.take().unwrap());
+    let (sender, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || errors.lines().map_while(Result::ok).try_for_each(|line| sender.send(line)));
+    let next = || lines.recv_timeout(std::time::Duration::from_secs(120)).expect("`valk dev` said nothing");
+    let ready = next();
+    assert!(ready.contains("reloading on changes"), "{ready}");
+
+    rewrite(&game, "cart.travelled += step;", "cart.travelled += step * 2.0;");
+    let said = next();
+    assert!(said.contains("\"reloaded\":true"), "{said}");
+}
+
+#[test]
+fn the_empty_game_of_the_repository_is_what_new_writes() {
+    let made = new_game("same-game");
+    let kept = repository().join("games/empty");
+    let read = |root: &Path, file: &str| std::fs::read_to_string(root.join(file)).unwrap().replace("\r\n", "\n");
+    for file in [".gitignore", "src/lib.rs", "main.valk", "input.json", "tuning.json", "test.json"] {
+        assert_eq!(read(&kept, file), read(&made, file), "games/empty/{file}");
+    }
+    // Their names differ, and how far down the engine is.
+    let manifest = |root: &Path| {
+        read(root, "Cargo.toml")
+            .lines()
+            .filter(|l| !l.starts_with("name") && !l.starts_with("valkyrie-game"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(manifest(&kept), manifest(&made));
+}
+
+#[test]
+fn the_brake_example_stops_a_car_short_of_a_wall() {
+    let game = new_game("brake-game");
+    std::fs::write(game.join("src/lib.rs"), include_str!("games/brake.rs")).unwrap();
+    std::fs::write(game.join("main.valk"), "valk 1\n").unwrap();
+    let mut mcp = Mcp::start(&game, &["--game", "."]);
+    let block = |at: [f64; 3], half: [f64; 3]| json!({"op": "spawn", "components": {"Transform": {"position": at}, "BoxShape": {"half": half}}});
+    // Ground, and a wall whose near face is 80 m ahead.
+    let car = json!({"op": "call", "name": "vehicle", "args": {"kind": "car", "x": 0, "y": 0.7, "z": 0, "heading": 0}});
+    let world = [block([0.0, -0.5, 0.0], [50.0, 0.5, 200.0]), block([0.0, 2.0, 81.0], [10.0, 2.0, 1.0]), car];
+    let made = tool(&mut mcp, "edit", json!({ "commands": world }));
+    let car = made["spawned"][2].as_str().unwrap_or_else(|| panic!("{made}")).to_string();
+    let add = |component: &str| json!({"op": "add", "id": car, "component": component, "values": {}});
+    let made = tool(&mut mcp, "edit", json!({"commands": [add("Autopilot"), add("RayProbe")]}));
+    assert!(made["errors"].is_null(), "{made}");
+
+    let at = |mcp: &mut Mcp| {
+        let found =
+            tool(mcp, "query", json!({"with": ["Autopilot"], "fields": ["Transform.position", "Velocity.linear"]}));
+        let item = &found["items"][0];
+        let z = item["Transform.position"][2].as_f64().unwrap_or_else(|| panic!("{found}"));
+        (z, item["Velocity.linear"][2].as_f64().unwrap())
+    };
+    let mut fastest = 0.0f64;
+    for _ in 0..24 {
+        tool(&mut mcp, "step", json!({"ticks": 30}));
+        fastest = fastest.max(at(&mut mcp).1);
+    }
+    let (z, speed) = at(&mut mcp);
+    assert!(fastest > 8.0, "it drove at {fastest} m/s at most");
+    assert!(speed.abs() < 0.2, "still {speed} m/s at {z}");
+    // Stopped: past halfway, and the car's front clear of the wall.
+    assert!(z > 40.0 && z < 77.0, "stopped at {z}");
+}
+
+/// The game written out in the guide builds and does what it says.
+#[test]
+fn the_game_in_the_guide_builds_and_counts() {
+    let text = std::fs::read_to_string(repository().join("docs/guides/write-a-game.md")).unwrap().replace("\r\n", "\n");
+    let source = text.split("```rust\n").nth(1).and_then(|t| t.split("```").next()).unwrap();
+    let game = new_game("guide-game");
+    std::fs::write(game.join("src/lib.rs"), source).unwrap();
+    std::fs::write(game.join("main.valk"), "valk 1\n").unwrap();
+    std::fs::write(game.join("input.json"), r#"{"reset": {}}"#).unwrap();
+    let mut mcp = Mcp::start(&game, &["--game", "."]);
+    let gate = json!({"op": "spawn", "components": {
+        "Gate": {}, "Trigger": {}, "Transform": {"position": [0, 0, 0]}, "BoxShape": {"half": [2, 2, 2]}}});
+    // A ball that falls into the gate from above.
+    let ball = json!({"op": "spawn", "components": {
+        "Transform": {"position": [0, 5, 0]}, "SphereShape": {"radius": 0.5}, "RigidBody": {"mass": 1}}});
+    let made = tool(&mut mcp, "edit", json!({"commands": [gate, ball]}));
+    assert!(made["errors"].is_null(), "{made}");
+    let passes = |mcp: &mut Mcp| {
+        tool(mcp, "query", json!({"with": ["Gate"], "fields": ["Gate.passes"]}))["items"][0]["Gate.passes"].clone()
+    };
+    tool(&mut mcp, "step", json!({"ticks": 120}));
+    assert_eq!(passes(&mut mcp), 1);
+    tool(&mut mcp, "edit", json!({"commands": [{"op": "input", "action": "reset", "value": 1}]}));
+    tool(&mut mcp, "step", json!({"ticks": 1}));
+    assert_eq!(passes(&mut mcp), 0);
+}
+
+/// The components an entity needs to be seen.
+#[cfg(windows)]
+fn seen_at(x: f64, size: f64) -> Json {
+    json!({"op": "spawn", "components": {
+        "Transform": {"position": [x, size / 2.0, 0.0]},
+        "Model": {"size": [size, size, size]},
+    }})
+}
+
+#[cfg(windows)]
+#[test]
+fn an_agent_gets_a_labelled_picture_and_finds_what_it_shows() {
+    let dir = folder("pictures");
+    let mut mcp = Mcp::start(&dir, &[]);
+    mcp.request("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}}));
+    tool(&mut mcp, "edit", json!({"commands": [seen_at(-3.0, 2.0), seen_at(3.0, 1.0)]}));
+    let view = json!({"from": [0.0, 3.0, 10.0], "to": [0.0, 1.0, 0.0]});
+
+    let answer = mcp.tool("render_capture", view.clone());
+    assert_eq!(answer["isError"], false, "{answer}");
+    let image = &answer["content"][1];
+    assert_eq!((image["type"].as_str(), image["mimeType"].as_str()), (Some("image"), Some("image/png")));
+    assert!(image["data"].as_str().unwrap().starts_with("iVBORw0KGgo"));
+    let told = &answer["structuredContent"];
+    assert!(told.get("png").is_none() && !answer["content"][0]["text"].as_str().unwrap().contains("iVBOR"));
+    assert_eq!((told["seen"].as_u64(), told["labels"].as_array().unwrap().len()), (Some(2), 2));
+
+    // Every label names what is really at its pixel.
+    for label in told["labels"].as_array().unwrap() {
+        let mut args = view.clone();
+        args["pixel"] = label["pixel"].clone();
+        let at = tool(&mut mcp, "call", json!({"name": "render_pick", "args": args}));
+        assert_eq!(at["id"], label["id"], "{label} {at}");
+        assert!((at["distance"].as_f64().unwrap() - label["distance"].as_f64().unwrap()).abs() < 0.01);
+        assert!((at["point"][0].as_f64().unwrap() - label["position"][0].as_f64().unwrap()).abs() < 1.1, "{at}");
+    }
+    let sky = tool(&mut mcp, "call", json!({"name": "render_pick", "args": {"pixel": [1, 1]}}));
+    assert!(sky["id"].is_null(), "{sky}");
+
+    let saved = tool(
+        &mut mcp,
+        "render_capture",
+        json!({"views": [view, view], "width": 64, "height": 36, "path": "sheet.png"}),
+    );
+    assert_eq!((saved["width"].as_u64(), saved["height"].as_u64()), (Some(130), Some(36)));
+    assert!(std::fs::read(dir.join("sheet.png")).unwrap().starts_with(b"\x89PNG"));
+    std::fs::write(dir.join("other.png"), "not ours").unwrap();
+    for (args, code) in [
+        (json!({"path": "other.png"}), "api.bad_path"),
+        (json!({"path": "../out.png"}), "api.bad_path"),
+        (json!({"from": [0.0, 1.0, 2.0]}), "api.bad_argument"),
+        (json!({"width": 4000}), "api.bad_argument"),
+        (json!({"look": "heat"}), "api.bad_argument"),
+    ] {
+        let refused = mcp.tool("render_capture", args);
+        assert_eq!(refused["structuredContent"]["errors"][0]["code"], code, "{refused}");
+    }
+
+    // From the terminal the bytes are not printed.
+    let printed = text(&valk(&dir, &["tool", "render_capture", "--json"]));
+    assert!(printed.len() < 4000 && printed.contains("give `path`"), "{printed}");
 }

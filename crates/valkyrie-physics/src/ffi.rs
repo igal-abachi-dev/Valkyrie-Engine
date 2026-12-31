@@ -22,6 +22,10 @@ impl Default for Pose {
     }
 }
 
+#[cfg(test)]
+pub(crate) const WARNING: u32 = 0;
+#[cfg(test)]
+pub(crate) const ERROR: u32 = 1;
 pub const BOX: u32 = 0;
 pub const SPHERE: u32 = 1;
 pub const CAPSULE: u32 = 2;
@@ -163,6 +167,13 @@ pub struct Contact {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+pub struct Pair {
+    pub a: u64,
+    pub b: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 pub struct Trigger {
     pub trigger: u64,
     pub other: u64,
@@ -222,8 +233,10 @@ pub struct Moved {
 unsafe extern "C" {
     pub fn vp_create(gravity: *const f32, submit: Submit, context: *mut c_void, workers: u32) -> *mut Scene;
     pub fn vp_release(scene: *mut Scene);
-    pub fn vp_run_task(task: *mut c_void);
-    pub fn vp_errors(scene: *mut Scene, out: *mut c_char, capacity: u32) -> u32;
+    pub fn vp_run_task(scene: *const Scene, task: *mut c_void);
+    #[cfg(test)]
+    pub fn vp_say(scene: *mut Scene, severity: u32, text: *const c_char);
+    pub fn vp_errors(scene: *mut Scene, out: *mut c_char, capacity: u32, key: *mut u64) -> u32;
     pub fn vp_add_body(scene: *mut Scene, body: *const Body, shape: *const Shape) -> i32;
     pub fn vp_remove_body(scene: *mut Scene, handle: i32);
     pub fn vp_set_pose(scene: *mut Scene, handle: i32, pose: *const Pose);
@@ -252,6 +265,7 @@ unsafe extern "C" {
     pub fn vp_states(scene: *mut Scene, out: *mut *const State) -> u32;
     pub fn vp_contacts(scene: *mut Scene, out: *mut *const Contact) -> u32;
     pub fn vp_triggers(scene: *mut Scene, out: *mut *const Trigger) -> u32;
+    pub fn vp_parted(scene: *mut Scene, out: *mut *const Pair) -> u32;
     pub fn vp_breaks(scene: *mut Scene, keys: *mut *const u64) -> u32;
     pub fn vp_raycasts(scene: *mut Scene, rays: *const Ray, count: u32, hits: *mut Hit);
     pub fn vp_sweeps(scene: *mut Scene, probe: *const Probe, rays: *const Ray, count: u32, hits: *mut Hit);

@@ -30,16 +30,18 @@ mod core;
 mod journal;
 mod observe;
 mod query;
+mod render;
 mod rules;
 mod session;
 mod tools;
 mod value;
 
 pub use command::{Action, Command, Question, Values};
+pub use journal::Reload;
 pub use journal::{ENGINE_VERSION, JOURNAL_FORMAT, Journal};
 pub use query::{Compare, Condition, FieldPath};
 pub use rules::{Check, Failure, Rule};
 pub use session::{
-    Answer, BranchResult, Caller, Difference, Limits, Outcome, ReplayReport, Rights, RunReport, Session,
+    Answer, BranchResult, Builder, Caller, Difference, Limits, Outcome, ReplayReport, Rights, RunReport, Session,
 };
 pub use tools::{Around, Right, ToolInfo, call, error_json, tools};

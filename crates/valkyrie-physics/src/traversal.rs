@@ -308,7 +308,7 @@ fn climb(grab: &mut LedgeGrab, body: &mut Body, world: &World, physics: &Physics
 }
 
 fn moves(world: &mut World) -> Result<()> {
-    let seconds = world.clock().step_seconds() as f32;
+    let seconds = world.clock().step_seconds();
     let mut all: Vec<(Body, Option<RopeSwing>, Option<WallRun>, Option<LedgeGrab>)> = Vec::new();
     world.query::<(StableId, &Transform, &Character, &CharacterControl, &CharacterState)>()?.for_each_page(
         |(ids, at, characters, controls, states)| {

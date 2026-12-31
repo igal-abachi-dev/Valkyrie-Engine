@@ -1,0 +1,7 @@
+{
+  "accelerate": {
+    "docs": "Roll forward.",
+    "keys": ["W", "Up"],
+    "pad": ["RightTrigger"]
+  }
+}

@@ -80,12 +80,16 @@ fn tool_list() -> Json {
 }
 
 fn call_result(outcome: Result<Json, Vec<Json>>) -> Json {
-    let (value, is_error) = match outcome {
+    let (mut value, is_error) = match outcome {
         Ok(value) => (value, false),
         Err(errors) => (json!({ "errors": errors }), true),
     };
+    // A picture goes as a picture, not as text.
+    let picture = value.as_object_mut().and_then(|v| v.remove("png"));
+    let mut content = vec![json!({"type": "text", "text": value.to_string()})];
+    content.extend(picture.map(|data| json!({"type": "image", "data": data, "mimeType": "image/png"})));
     json!({
-        "content": [{"type": "text", "text": value.to_string()}],
+        "content": content,
         "structuredContent": value,
         "isError": is_error,
     })

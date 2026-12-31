@@ -2,6 +2,7 @@
 //! an error before the first tick, never a matter of chance.
 
 use crate::commands::CommandBuffer;
+use crate::dynamic::{DynNode, DynSystem};
 use crate::log::{LogBuffer, LogLine, Logs};
 use crate::query::{QueryPlan, Request, distribute};
 use crate::system::{Access, Given, Grant, IntoSystem, Setup, System, Time};
@@ -129,6 +130,23 @@ impl Schedule {
             exclusive: None,
         });
         SystemConfig(self.nodes.last_mut().expect("just added"))
+    }
+
+    /// Adds a system that is described at run time, such as one from game code. It is ordered
+    /// and run like any other.
+    pub fn add_dynamic(&mut self, name: &str, system: impl DynSystem) -> SystemConfig<'_> {
+        let config = self.add(name, || {});
+        config.0.system = Box::new(DynNode::new(Box::new(system)));
+        config
+    }
+
+    /// Takes out the systems for which `keep` says no, so that others can take their place.
+    pub fn retain(&mut self, mut keep: impl FnMut(&str) -> bool) {
+        self.built_for = None;
+        self.groups.clear();
+        // What past writes were made by is told by position, which no longer holds.
+        self.history.clear();
+        self.nodes.retain(|n| keep(&n.name));
     }
 
     /// Adds a system that gets the whole World, for work that cannot be told apart into
@@ -307,10 +325,13 @@ impl Schedule {
         if self.built_for != Some(world.instance) {
             self.build(world)?;
         }
-        // A restored snapshot may be older than a system's random stream.
+        // A restored snapshot may be older than a system's random stream or number.
         for node in &self.nodes {
             if node.access.iter().any(|a| matches!(a, Access::Stream(_))) {
                 world.stream(&node.name);
+            }
+            if node.access.iter().any(|a| matches!(a, Access::Memory(_))) {
+                world.keep_system_memory(&node.name);
             }
         }
         world.state.resources.iter_mut().for_each(|r| r.start_tick());
@@ -343,7 +364,8 @@ impl Schedule {
         }
         for &i in self.groups.iter().flatten() {
             let first = world.stamp + 1;
-            let applied = self.nodes[i].commands.apply(world);
+            let node = &mut self.nodes[i];
+            let applied = node.commands.apply(world, &node.name);
             result = result.and(applied);
             if world.stamp >= first {
                 let last = world.stamp;
@@ -391,6 +413,21 @@ impl Schedule {
     /// How long each system took in the last tick, in name order. For reports only.
     pub fn timings(&self) -> Vec<(&str, Duration)> {
         let mut all: Vec<(&str, Duration)> = self.nodes.iter().map(|n| (n.name.as_str(), n.took)).collect();
+        all.sort_unstable_by_key(|(name, _)| *name);
+        all
+    }
+
+    /// The most memory of its own each system has used, in bytes, for the systems that have
+    /// some, such as game code; in name order. For reports only.
+    ///
+    /// ```
+    /// use valkyrie_ecs::Schedule;
+    ///
+    /// assert!(Schedule::new().system_memory().is_empty());
+    /// ```
+    pub fn system_memory(&self) -> Vec<(&str, u64)> {
+        let used = |n: &Node| n.system.memory_used();
+        let mut all: Vec<(&str, u64)> = self.nodes.iter().filter_map(|n| Some((n.name.as_str(), used(n)?))).collect();
         all.sort_unstable_by_key(|(name, _)| *name);
         all
     }
@@ -466,6 +503,9 @@ fn names(access: &[Access], world: &World) -> (Vec<String>, Vec<String>) {
             }
             Access::Stream(name) => {
                 writes.insert(format!("random:{name}"));
+            }
+            Access::Memory(name) => {
+                writes.insert(format!("memory:{name}"));
             }
             Access::Everything => {
                 writes.insert("everything".into());
@@ -561,6 +601,16 @@ fn run_group(nodes: &mut [Node], group: &[usize], world: &mut World, time: Time)
         });
         if let Some((s, a)) = asker {
             grants[s][a] = Some(Grant::Stream(rng));
+        }
+    }
+
+    // The numbers run-time systems keep: each belongs to one system, like a stream.
+    for (name, number) in state.memories.iter_mut() {
+        let asker = systems.iter().enumerate().find_map(|(s, node)| {
+            node.access.iter().position(|x| matches!(x, Access::Memory(n) if n == name)).map(|a| (s, a))
+        });
+        if let Some((s, a)) = asker {
+            grants[s][a] = Some(Grant::Memory(number));
         }
     }
 

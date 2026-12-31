@@ -1,0 +1,15 @@
+{
+  "title": "The cart rolls while accelerate is held, and only then",
+  "turns": [
+    {"tool": "step", "args": {"ticks": 60}},
+    {"tool": "query", "args": {"with": ["Cart"], "where": [{"field": "Cart.travelled", "compare": "==", "value": 0}]},
+     "expect": {"total": 1}},
+    {"say": "Hold accelerate for one second.", "tool": "edit",
+     "args": {"commands": [{"op": "input", "action": "accelerate", "value": 1}]}},
+    {"tool": "step", "args": {"ticks": 60}},
+    {"say": "3 m/s for a second is 3 m.", "tool": "query",
+     "args": {"with": ["Cart"], "where": [{"field": "Cart.travelled", "compare": ">", "value": 2.9},
+                                          {"field": "Cart.travelled", "compare": "<", "value": 3.1}]},
+     "expect": {"total": 1}}
+  ]
+}

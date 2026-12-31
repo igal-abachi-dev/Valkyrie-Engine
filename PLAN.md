@@ -109,7 +109,7 @@ tick N   1. apply queued commands, in order
 frame    draws from the last two published states, while tick N+1 runs
 ```
 
-**Overlap from the first day.** Spike 9 waits for the graphics card after every submission. Its "fits 16.6 ms" result counts the slower of processor and graphics card, not their sum: the real time per frame was 18.3 ms at sunset and 19.4 ms at night. The engine reaches 60 fps only if the two run side by side. That design is standard but **not yet tested by us**, and it adds about a frame of delay.
+**Overlap from the first day.** Spike 9 waits for the graphics card after every submission. Its "fits 16.6 ms" result counts the slower of processor and graphics card, not their sum: the real time per frame was 18.3 ms at sunset and 19.4 ms at night. The engine reaches 60 fps only if the two run side by side. Measured since (`spikes.md`, M5-06): the two sides do overlap. The delay is not "about a frame" but 60 to 90 ms from press to finished picture at 14 ms of work a side, which still has to be brought down.
 
 ### 4.3 Scenes and prefabs
 
@@ -171,7 +171,8 @@ So everything PhysX needs lives in components (pose, speeds, asleep or awake and
 - Games are Rust crates that use `valkyrie-game` and compile to Wasm. A crash or endless loop stops the script, not the engine.
 - **Each system declares its columns.** The engine copies them in, calls once, and copies back what was written. For 10,000 entities: 0.023 ms in one call, 0.62 ms with a call per entity.
 - **State lives in components,** not in the module's memory, so saves, reloads and replays keep it.
-- **Stopping a slow script depends on time, so it can differ between runs.** Record each stop in the journal, and let a replay follow the record.
+- **A script is stopped by counting its instructions** (Wasmtime's fuel), not by the clock. It stops at the same instruction on every run, so a replay stops it again by itself and nothing is written to the journal. Measured: a call over 10,000 entities takes about 455 µs with fuel or with a clock, and 390 µs with neither.
+- **Each call gets a fresh instance,** so a script cannot keep anything between ticks. That has a price: see `spikes.md` section 12.
 - Turn on Wasmtime's fixed NaN results and avoid relaxed SIMD, for the same answers on every processor.
 
 ```rust
@@ -259,7 +260,7 @@ Few crates, each with one owner at a time. Create a crate when its milestone sta
 - `core` depends on no other crate of ours and also compiles for Wasm. `ecs` depends on `core` and `ecs-derive`. Other engine crates may use them. `ecs` as built needs no unsafe code and forbids it.
 - `render` never depends on `physics`, and the reverse. They meet only in `engine`.
 - `game` is compiled for Wasm, so it uses `core` only and nothing that needs Windows.
-- **Unsafe code is allowed only in** `ecs` (storage), `physics`, `gpu`, `script`, `asset`, `save` and `engine` (Windows calls). Other crates forbid it; a later crate that must call C or Windows is added to this list on purpose.
+- **Unsafe code is allowed only in** `ecs` (storage), `physics`, `gpu`, `script`, `asset`, `save` and `engine` (Windows calls). Other crates forbid it; a later crate that must call C or Windows is added to this list on purpose. One exception: `game` may write `#[unsafe(no_mangle)]`, and nothing else unsafe, because a Wasm module cannot name its exports without it.
 - A third-party crate needs a reason, an accepted licence and a pinned version.
 
 ## 6. Repository

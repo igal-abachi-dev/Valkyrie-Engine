@@ -605,6 +605,8 @@ differing replay or a merge conflict.
 error (three agents); `--help` was an error; no guide showed the `.valk` format, and a bare ID was
 answered with "put text in quotes"; a wrong field on `Name` was answered "`Name` has no fields".
 
+**Task 11 (M3-10), same day:** a fresh agent made a car, a motorcycle and a tank and drove all three to their targets from the guides and reference alone: pass, 30 tool calls, 46 seconds, 0.30 USD. One run.
+
 **What this does not show:** the tasks are small, minutes of work at most; one run each is not a
 success rate; the same model family wrote the engine, its guides and the tasks; nothing is compared
 with another engine. Tasks 01 to 06 ran before the fixes of the M2 review, 07 to 10 after.
@@ -832,6 +834,61 @@ The 5,000-body arena of spike 2, 1,800 ticks, five runs of each, one at a time, 
 - **Chosen: the engine's pool.** The stepping thread waits when it is outside the pool and helps when it is one of its threads. The slowest 1% is 10.1 to 12.2 ms on 8 threads (the target was under 16), there is one set of threads instead of two, and it has no 50 to 70 ms steps at 16 threads.
 - **It costs time when other work fills the pool:** 9.0 ms typical against 7.8 with PhysX's own sleeping threads at 8 threads and 2 ms of other work. Yielding workers are faster there, at 10 busy cores.
 - The other work is made up (a spin per thread), not real game code.
+
+## Physics in the engine (31 December 2026, M3)
+
+Measured with `cargo xtask bench pile` and one-off timing on the Ryzen 9 5900X, 8 threads, with other programs using about 1.4 cores. **Not an idle PC, so none of these is a reference.**
+
+| What | Result | Target |
+|---|---|---|
+| 5,000 bodies, physics per tick | 8.15 ms at best, 9.5 ms under load; PhysX's own step 7.5 to 8.8 ms | 7.8 ms |
+| Copying 10,000 moving bodies | about 1.06 ms | 0.3 ms |
+| 10,000 rays | 35 ms, one thread | none |
+| 100 / 1,000 walking characters | 0.8 / 17.6 ms | none |
+| Origin shift, 5,000 sleeping bodies | slowest tick 1.3 ms | under 16.6 ms |
+| Building of spike 13, untouched / after the crash at rest | 0.51 / 0.55 ms per tick (five runs, processor about 19% busy) | "nothing measurable" |
+| 36,000 ticks of building, truck, vehicles and people, 1 and 8 threads | same hash at every tick | same |
+
+**Found on the way:**
+
+- **PhysX's controller managers are not thread safe.** `PxCreateControllerManager` and `release` keep every manager of the process in one unlocked array, so two worlds with characters crashed with an access violation (10 runs in 300 of the character tests). Locked in the shim.
+- **A welded structure that starts awake breaks welds in its first ticks** as it takes up its own weight: 65 of the welds of spike 2's building, at 60 kN. The spike did not let welds break for the first 2 s, so its "0 broken early" did not cover this. Buildings held still until hit are not affected.
+- **Copying only what changed matters.** Reading the whole World every tick cost 1.8 ms for an untouched building of 1,024 pieces; asking the ECS which pages changed costs 0.3 ms.
+- **PhysX crashes on a ragdoll without links.** Adding an articulation whose root could not be made is an access violation. The shim releases it instead.
+- **A physics world rebuilt from components exposed three differences** that the replay tests had not: characters were only made in the step, so a query before it missed them; a command putting a body back exactly where it was before a tick was ignored; and removing the last `PhysicsArea` left its bodies in the old scene.
+- **PhysX in release accepts absurd values without a word** (a speed of 3e38 m/s is dropped). Cooking failures are reported.
+
+## Game code in the engine (`crates/valkyrie-script`, M4, 31 December 2026)
+
+Ryzen 9 5900X, processor 12 to 24% busy, so not fully idle. Release build.
+
+**Stopping a script.** One call over 10,000 entities (273 KiB in), a fresh instance, typical of 400, five runs: no limit 382 to 394 µs, fuel 453 to 474 µs, epochs (a clock thread) 444 to 483 µs. Fuel costs what a clock costs and stops at the same point every run, so the engine uses fuel. A tight endless loop runs 20 million instructions in 5 ms.
+
+**What a system costs in the engine**, typical of 600 ticks, three runs. These are rough: three runs, no slowest 1% and a PC not idle do not meet our rule for a speed claim.
+
+| | 8 threads | 1 thread | Target |
+|---|---|---|---|
+| A system with no entities | 0.17 to 0.22 ms | 0.045 ms | |
+| One column read, one written, 10,000 entities | 0.67 ms | 0.55 ms | 0.1 ms (M4-04) |
+
+**The target is not met.** Making and dropping a fresh instance is most of an empty call, and on eight threads the calls slow each other down, probably in Windows's memory calls. Wasmtime's pool of instances and a smaller memory reservation did not help (the pool was slower). In an instance kept from the last call, the same work took 130 to 200 µs for a system with 20 bytes an entity. Meeting 0.1 ms needs instances that are kept and reset between calls, which changes the boundary (M4-01, not yet accepted) and needs care so that nothing is carried over. Not built.
+
+## Processor and graphics card side by side (M5-06, 31 December 2026)
+
+A game with 10,000 moving boxes, drawn at 2560x1440 without a window on the RTX 2070 SUPER (driver 610.88), with chosen loads added to each side (`crates/valkyrie-engine/examples/pacing.rs`). Five runs of six seconds each, median run; other programs held 5.6 GB of the card's memory.
+
+| Tick cost | All the card's work | Frame to frame | Slowest 1% | Press to picture | Slowest 1% |
+|---|---|---|---|---|---|
+| 12 ms | 14.5 ms | 14.5 ms | 15.9 ms | 87 ms | 101 ms |
+| 12 ms | 6.3 ms | 6.5 ms | 7.8 ms | 59 ms | 71 ms |
+| 4 ms | 16.5 ms | 16.5 ms | 17.7 ms | 83 ms | 100 ms |
+| 25 ms | 10.3 ms | 10.4 ms | 11.8 ms | 114 ms | 159 ms |
+| 1 ms | 3.3 ms | 3.5 ms | 5.1 ms | 40 ms | 49 ms |
+
+- **The two sides overlap.** A frame takes what the card's work takes, about 0.2 ms more, whatever a tick costs.
+- **A tick longer than 16.7 ms slows the game, not the picture:** at 25 ms about 2.7 of 8 seconds were given up.
+- **The delay is much more than the "about a frame" the plan assumed.** It is the wait for the next tick, the tick itself, a picture drawn one tick plus the slowest recent tick behind, and two frames queued on the card. Not tried: one frame queued, or blending less far behind.
+- "Picture" means the card has finished it. A window and a screen add more, and were not measured.
 
 ## Still unknown
 

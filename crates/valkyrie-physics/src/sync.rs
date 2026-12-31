@@ -5,10 +5,11 @@
 //! is the same scene.
 
 use crate::components::*;
-use crate::events::{Contact, JointBroke, TriggerEvent};
+use crate::events::{Contact, JointBroke, Pair, Remembered, TriggerEvent};
 use crate::ffi;
 use crate::joints::{BallJoint, DistanceJoint, HingeJoint, Joint, Ragdoll, SliderJoint};
 use crate::scene::Scene;
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use valkyrie_core::{Error, Origin, Quat, Result, StableId, ThreadPool, Vec3, WorldPos};
@@ -248,6 +249,12 @@ pub(crate) struct Cache {
     wanted: Vec<Wanted>,
     /// When the last copy was made, if it was finished.
     seen: Option<Seen>,
+    /// Bodies taken out since the last step: what they touched is over.
+    pub(crate) gone: BTreeSet<StableId>,
+    /// Bodies the World has moved, pushed, woken or put to sleep since the last step.
+    stirred: BTreeSet<StableId>,
+    /// No step yet: the scene has just been built from the World.
+    fresh: bool,
 }
 
 impl Cache {
@@ -259,6 +266,9 @@ impl Cache {
             characters: Default::default(),
             wanted: Vec::new(),
             seen: None,
+            gone: BTreeSet::new(),
+            stirred: BTreeSet::new(),
+            fresh: true,
         }
     }
 
@@ -278,9 +288,15 @@ impl Cache {
         joined.into_iter().for_each(|j| self.remove_joint(j));
     }
 
+    /// Whether PhysX has a body or a controller for this entity.
+    fn holds(&self, id: StableId) -> bool {
+        self.bodies.contains_key(&id) || self.characters.has(id)
+    }
+
     fn remove_body(&mut self, id: StableId) {
         // Its joints go first: PhysX must not hold a joint to a body that is gone.
         self.remove_joints_of(id);
+        self.gone.insert(id);
         if let Some((area, handle)) = self.bodies.remove(&id)
             && let Some(area) = self.areas.get_mut(&area)
         {
@@ -297,16 +313,15 @@ impl Cache {
         pool: Option<Arc<ThreadPool>>,
         near: [f64; 3],
     ) -> Result<&mut Area> {
-        if !self.areas.contains_key(&key) {
-            let area = Area {
+        Ok(match self.areas.entry(key) {
+            Entry::Occupied(found) => found.into_mut(),
+            Entry::Vacant(free) => free.insert(Area {
                 scene: Scene::new(places.gravity, pool)?,
                 origin: Origin::near(WorldPos::new(near[0], near[1], near[2])),
                 gravity: places.gravity,
                 bodies: Vec::new(),
-            };
-            self.areas.insert(key, area);
-        }
-        Ok(self.areas.get_mut(&key).expect("inserted above"))
+            }),
+        })
     }
 
     pub(crate) fn tracked(&mut self, id: StableId) -> Option<(&mut Area, i32)> {
@@ -607,7 +622,7 @@ fn only_moved(world: &mut World, cache: &Cache, seen: &Seen) -> Result<Option<Ve
                     .query_since::<StableId, (With<$shape>, Changed<Transform>)>(since)?
                     .for_each_page(|ids| dirty.extend(ids));
                 world
-                    .query_since::<StableId, (With<$shape>, Changed<GlobalTransform>)>(since)?
+                    .query_since::<StableId, (With<$shape>, With<Parent>, Changed<GlobalTransform>)>(since)?
                     .for_each_page(|ids| dirty.extend(ids));
             )*
         };
@@ -615,6 +630,10 @@ fn only_moved(world: &mut World, cache: &Cache, seen: &Seen) -> Result<Option<Ve
     gather_placed!(BoxShape, SphereShape, CapsuleShape, HullShape, MeshShape, HeightFieldShape);
     dirty.sort_unstable();
     dirty.dedup();
+    // Past this, reading the World as a whole is quicker than reading one entity at a time.
+    if dirty.len() > cache.wanted.len() / 4 {
+        return Ok(None);
+    }
 
     let mut moved = Vec::new();
     for id in dirty {
@@ -648,6 +667,7 @@ fn follow_world(cache: &mut Cache, id: StableId, held: Held) {
         return;
     }
     tracked.held = held;
+    cache.stirred.insert(id);
     let kinematic = tracked.make.body.is_some_and(|b| b.kinematic);
     let origin = area.origin;
     if was.position != held.position || was.rotation != held.rotation {
@@ -797,7 +817,7 @@ fn with_body<T>(
 }
 
 fn cannot_make(area: &mut Area, id: StableId) -> Error {
-    let said = area.scene.complaint().unwrap_or_else(|| "no reason given".into());
+    let said = area.scene.complaint().map_or_else(|| "no reason given".into(), |c| c.0);
     let message = format!("PhysX cannot make the shape: {said}");
     wrong("physics.bad_shape", id, message, "see that the points do not all lie in one plane")
 }
@@ -875,6 +895,190 @@ fn frames(joint: &Joint, second_position: [f32; 3]) -> ffi::Joint {
 
 /// Brings PhysX up to date with the World without stepping it.
 pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
+    let places = sync_bodies(world, cache)?;
+    // Here and not only in the step, so that queries see characters too.
+    crate::character::sync(world, cache, &places)?;
+    // Areas that are gone have nothing left in them.
+    cache.areas.retain(|&key, _| key == StableId::default() || places.areas.iter().any(|a| a.0 == key));
+    Ok(places)
+}
+
+/// Keeps [`Touching`] and leaves in the events only what has changed. PhysX says a touch anew
+/// for every body it is given, and never says that one ended on a body it no longer has. What
+/// has been taken out of the World says nothing more.
+fn only_new(
+    world: &mut World,
+    cache: &mut Cache,
+    contacts: &mut Vec<Contact>,
+    triggers: &mut Vec<TriggerEvent>,
+    parted: Vec<(StableId, StableId)>,
+    moved: &[(StableId, Held)],
+) {
+    let fresh = std::mem::replace(&mut cache.fresh, false);
+    let gone = std::mem::take(&mut cache.gone);
+    let mut stirred = std::mem::take(&mut cache.stirred);
+    // Sides that the World edited or made anew. What PhysX only moved is not among them.
+    let changed: BTreeSet<StableId> = stirred.union(&gone).copied().collect();
+    let Some(touching) = world.resource::<Remembered>() else { return };
+    // What this step found, and what it saw end, by pair.
+    let found: BTreeSet<Pair> = (contacts.iter().map(|c| (c.a, c.b, false)))
+        .chain(triggers.iter().filter(|t| t.entered).map(|t| (t.trigger, t.other, true)))
+        .collect();
+    let ended: BTreeSet<Pair> = (parted.iter().map(|&(a, b)| (a, b, false)))
+        .chain(triggers.iter().filter(|t| !t.entered).map(|t| (t.trigger, t.other, true)))
+        .collect();
+    // And those PhysX moved: a sleeper that woke is among them.
+    stirred.extend(moved.iter().map(|m| m.0));
+    let doubtful = doubtful(touching, fresh, &gone, &stirred, found.iter().chain(&ended));
+    // Those not looked at stay as they are.
+    let (mut remove, mut join, mut leave) = (BTreeSet::new(), Vec::new(), Vec::new());
+    let mut rouse = Vec::new();
+    for &key in &doubtful {
+        let mut unseen = false;
+        let (a, b, trigger) = key;
+        if world.entity(a).is_none() || world.entity(b).is_none() {
+            remove.insert(key);
+        } else if !found.contains(&key) && !ended.contains(&key) {
+            let asleep = |id| world.entity(id).and_then(|e| world.get::<Sleep>(e)).is_some_and(|s| s.asleep);
+            let zone = || world.entity(a).is_some_and(|e| world.get::<Trigger>(e).is_some());
+            if cache.holds(a) && cache.holds(b) && (asleep(a) || asleep(b)) && (!trigger || zone()) {
+                // PhysX looks at a sleeper only once something wakes it.
+                unseen = true;
+                // A zone has nothing to wake a sleeper with when it changes around it.
+                if trigger && (changed.contains(&a) || changed.contains(&b)) {
+                    rouse.extend([a, b]);
+                }
+            } else {
+                remove.insert(key);
+                if trigger {
+                    triggers.push(TriggerEvent { trigger: a, other: b, entered: false });
+                }
+            }
+        }
+        if unseen != touching.unseen.contains(&key) {
+            if unseen { join.push(key) } else { leave.push(key) }
+        }
+    }
+    remove.extend(ended.iter().filter(|k| !found.contains(k) && touching.pairs.contains(k)));
+    // Found and ended in one step: something passed through, unless it was inside before.
+    let add: Vec<Pair> = found.iter().filter(|k| !ended.contains(k) && !touching.pairs.contains(k)).copied().collect();
+    contacts.retain(|c| !touching.pairs.contains(&(c.a, c.b, false)));
+    triggers.retain(|t| !t.entered || !touching.pairs.contains(&(t.trigger, t.other, true)));
+    let dropped: Vec<StableId> =
+        gone.iter().filter(|id| touching.resting.contains_key(id) && !cache.holds(**id)).copied().collect();
+    if add.is_empty() && remove.is_empty() && join.is_empty() && leave.is_empty() && dropped.is_empty() {
+        rouse.into_iter().for_each(|id| wake(world, id));
+        return;
+    }
+    // A sleeper that has lost what it touched wakes: PhysX does this itself only for what it
+    // has seen touch.
+    for &(a, b, trigger) in &remove {
+        for (lost, other) in [(a, b), (b, a)] {
+            if !trigger && (world.entity(lost).is_none() || !cache.holds(lost)) {
+                wake(world, other);
+            }
+        }
+    }
+    rouse.into_iter().for_each(|id| wake(world, id));
+    let touching = world.resource_mut::<Remembered>().expect("read above");
+    for key in &remove {
+        touching.pairs.remove(key);
+    }
+    touching.pairs.extend(add);
+    for key in &leave {
+        touching.unseen.remove(key);
+    }
+    touching.unseen.extend(join);
+    for id in dropped {
+        touching.resting.remove(&id);
+    }
+}
+
+/// The pairs to look at again after a step. One that PhysX has not reported since a side was made
+/// can change only if PhysX speaks of it now, or one of its bodies moved, was edited or is gone.
+/// A settled scene has none of those, so it costs nothing to have been rebuilt.
+fn doubtful<'a>(
+    touching: &Remembered,
+    fresh: bool,
+    gone: &BTreeSet<StableId>,
+    stirred: &BTreeSet<StableId>,
+    said: impl Iterator<Item = &'a Pair>,
+) -> BTreeSet<Pair> {
+    // All of them are walked only when the scene is new, or something was taken out.
+    if fresh {
+        return touching.pairs.clone();
+    }
+    let mut doubtful: BTreeSet<Pair> = said.filter(|k| touching.unseen.contains(k)).copied().collect();
+    if !stirred.is_empty() {
+        let moved = |(a, b, _): &&Pair| stirred.contains(a) || stirred.contains(b);
+        doubtful.extend(touching.unseen.iter().filter(moved).copied());
+    }
+    if !gone.is_empty() {
+        let remade = |(a, b, _): &&Pair| gone.contains(a) || gone.contains(b);
+        doubtful.extend(touching.pairs.iter().filter(remade).copied());
+    }
+    doubtful
+}
+
+fn wake(world: &mut World, id: StableId) {
+    let Some(entity) = world.entity(id) else { return };
+    if world.get::<Sleep>(entity).is_some_and(|s| s.asleep)
+        && let Some(sleep) = world.get_mut::<Sleep>(entity)
+    {
+        *sleep = Sleep::default();
+    }
+}
+
+/// Keeps where each sleeper lies.
+fn rest(world: &mut World, moved: &[(StableId, Held)]) {
+    let Some(known) = world.resource::<Remembered>() else { return };
+    let pose = |held: &Held| (held.position, held.rotation);
+    let changed: Vec<(StableId, Held)> = (moved.iter())
+        .filter(|(id, held)| known.resting.get(id).copied() != held.sleep.asleep.then(|| pose(held)))
+        .copied()
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    let known = world.resource_mut::<Remembered>().expect("read above");
+    for (id, held) in changed {
+        if held.sleep.asleep {
+            known.resting.insert(id, pose(&held));
+        } else {
+            known.resting.remove(&id);
+        }
+    }
+}
+
+/// Wakes a sleeper that the World has moved or pushed since it fell asleep. PhysX does that by
+/// itself for a body it has, but one made anew would be added asleep and hang where it is put.
+fn wake_the_disturbed(world: &mut World, wanted: &mut [Wanted]) {
+    let Some(known) = world.resource::<Remembered>() else { return };
+    let mut new_sleepers = Vec::new();
+    let mut disturbed = Vec::new();
+    for (at, w) in wanted.iter().enumerate() {
+        if !w.held.sleep.asleep {
+            continue;
+        }
+        let pose = (w.held.position, w.held.rotation);
+        let pushed = w.held.velocity.linear != [0.0; 3] || w.held.velocity.angular != [0.0; 3];
+        match known.resting.get(&w.id) {
+            Some(&lay) if lay != pose || pushed => disturbed.push(at),
+            Some(_) => {}
+            None if pushed => disturbed.push(at),
+            None => new_sleepers.push((w.id, pose)),
+        }
+    }
+    for at in disturbed {
+        wanted[at].held.sleep = Sleep::default();
+        wake(world, wanted[at].id);
+    }
+    if !new_sleepers.is_empty() {
+        world.resource_mut::<Remembered>().expect("read above").resting.extend(new_sleepers);
+    }
+}
+
+fn sync_bodies(world: &mut World, cache: &mut Cache) -> Result<Places> {
     // Forgotten now and remembered at the end: after an error the World is read as a whole.
     let seen = cache.seen.take();
     complete(world)?;
@@ -904,6 +1108,7 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
     // With areas of their own, bodies move between scenes, which only the whole copy does.
     if let Some(seen) = seen
         && places.areas.is_empty()
+        && cache.areas.keys().all(|&key| key == StableId::default())
         && let Some(moved) = only_moved(world, cache, &seen)?
     {
         for (at, held) in moved {
@@ -915,6 +1120,7 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
     }
 
     let mut wanted = wanted(world)?;
+    wake_the_disturbed(world, &mut wanted);
     ragdolls(world, &mut wanted)?;
     // A ragdoll is in one area, that of its root.
     let area_of = |w: &Wanted| {
@@ -1163,7 +1369,7 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
             (out.kind, out.lower, out.upper) = (ffi::DISTANCE, d.min.max(0.0), d.max.max(0.0));
         }
         let handle = scene.scene.add_joint(&out).ok_or_else(|| {
-            let said = scene.scene.complaint().unwrap_or_else(|| "no reason given".into());
+            let said = scene.scene.complaint().map_or_else(|| "no reason given".into(), |c| c.0);
             wrong("physics.bad_joint", id, format!("PhysX cannot make the joint: {said}"), "check its anchors")
         })?;
         cache.joints.insert(id, TrackedJoint { handle, area, make });
@@ -1183,6 +1389,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, drivers: &[crate::Drive
     crate::character::step(world, cache, &places, seconds)?;
     let mut moved: Vec<(StableId, Held)> = Vec::new();
     let (mut contacts, mut triggers, mut breaks) = (Vec::new(), Vec::new(), Vec::new());
+    let mut parted: Vec<(StableId, StableId)> = Vec::new();
     for area in cache.areas.values_mut() {
         area.scene.step(seconds);
         let origin = area.origin;
@@ -1212,12 +1419,22 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, drivers: &[crate::Drive
             entered: t.entered != 0,
         }));
         breaks.extend(area.scene.breaks().iter().map(|&k| StableId::new(k)));
-        if let Some(said) = area.scene.complaint() {
-            return Err(Error::new("physics.physx_error", said, "see the entities changed in the last ticks"));
+        parted.extend(area.scene.parted().iter().map(|p| (StableId::new(p.a), StableId::new(p.b))));
+        if let Some((said, about)) = area.scene.complaint() {
+            let error = Error::new("physics.physx_error", said, "see the entities changed in the last ticks");
+            return Err(match about {
+                Some(id) => error.with_entity(StableId::new(id)),
+                None => error,
+            });
         }
     }
 
     moved.sort_by_key(|m| m.0);
+    // Asked before writing: whether the World still is as the copy above found it.
+    let untouched = match &cache.seen {
+        Some(seen) => only_moved(world, cache, seen)?.is_some_and(|changed| changed.is_empty()),
+        None => false,
+    };
     world.query_filtered::<(StableId, &mut Transform, &mut Velocity, &mut Sleep), With<RigidBody>>()?.for_each_page(
         |(ids, mut at, mut velocity, mut sleep)| {
             for row in 0..ids.len() {
@@ -1231,6 +1448,23 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, drivers: &[crate::Drive
         },
     );
 
+    // What was just written is what the World holds now; the next copy compares with that, so
+    // that a command putting a body back where it was before the step is seen. Both are in ID
+    // order.
+    let mut next = moved.iter().peekable();
+    for entry in &mut cache.wanted {
+        while next.peek().is_some_and(|m| m.0 < entry.id) {
+            next.next();
+        }
+        if let Some(m) = next.peek().filter(|m| m.0 == entry.id) {
+            entry.held = m.1;
+        }
+    }
+    // If nothing else changed, the next copy need not read what was just written.
+    if untouched && let Some(seen) = &mut cache.seen {
+        seen.stamp = world.change_stamp();
+    }
+
     breaks.sort_unstable();
     for &joint in &breaks {
         if let Some(entity) = world.entity(joint)
@@ -1240,12 +1474,14 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, drivers: &[crate::Drive
         }
         cache.remove_joint(joint);
     }
+    rest(world, &moved);
+    only_new(world, cache, &mut contacts, &mut triggers, parted, &moved);
     contacts.sort_by_key(|c| (c.a, c.b));
     triggers.sort_by_key(|t| (t.trigger, t.other, t.entered));
     send(world, contacts);
     send(world, triggers);
     send(world, breaks.into_iter().map(|joint| JointBroke { joint }).collect());
-    Ok(())
+    crate::probe::answer(world, cache)
 }
 
 fn send<E: Clone + Send + Sync + 'static>(world: &mut World, events: Vec<E>) {
@@ -1270,6 +1506,7 @@ pub(crate) fn register_components(world: &mut World) -> Result<()> {
     add::<CharacterMotion>(world)?;
     add::<CharacterState>(world)?;
     add::<Ragdoll>(world)?;
+    add::<crate::RayProbe>(world)?;
     add::<BoxShape>(world)?;
     add::<SphereShape>(world)?;
     add::<CapsuleShape>(world)?;
@@ -1287,4 +1524,43 @@ pub(crate) fn register_components(world: &mut World) -> Result<()> {
     add::<BallJoint>(world)?;
     add::<DistanceJoint>(world)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair(a: u64, b: u64) -> Pair {
+        (StableId::new(a), StableId::new(b), false)
+    }
+
+    fn ids(of: &[u64]) -> BTreeSet<StableId> {
+        of.iter().map(|&n| StableId::new(n)).collect()
+    }
+
+    /// Two thousand sleeping pairs that PhysX has not seen since the scene was rebuilt.
+    fn asleep() -> Remembered {
+        let pairs: BTreeSet<Pair> = (0..2000).map(|n| pair(1, 10 + n)).chain([pair(3000, 3001)]).collect();
+        Remembered { unseen: pairs.clone(), pairs, resting: Default::default() }
+    }
+
+    fn chosen(fresh: bool, gone: &[u64], stirred: &[u64], said: &[Pair]) -> Vec<Pair> {
+        doubtful(&asleep(), fresh, &ids(gone), &ids(stirred), said.iter()).into_iter().collect()
+    }
+
+    #[test]
+    fn a_scene_where_nothing_happens_has_no_pair_to_look_at() {
+        assert_eq!(chosen(false, &[], &[], &[]), []);
+        // A pair PhysX speaks of that is new, or that it knows well, is not looked up here.
+        assert_eq!(chosen(false, &[], &[], &[pair(7000, 7001)]), []);
+    }
+
+    #[test]
+    fn only_the_pairs_something_happened_to_are_looked_at() {
+        assert_eq!(chosen(false, &[], &[3001], &[]), [pair(3000, 3001)]);
+        assert_eq!(chosen(false, &[], &[12], &[]), [pair(1, 12)]);
+        assert_eq!(chosen(false, &[], &[], &[pair(1, 12)]), [pair(1, 12)]);
+        assert_eq!(chosen(false, &[3000], &[], &[]), [pair(3000, 3001)]);
+        assert_eq!(chosen(true, &[], &[], &[]).len(), 2001);
+    }
 }

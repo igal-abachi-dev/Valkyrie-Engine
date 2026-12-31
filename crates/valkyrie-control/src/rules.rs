@@ -5,7 +5,7 @@ use crate::value::to_json;
 use serde_json::{Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 use valkyrie_core::{Error, Result, StableId};
-use valkyrie_ecs::{Value, World};
+use valkyrie_ecs::{Level, Value, World};
 use valkyrie_scene::Raw;
 
 /// What a rule asks of the World.
@@ -31,6 +31,12 @@ pub enum Check {
     Speed {
         /// Metres per second.
         max: f64,
+    },
+    /// No error is logged. This is how a rule is written as game code: a system that reports
+    /// what it finds wrong as an error. A script that fails is an error too.
+    NoErrors {
+        /// Only the errors of this system; without one, any.
+        system: Option<String>,
     },
 }
 
@@ -82,7 +88,7 @@ impl Memory {
 pub(crate) struct Before(BTreeMap<StableId, [f64; 3]>);
 
 impl Rule {
-    /// Reads a rule. `check` is `field`, `finite`, `inside_world`, `parents_exist` or `speed`.
+    /// Reads a rule. `check` is `field`, `finite`, `inside_world`, `parents_exist`, `speed` or `no_errors`.
     ///
     /// ```
     /// use valkyrie_control::Rule;
@@ -94,7 +100,7 @@ impl Rule {
     /// # Ok::<(), valkyrie_core::Error>(())
     /// ```
     pub fn from_json(world: &World, json: &Json) -> Result<Rule> {
-        let fix = "give name and check (field, finite, inside_world, parents_exist or speed)";
+        let fix = "give name and check (field, finite, inside_world, parents_exist, speed or no_errors)";
         let bad = |what: &str| Error::new("api.bad_rule", format!("{what}: {json}"), fix);
         let map = json.as_object().ok_or_else(|| bad("a rule is an object"))?;
         let name = map.get("name").and_then(Json::as_str).filter(|n| !n.is_empty());
@@ -105,6 +111,7 @@ impl Rule {
             "finite" | "parents_exist" => &[],
             "inside_world" => &["limit"],
             "speed" => &["max"],
+            "no_errors" => &["system"],
             _ => return Err(bad("there is no such check")),
         };
         if map.keys().any(|k| !["name", "check", "allow_ticks"].contains(&k.as_str()) && !allowed.contains(&k.as_str()))
@@ -131,7 +138,11 @@ impl Rule {
             "finite" => Check::Finite,
             "parents_exist" => Check::ParentsExist,
             "inside_world" => Check::InsideWorld { limit: number("limit")? },
-            _ => Check::Speed { max: number("max")? },
+            "speed" => Check::Speed { max: number("max")? },
+            _ => {
+                let system = map.get("system").map(|s| s.as_str().ok_or_else(|| bad("`system` is a name")));
+                Check::NoErrors { system: system.transpose()?.map(str::to_string) }
+            }
         };
         let allow = map.get("allow_ticks").map(|a| a.as_u64().ok_or_else(|| bad("allow_ticks is a count")));
         let allow_ticks =
@@ -152,6 +163,8 @@ impl Rule {
             Check::ParentsExist => json!({"check": "parents_exist"}),
             Check::InsideWorld { limit } => json!({"check": "inside_world", "limit": limit}),
             Check::Speed { max } => json!({"check": "speed", "max": max}),
+            Check::NoErrors { system: None } => json!({"check": "no_errors"}),
+            Check::NoErrors { system: Some(system) } => json!({"check": "no_errors", "system": system}),
         };
         out["name"] = json!(self.name);
         out["allow_ticks"] = json!(self.allow_ticks);
@@ -223,6 +236,17 @@ impl Rule {
                     }
                 }
             }
+            Check::NoErrors { system } => {
+                let last = world.clock().tick().0.saturating_sub(1);
+                let watched = |name: &str| system.as_deref().is_none_or(|s| s == name);
+                let lines = world.logs().lines().rev().take_while(|l| l.tick.0 >= last);
+                for line in lines.filter(|l| l.level == Level::Error && watched(&l.system)) {
+                    // A line about no entity counts against the entity 0.
+                    let id = line.entity.unwrap_or_default();
+                    broken.push((id, format!("{}: {}", line.system, line.message)));
+                }
+                broken.reverse();
+            }
         }
         // Each entity once, with the first thing found.
         broken.sort_by_key(|b| b.0);
@@ -259,7 +283,12 @@ pub(crate) fn check(
     let mut failures = Vec::new();
     let mut failing = BTreeMap::new();
     for rule in rules {
-        for (entity, found) in rule.broken(world, before)? {
+        // A rule that can no longer be read, such as one on a field that new code renamed,
+        // fails like any other: the tick has run and stays run.
+        let broken = rule
+            .broken(world, before)
+            .unwrap_or_else(|e| vec![(StableId::default(), format!("{}: {}; {}", e.code(), e.message(), e.fix()))]);
+        for (entity, found) in broken {
             let key = (rule.name.clone(), entity);
             let ticks = memory.failing.get(&key).copied().unwrap_or(0) + 1;
             failing.insert(key, ticks);

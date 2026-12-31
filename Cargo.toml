@@ -2,7 +2,8 @@
 resolver = "3"
 members = ["crates/*", "xtask"]
 # The spikes are frozen experiments with their own manifests. OSS is other people's source.
-exclude = ["spikes", "OSS"]
+# A game is built on its own, for Wasm.
+exclude = ["spikes", "OSS", "games"]
 
 [workspace.package]
 version = "0.1.0"
@@ -22,9 +23,24 @@ valkyrie-engine = { path = "crates/valkyrie-engine" }
 valkyrie-control = { path = "crates/valkyrie-control" }
 valkyrie-physics = { path = "crates/valkyrie-physics" }
 valkyrie-vehicle = { path = "crates/valkyrie-vehicle" }
+valkyrie-game = { path = "crates/valkyrie-game" }
+valkyrie-game-derive = { path = "crates/valkyrie-game-derive" }
+valkyrie-script = { path = "crates/valkyrie-script" }
+valkyrie-gpu = { path = "crates/valkyrie-gpu" }
+valkyrie-render = { path = "crates/valkyrie-render" }
 # Settled in the plan.
 glam = "0.34"
-wasmtime = "=52.0.1"
+# Only what running game code needs: no async, no GC, no component model, no cache, no WASI.
+wasmtime = { version = "=52.0.1", default-features = false, features = [
+    "addr2line",
+    "backtrace",
+    "cranelift",
+    "demangle",
+    "parallel-compilation",
+    "pooling-allocator",
+    "runtime",
+    "std",
+] }
 windows = "0.101"
 # Save files.
 hmac = "0.13"

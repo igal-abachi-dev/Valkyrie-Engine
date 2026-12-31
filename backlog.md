@@ -41,8 +41,8 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | In review |
 | **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | In review |
 | **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 13 | 61 | In progress |
-| **M4** Game code | Agents write a small game that runs without graphics. | Critical | M3 | 8 | 36 | To do |
-| **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 47 | To do |
+| **M4** Game code | Agents write a small game that runs without graphics. | Critical | M3 | 8 | 36 | In progress |
+| **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 47 | In progress |
 | **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 11 | 43 | To do |
 | **M7** Assets and streaming | Get art in quickly and cross the city without stalls. | High | M5 | 9 | 36 | To do |
 | **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 10 | 38 | To do |
@@ -737,7 +737,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | Done | M | experiment | M1-02, M0-03 | Automatic | Claude |
+| Enabler | Critical | In review | M | experiment | M1-02, M0-03 | Automatic | Claude |
 
 **What:** Replace PhysX's own worker threads with ours, through `PxCpuDispatcher`.
 
@@ -758,14 +758,14 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `physics`, `vehicle` | M3-01, M3-02 | You | - |
+| Enabler | Critical | In review | M | `physics`, `vehicle` | M3-01, M3-02 | You | Claude |
 
 **What:** Bodies, shapes, joints, areas, queries, characters and vehicles as components and calls.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-03.1 | Public types and example programs. No PhysX type is visible outside the crate. | Critical | - | To do |
-| M3-03.2 | List every value PhysX needs to be rebuilt, and check that each one lives in a component. | High | M3-03.1 | To do |
+| M3-03.1 | Public types and example programs. No PhysX type is visible outside the crate. | Critical | - | Done |
+| M3-03.2 | List every value PhysX needs to be rebuilt, and check that each one lives in a component. | High | M3-03.1 | Done |
 | M3-03.3 | Review with you and accept. | Critical | M3-03.2 | To do |
 
 **Done when:**
@@ -776,7 +776,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | L | `valkyrie-physics` | M3-03 | Automatic | - |
+| Enabler | Critical | In review | L | `valkyrie-physics` | M3-03 | Automatic | Claude |
 
 **What:** The only place that touches PhysX, with the settings we chose.
 
@@ -784,12 +784,12 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-04.1 | C interface with opaque handles, plain structs and error codes. PhysX errors reach our log with the entity's name. | Critical | - | To do |
-| M3-04.2 | Agreed settings: TGS, 8 position and 1 velocity iterations, enhanced determinism, push-apart cap 5 m/s. | Critical | M3-04.1 | To do |
-| M3-04.3 | Continuous collision switched on for a body as it passes 10 m/s and off again when slow, checked every step. | High | M3-04.2 | To do |
-| M3-04.4 | Shapes: box, sphere, capsule, convex hull. Triangle mesh and height field for the fixed world only. | High | M3-04.1 | To do |
-| M3-04.5 | Collision layers and materials with friction and bounce, from data. | High | M3-04.1 | To do |
-| M3-04.6 | Bodies are created and removed in a fixed order. | High | M3-04.1 | To do |
+| M3-04.1 | C interface with opaque handles, plain structs and error codes. PhysX errors reach our log with the entity's name. | Critical | - | Done |
+| M3-04.2 | Agreed settings: TGS, 8 position and 1 velocity iterations, enhanced determinism, push-apart cap 5 m/s. | Critical | M3-04.1 | Done |
+| M3-04.3 | Continuous collision switched on for a body as it passes 10 m/s and off again when slow, checked every step. | High | M3-04.2 | Done |
+| M3-04.4 | Shapes: box, sphere, capsule, convex hull. Triangle mesh and height field for the fixed world only. | High | M3-04.1 | Done |
+| M3-04.5 | Collision layers and materials with friction and bounce, from data. | High | M3-04.1 | Done |
+| M3-04.6 | Bodies are created and removed in a fixed order. | High | M3-04.1 | Done |
 
 **Done when:**
 
@@ -799,7 +799,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-physics` | M3-04 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-physics` | M3-04 | Automatic | Claude |
 
 **What:** The World owns the state. PhysX is a system that reads and writes it.
 
@@ -807,22 +807,24 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-05.1 | Before the step: forces, speeds and targets for moved objects, in batches. | Critical | - | To do |
-| M3-05.2 | After the step: copy only bodies that moved. Store position, rotation, speeds and whether asleep. | Critical | M3-05.1 | To do |
-| M3-05.3 | Keep the link from body to entity correct when entities are created, deleted or change components. | High | M3-05.2 | To do |
-| M3-05.4 | Contact, trigger and joint-break events in a fixed order. | High | M3-05.2 | To do |
-| M3-05.5 | Rebuild all of PhysX from components, as decided in M3-01. | High | M3-05.2 | To do |
+| M3-05.1 | Before the step: forces, speeds and targets for moved objects, in batches. | Critical | - | Done |
+| M3-05.2 | After the step: copy only bodies that moved. Store position, rotation, speeds and whether asleep. | Critical | M3-05.1 | Done |
+| M3-05.3 | Keep the link from body to entity correct when entities are created, deleted or change components. | High | M3-05.2 | Done |
+| M3-05.4 | Contact, trigger and joint-break events in a fixed order. | High | M3-05.2 | Done |
+| M3-05.5 | Rebuild all of PhysX from components, as decided in M3-01. | High | M3-05.2 | Done |
 
 **Done when:**
 
 - Copying 10,000 bodies takes under 0.3 ms.
 - A saved and reloaded scene continues the same way twice.
 
+**Not met (31 December 2026):** copying 10,000 moving bodies takes about 1.06 ms. Moved to M3-15.1.
+
 ### M3-06 Joints, gravity fields and ragdolls
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-physics` | M3-05 | Automatic | - |
+| Story | High | In review | M | `valkyrie-physics` | M3-05 | Automatic | Claude |
 
 **What:** As a game maker, I can build doors, ropes, welded walls, low-gravity rooms and falling people.
 
@@ -830,29 +832,31 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-06.1 | Joints: fixed, hinge, ball, slider, distance, with limits, motors and a breaking force. | High | - | To do |
-| M3-06.2 | Keep contact on between welded pieces. PhysX turns it off by default. | High | M3-06.1 | To do |
-| M3-06.3 | Gravity as a field the engine applies per body: direction and strength by area. | Medium | - | To do |
-| M3-06.4 | Ragdolls with PhysX articulations. Compare the stretch in the truck crash with joints (5 to 12 cm). | High | M3-06.1 | To do |
+| M3-06.1 | Joints: fixed, hinge, ball, slider, distance, with limits, motors and a breaking force. | High | - | Done |
+| M3-06.2 | Keep contact on between welded pieces. PhysX turns it off by default. | High | M3-06.1 | Done |
+| M3-06.3 | Gravity as a field the engine applies per body: direction and strength by area. | Medium | - | Done |
+| M3-06.4 | Ragdolls with PhysX articulations. Compare the stretch in the truck crash with joints (5 to 12 cm). | High | M3-06.1 | Done |
 
 **Done when:**
 
 - The wall of 660 bricks loses no welds before it is hit.
 - Ragdoll stretch is at most 4 cm in the truck crash, or the reason it cannot be is written down.
 
+**Test condition:** in the 660-brick test the welds cannot break for the first two seconds, as in spike 2. When they\ncan, 65 break as the wall takes up its own weight from a standing start (`spikes.md`).
+
 ### M3-07 Questions to the physics world
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-physics` | M3-05 | Automatic | - |
+| Story | High | In review | M | `valkyrie-physics` | M3-05 | Automatic | Claude |
 
 **What:** As game code, I can ask what is in front of me, thousands of times per tick.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-07.1 | Batches of rays, sweeps and overlaps with layers and entities to ignore. | High | - | To do |
-| M3-07.2 | Results in the order asked, whatever the thread count. Ties are broken by `StableId`. | High | M3-07.1 | To do |
-| M3-07.3 | The same calls as tools for agents. | Medium | M3-07.1 | To do |
+| M3-07.1 | Batches of rays, sweeps and overlaps with layers and entities to ignore. | High | - | Done |
+| M3-07.2 | Results in the order asked, whatever the thread count. Ties are broken by `StableId`. | High | M3-07.1 | Done |
+| M3-07.3 | The same calls as tools for agents. | Medium | M3-07.1 | Done |
 
 **Done when:**
 
@@ -862,7 +866,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | High | To do | M | `valkyrie-physics` | M3-05 | Automatic | - |
+| Enabler | High | In review | M | `valkyrie-physics` | M3-05 | Automatic | Claude |
 
 **What:** Each area is a PhysX scene with its own origin, so 32-bit physics stays precise far from the centre.
 
@@ -870,21 +874,23 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-08.1 | Area component: origin, bounds, gravity. A small game has exactly one. | High | - | To do |
-| M3-08.2 | Shift when the action moves a few kilometres. Measure the cost and spread it if needed. | High | M3-08.1 | To do |
-| M3-08.3 | Run the stack, vehicle and character tests at 0, 10 and 100 km. | High | M3-08.2 | To do |
-| M3-08.4 | Move a sleeping body from one area to another. Full support belongs to M10-06. | Low | M3-08.1 | To do |
+| M3-08.1 | Area component: origin, bounds, gravity. A small game has exactly one. | High | - | Done |
+| M3-08.2 | Shift when the action moves a few kilometres. Measure the cost and spread it if needed. | High | M3-08.1 | Done |
+| M3-08.3 | Run the stack, vehicle and character tests at 0, 10 and 100 km. | High | M3-08.2 | Done |
+| M3-08.4 | Move a sleeping body from one area to another. Full support belongs to M10-06. | Low | M3-08.1 | Done |
 
 **Done when:**
 
 - Results at 100 km pass the same limits as at the centre.
 - Shifting during play causes no frame over 16.6 ms in the test scene.
 
+**Weakly checked:** the frame limit while shifting rests on one measurement (slowest tick 1.3 ms), not on a test.
+
 ### M3-09 Cars, motorcycles and tracked vehicles
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | L | `valkyrie-vehicle` | M3-07 | Automatic | - |
+| Story | High | In review | L | `valkyrie-vehicle` | M3-07 | Automatic | Claude |
 
 **What:** As a player, I can drive. The module from spike 14 becomes an engine crate.
 
@@ -892,12 +898,12 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-09.1 | Move the module over. Its `Ground` trait is answered by `valkyrie-physics`; the spike's own C++ goes away. | High | - | To do |
-| M3-09.2 | Vehicle state as plain components, so save, replay and branches include gear, engine speed and wheels. | High | M3-09.1 | To do |
-| M3-09.3 | Port the comparison with Jolt as tests, using the recorded numbers in `results.txt`. | High | M3-09.1 | To do |
-| M3-09.4 | Fix the flicker at the rev limiter on hills. | Medium | M3-09.1 | To do |
-| M3-09.5 | Drive over real road meshes: seams between triangles, kerbs, slopes. Wheels must not catch on seams. | High | M3-09.1 | To do |
-| M3-09.6 | Check the agent's four reports: car turns wide, weak braking in low gear, motorcycle spins at about 30 m/s, no published figures. | Medium | M3-09.1 | To do |
+| M3-09.1 | Move the module over. Its `Ground` trait is answered by `valkyrie-physics`; the spike's own C++ goes away. | High | - | Done |
+| M3-09.2 | Vehicle state as plain components, so save, replay and branches include gear, engine speed and wheels. | High | M3-09.1 | Done |
+| M3-09.3 | Port the comparison with Jolt as tests, using the recorded numbers in `results.txt`. | High | M3-09.1 | Done |
+| M3-09.4 | Fix the flicker at the rev limiter on hills. | Medium | M3-09.1 | Done |
+| M3-09.5 | Drive over real road meshes: seams between triangles, kerbs, slopes. Wheels must not catch on seams. | High | M3-09.1 | Done |
+| M3-09.6 | Check the agent's four reports: car turns wide, weak braking in low gear, motorcycle spins at about 30 m/s, no published figures. | Medium | M3-09.1 | Done |
 
 **Done when:**
 
@@ -910,7 +916,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-vehicle` | M3-09 | Automatic | - |
+| Story | High | In review | M | `valkyrie-vehicle` | M3-09 | Automatic | Claude |
 
 **What:** As an agent, I can drive any vehicle correctly without reading its source. In spike 18 a fresh agent found the throttle, the tank's handbrake and the track controls surprising or unexplained.
 
@@ -920,25 +926,27 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-10.1 | New `VehicleInput`: `throttle` 0 to 1, `brake` 0 to 1, `reverse` yes or no, `steer` -1 to 1 with right positive, `handbrake` 0 to 1. Throttle never means reverse, and braking never selects reverse. | High | - | To do |
-| M3-10.2 | Tracks: `left_track` and `right_track`, -1 to 1. Opposite signs turn on the spot. Both zero means no drive; the spike reads that as straight ahead. | High | M3-10.1 | To do |
-| M3-10.3 | Helper that turns throttle and steer into track values, for simple tank driving. | High | M3-10.2 | To do |
-| M3-10.4 | What a vehicle can do (kind of drive, handbrake, reverse, leaning) is worked out from its description, not stored as separate flags that could disagree. | High | M3-10.1 | To do |
-| M3-10.5 | Using a control the vehicle lacks gives an error that names the control and the vehicle. Give tanks a working handbrake or say they have none. | High | M3-10.4 | To do |
-| M3-10.6 | Regression test: every preset for 600 ticks with the default input, and again with every field zero. No crash, no NaN, and it stays where it is. | Critical | M3-10.2 | To do |
-| M3-10.7 | Any non-zero control wakes a parked vehicle, and the docs say so. | Medium | M3-10.1 | To do |
-| M3-10.8 | Publish measured figures per preset: turning radius by speed, top speed, stopping distance. Generate them from a test. | Medium | M3-10.4 | To do |
+| M3-10.1 | New `VehicleInput`: `throttle` 0 to 1, `brake` 0 to 1, `reverse` yes or no, `steer` -1 to 1 with right positive, `handbrake` 0 to 1. Throttle never means reverse, and braking never selects reverse. | High | - | Done |
+| M3-10.2 | Tracks: `left_track` and `right_track`, -1 to 1. Opposite signs turn on the spot. Both zero means no drive; the spike reads that as straight ahead. | High | M3-10.1 | Done |
+| M3-10.3 | Helper that turns throttle and steer into track values, for simple tank driving. | High | M3-10.2 | Done |
+| M3-10.4 | What a vehicle can do (kind of drive, handbrake, reverse, leaning) is worked out from its description, not stored as separate flags that could disagree. | High | M3-10.1 | Done |
+| M3-10.5 | Using a control the vehicle lacks gives an error that names the control and the vehicle. Give tanks a working handbrake or say they have none. | High | M3-10.4 | Done |
+| M3-10.6 | Regression test: every preset for 600 ticks with the default input, and again with every field zero. No crash, no NaN, and it stays where it is. | Critical | M3-10.2 | Done |
+| M3-10.7 | Any non-zero control wakes a parked vehicle, and the docs say so. | Medium | M3-10.1 | Done |
+| M3-10.8 | Publish measured figures per preset: turning radius by speed, top speed, stopping distance. Generate them from a test. | Medium | M3-10.4 | Done |
 
 **Done when:**
 
 - The regression test runs in `cargo xtask check`.
 - A fresh agent drives all three vehicles from the documentation alone.
 
+**Fresh agent (31 December 2026):** passed task 11, all three vehicles from the documentation alone (`spikes.md`). One run.
+
 ### M3-11 Walking, climbing and the camera
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | L | `valkyrie-physics` | M3-07, M3-08 | Automatic | - |
+| Story | High | In review | L | `valkyrie-physics` | M3-07, M3-08 | Automatic | Claude |
 
 **What:** As a player, I can walk, jump, climb, swing and look around without the camera entering walls.
 
@@ -948,11 +956,11 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-11.1 | Character component with both settings, step height, slope limit, own gravity and up direction. | High | - | To do |
-| M3-11.2 | Push loose objects through their centre, or they tip over. Limit what a character can climb on. | High | M3-11.1 | To do |
-| M3-11.3 | Camera: first and third person, swept sphere against walls, smoothing, field of view, reduced-motion setting. | High | - | To do |
-| M3-11.4 | Rope swing, wall run and ledge grab as separate modules that a game can leave out. | Medium | M3-11.1 | To do |
-| M3-11.5 | Port all checks of spike 17, with the numbers. | High | M3-11.1 | To do |
+| M3-11.1 | Character component with both settings, step height, slope limit, own gravity and up direction. | High | - | Done |
+| M3-11.2 | Push loose objects through their centre, or they tip over. Limit what a character can climb on. | High | M3-11.1 | Done |
+| M3-11.3 | Camera: first and third person, swept sphere against walls, smoothing, field of view, reduced-motion setting. | High | - | Done |
+| M3-11.4 | Rope swing, wall run and ledge grab as separate modules that a game can leave out. | Medium | M3-11.1 | Done |
+| M3-11.5 | Port all checks of spike 17, with the numbers. | High | M3-11.1 | Done |
 
 **Done when:**
 
@@ -962,7 +970,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-physics` | M3-06 | Automatic | - |
+| Story | High | In review | M | `valkyrie-physics` | M3-06 | Automatic | Claude |
 
 **What:** As a player, I can drive a truck through a wall and see the pieces fall.
 
@@ -970,35 +978,39 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-12.1 | Breakable component: pieces cut beforehand, welds with a breaking force, all from data. | High | - | To do |
-| M3-12.2 | Hold a building still until something hits it, then free only the part around the hit. | High | M3-12.1 | To do |
-| M3-12.3 | Pieces that lose all support fall. Pieces at rest go back to being cheap. | High | M3-12.2 | To do |
-| M3-12.4 | Limit loose pieces per building and remove the smallest first, in a fixed order. | Medium | M3-12.2 | To do |
+| M3-12.1 | Breakable component: pieces cut beforehand, welds with a breaking force, all from data. | High | - | Done |
+| M3-12.2 | Hold a building still until something hits it, then free only the part around the hit. | High | M3-12.1 | Done |
+| M3-12.3 | Pieces that lose all support fall. Pieces at rest go back to being cheap. | High | M3-12.2 | Done |
+| M3-12.4 | Limit loose pieces per building and remove the smallest first, in a fixed order. | Medium | M3-12.2 | Done |
 
 **Done when:**
 
 - The truck test of spike 13 gives the same broken welds on 1 and 8 threads.
 - An untouched building costs nothing measurable per tick.
 
+**Not met (31 December 2026):** the whole tick of an untouched building is 0.51 ms, and one body faster than 0.5 m/s\nanywhere makes the breaking system read every shape in that tick.
+
 ### M3-13 Physics checks that run on every change
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | tests | M3-09, M3-11, M3-12 | Automatic | - |
+| Enabler | Critical | In review | M | tests | M3-09, M3-11, M3-12 | Automatic | Claude |
 
 **What:** Turn the numbers in `spikes.md` section 2 into tests.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-13.1 | Accuracy table: stack, heavy load, free fall, slide, bounce, pendulum, fast balls, welds. | Critical | - | To do |
-| M3-13.2 | 36,000 steps on 1 and 8 threads with a hash at every step. A shorter version runs on every change. | Critical | - | To do |
-| M3-13.3 | 20 branches from one checkpoint, with vehicles, characters and a broken building in the scene. | High | M3-13.2 | To do |
-| M3-13.4 | Time 5,000 bodies on 8 threads as a benchmark. | High | - | To do |
+| M3-13.1 | Accuracy table: stack, heavy load, free fall, slide, bounce, pendulum, fast balls, welds. | Critical | - | Done |
+| M3-13.2 | 36,000 steps on 1 and 8 threads with a hash at every step. A shorter version runs on every change. | Critical | - | Done |
+| M3-13.3 | 20 branches from one checkpoint, with vehicles, characters and a broken building in the scene. | High | M3-13.2 | Done |
+| M3-13.4 | Time 5,000 bodies on 8 threads as a benchmark. | High | - | Done |
 
 **Done when:**
 
 - 5,000 bodies take at most 7.8 ms on 8 threads, and the slowest 1% beat 16 ms.
 - All hashes match.
+
+**Not met (31 December 2026):** 5,000 bodies took 8.15 ms at best and 9.5 ms with 1.4 cores busy elsewhere (PhysX's own step 7.5 to 8.8 ms). The slowest 1% were under 16 ms in every run. Not yet measured on an idle PC. Moved to M3-15.2.
 
 ### M3-14 Vehicles: speed, braking in low gear and the spike's numbers
 
@@ -1022,6 +1034,25 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 - Braking from 10 and from 30 m/s is within 10% of each other.
 - The driving numbers that move are recorded, with the old ones.
 
+### M3-15 Physics: the speed targets that are not met
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Medium | To do | M | `valkyrie-physics` | M3-13 | Automatic | - |
+
+**What:** What M3 measured and did not reach. Numbers are from `cargo xtask bench pile` and one-off timing, 31 December 2026, on a PC that was not idle.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M3-15.1 | Copy 10,000 moving bodies in under 0.3 ms. Now 1.06 ms: 0.43 reading from PhysX, 0.32 writing to the World, 0.12 noting what was written. All on one thread. | High | - | To do |
+| M3-15.2 | 5,000 bodies within 7.8 ms on 8 threads. Ours is about 0.6 ms of the total. | High | M3-15.1 | To do |
+| M3-15.3 | Cast a batch of rays on several threads: 10,000 take 35 ms on one. | Medium | - | To do |
+| M3-15.4 | Crowds: 1,000 characters take 17.6 ms (100 take 0.8 ms). Move them side by side, or use something cheaper than controllers. | Medium | - | To do |
+
+**Done when:**
+
+- Each number is met, or the reason it cannot be is written down.
+
 ## M4. Game code
 
 **Goal:** Agents write a small game that runs without graphics.
@@ -1030,7 +1061,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `script`, `game` | M3-03 | You | - |
+| Enabler | Critical | In review | M | `script`, `game` | M3-03 | You | Claude |
 
 **What:** The boundary between Wasm and the engine is hard to change later, because every game depends on it.
 
@@ -1038,9 +1069,9 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M4-01.1 | List every call a game can make: columns in and out, commands, events, physics questions, random numbers, log. | Critical | - | To do |
-| M4-01.2 | Write the driving course game on paper against it, and the brake example from `PLAN.md` section 4.7. | High | M4-01.1 | To do |
-| M4-01.3 | Version number for the boundary, checked at load. | High | M4-01.1 | To do |
+| M4-01.1 | List every call a game can make: columns in and out, commands, events, physics questions, random numbers, log. | Critical | - | Done |
+| M4-01.2 | Write the driving course game on paper against it, and the brake example from `PLAN.md` section 4.7. | High | M4-01.1 | Done |
+| M4-01.3 | Version number for the boundary, checked at load. | High | M4-01.1 | Done |
 | M4-01.4 | Review with you and accept. | Critical | M4-01.2 | To do |
 
 **Done when:**
@@ -1051,7 +1082,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-script` | M4-01 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-script` | M4-01 | Automatic | Claude |
 
 **What:** Load and run game code that may crash, loop forever or ask for too much.
 
@@ -1061,11 +1092,15 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M4-02.1 | Wasmtime 52.0.1 with memory limit, time limit, fixed NaN results, relaxed SIMD off, and no file or network access. | Critical | - | To do |
-| M4-02.2 | A crash or stop ends that system for this tick, throws away its half-done writes, and reports the function and line. | Critical | M4-02.1 | To do |
-| M4-02.3 | Compare time limits with fuel. Aim to stop an endless loop within a few milliseconds of its limit. | High | M4-02.1 | To do |
-| M4-02.4 | Write every stop into the journal. A replay follows the journal instead of the clock. | Critical | M4-02.2 | To do |
-| M4-02.5 | Switch a script off after repeated failures, with a clear message. | High | M4-02.2 | To do |
+| M4-02.1 | Wasmtime 52.0.1 with memory limit, time limit, fixed NaN results, relaxed SIMD off, and no file or network access. | Critical | - | Done |
+| M4-02.2 | A crash or stop ends that system for this tick, throws away its half-done writes, and reports the function and line. | Critical | M4-02.1 | Done |
+| M4-02.3 | Compare time limits with fuel. Aim to stop an endless loop within a few milliseconds of its limit. | High | M4-02.1 | Done |
+| M4-02.4 | Write every stop into the journal. A replay follows the journal instead of the clock. | Critical | M4-02.2 | Done |
+| M4-02.5 | Switch a script off after repeated failures, with a clear message. | High | M4-02.2 | Done |
+
+**Note:** A module's `static` data is not refused (M4-05.2): it cannot be told apart from what Rust itself keeps. Every call starts from a fresh instance, so such state is silently lost.
+
+**Result:** Fuel, not a clock: it stops at the same instruction on every machine, so a replay needs no list of stops in the journal (M4-02.4). Numbers in `spikes.md`, "Game code in the engine".
 
 **Done when:**
 
@@ -1076,18 +1111,20 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | L | `valkyrie-game` | M4-01 | Automatic | - |
+| Enabler | Critical | In review | L | `valkyrie-game` | M4-01 | Automatic | Claude |
 
 **What:** Rust game code that looks like ordinary systems and works on whole columns underneath.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M4-03.1 | `#[system]` (needs a small helper crate): writes the list of columns read and written into the module. | Critical | - | To do |
-| M4-03.2 | Queries over the copied columns, with the same words as engine queries. | Critical | M4-03.1 | To do |
-| M4-03.3 | Spawn, despawn, events and physics questions as batched requests. Answers arrive the next tick or at a named point. | High | M4-03.1 | To do |
-| M4-03.4 | Random numbers from the engine's stream, never from chance. No wall clock. | High | M4-03.1 | To do |
-| M4-03.5 | Component types defined by a game appear in the registry with schema and docs. | High | M4-03.1 | To do |
-| M4-03.6 | Game maths as plain functions with ordinary `cargo test`. | Medium | M4-03.1 | To do |
+| M4-03.1 | `#[system]` (needs a small helper crate): writes the list of columns read and written into the module. | Critical | - | Done |
+| M4-03.2 | Queries over the copied columns, with the same words as engine queries. | Critical | M4-03.1 | Done |
+| M4-03.3 | Spawn, despawn, events and physics questions as batched requests. Answers arrive the next tick or at a named point. | High | M4-03.1 | Done |
+| M4-03.4 | Random numbers from the engine's stream, never from chance. No wall clock. | High | M4-03.1 | Done |
+| M4-03.5 | Component types defined by a game appear in the registry with schema and docs. | High | M4-03.1 | Done |
+| M4-03.6 | Game maths as plain functions with ordinary `cargo test`. | Medium | M4-03.1 | Done |
+
+**Result:** The brake example is `crates/valk/tests/games/brake.rs`; a test drives a car with it. `valkyrie-game` and `core` also build for Linux.
 
 **Done when:**
 
@@ -1098,17 +1135,19 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-script` | M4-02, M4-03 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-script` | M4-02, M4-03 | Automatic | Claude |
 
 **What:** The scheduler treats a Wasm system like any other: it knows what it reads and writes.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M4-04.1 | Read the module's system list, check it against the registry, and add it to the schedule with the same order rules. | Critical | - | To do |
-| M4-04.2 | Copy columns in, call once, copy back only written columns and only changed pages. | Critical | M4-04.1 | To do |
-| M4-04.3 | Run independent game systems side by side, each with its own instance. | High | M4-04.2 | To do |
-| M4-04.4 | Time and memory per script in the timings tools. | High | M4-04.2 | To do |
-| M4-04.5 | Rules that must never break (M2-06) can also be functions in game code. | Medium | M4-04.1 | To do |
+| M4-04.1 | Read the module's system list, check it against the registry, and add it to the schedule with the same order rules. | Critical | - | Done |
+| M4-04.2 | Copy columns in, call once, copy back only written columns and only changed pages. | Critical | M4-04.1 | Done |
+| M4-04.3 | Run independent game systems side by side, each with its own instance. | High | M4-04.2 | Done |
+| M4-04.4 | Time and memory per script in the timings tools. | High | M4-04.2 | Done |
+| M4-04.5 | Rules that must never break (M2-06) can also be functions in game code. | Medium | M4-04.1 | Done |
+
+**Result:** The speed line is **not met**: one simple system over 10,000 entities takes about 0.67 ms on 8 threads and 0.55 ms on 1 (`spikes.md`). Every call makes a fresh instance; keeping instances would change the boundary and needs a decision.
 
 **Done when:**
 
@@ -1119,17 +1158,19 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valkyrie-script`, `valk` | M4-04 | Automatic | - |
+| Story | Critical | In review | M | `valkyrie-script`, `valk` | M4-04 | Automatic | Claude |
 
 **What:** As an agent, I change a file and see the effect within 2 seconds, with the game where I left it.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M4-05.1 | `valk dev`: watch files, build for Wasm, load the new module between two ticks. | Critical | - | To do |
-| M4-05.2 | State lives in components, so it survives. Refuse a module that keeps its own state between ticks where that can be detected. | High | M4-05.1 | To do |
-| M4-05.3 | Changed component layout: upgrade by field name, and report what was dropped or filled in. | High | M4-05.1 | To do |
-| M4-05.4 | On a build or load error keep the old module, and return the compiler message with file and line. | High | M4-05.1 | To do |
-| M4-05.5 | Write the module's hash into the journal at each reload. | High | M4-05.1 | To do |
+| M4-05.1 | `valk dev`: watch files, build for Wasm, load the new module between two ticks. | Critical | - | Done |
+| M4-05.2 | State lives in components, so it survives. Refuse a module that keeps its own state between ticks where that can be detected. | High | M4-05.1 | Done |
+| M4-05.3 | Changed component layout: upgrade by field name, and report what was dropped or filled in. | High | M4-05.1 | Done |
+| M4-05.4 | On a build or load error keep the old module, and return the compiler message with file and line. | High | M4-05.1 | Done |
+| M4-05.5 | Write the module's hash into the journal at each reload. | High | M4-05.1 | Done |
+
+**Result:** A one-line change was running again in 0.59 to 0.65 s over five runs (debug `valk`, the one-system game of `valk new`, not an idle PC, no slowest 1%: rough, not a claim). `reload` takes code, `input.json` and `tuning.json`, not `main.valk`.
 
 **Done when:**
 
@@ -1139,15 +1180,15 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | S | `valkyrie-engine` | M4-03 | Automatic | - |
+| Story | High | In review | S | `valkyrie-engine` | M4-03 | Automatic | Claude |
 
 **What:** As a designer or an agent, I can change jump height or grip without touching code.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M4-06.1 | Values in data files with unit, range and docs. A value outside its range is refused. | High | - | To do |
-| M4-06.2 | Change them in a running game through commands, so replay includes the change. | High | M4-06.1 | To do |
-| M4-06.3 | Write the current values back to the file. | Medium | M4-06.2 | To do |
+| M4-06.1 | Values in data files with unit, range and docs. A value outside its range is refused. | High | - | Done |
+| M4-06.2 | Change them in a running game through commands, so replay includes the change. | High | M4-06.1 | Done |
+| M4-06.3 | Write the current values back to the file. | Medium | M4-06.2 | Done |
 
 **Done when:**
 
@@ -1157,16 +1198,18 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-engine` | M4-01 | Automatic | - |
+| Story | High | In progress | M | `valkyrie-engine` | M4-01 | Automatic | Claude |
 
 **What:** As a player, I can use keyboard, mouse or controller. As a test, I can press the same buttons.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M4-07.1 | Named actions such as "accelerate", bound to keys and sticks in a data file that players can change. | High | - | To do |
-| M4-07.2 | Input is sampled once per tick and goes into the journal. | High | M4-07.1 | To do |
-| M4-07.3 | Send actions from tools and tests exactly as if a person had pressed them. | High | M4-07.1 | To do |
+| M4-07.1 | Named actions such as "accelerate", bound to keys and sticks in a data file that players can change. | High | - | Done |
+| M4-07.2 | Input is sampled once per tick and goes into the journal. | High | M4-07.1 | Done |
+| M4-07.3 | Send actions from tools and tests exactly as if a person had pressed them. | High | M4-07.1 | Done |
 | M4-07.4 | Read keyboard, mouse and controllers from Windows, in `window` mode only. Handle a controller being unplugged. | Medium | M4-07.1 | To do |
+
+**Result:** M4-07.4, reading devices from Windows, needs `window` mode and comes with M5. So "a person presses the buttons" is untested.
 
 **Done when:**
 
@@ -1176,16 +1219,18 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `games/empty`, `valk` | M4-05, M4-06, M4-07, M3-10 | You | - |
+| Story | High | In progress | M | `games/empty`, `valk` | M4-05, M4-06, M4-07, M3-10 | You | Claude |
 
 **What:** Prove the whole loop without graphics: create, code, run, check, finish.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M4-08.1 | `valk new`: a tiny game with one scene, one system, one test and notes for agents. `games/empty` is its output. | High | - | To do |
-| M4-08.2 | Task: build a driving course with ramps and cones, a timer and a finish line. Hidden checks decide whether it can be finished and is not trivial. | High | M4-08.1 | To do |
+| M4-08.1 | `valk new`: a tiny game with one scene, one system, one test and notes for agents. `games/empty` is its output. | High | - | Done |
+| M4-08.2 | Task: build a driving course with ramps and cones, a timer and a finish line. Hidden checks decide whether it can be finished and is not trivial. | High | M4-08.1 | Done |
 | M4-08.3 | Run a fresh agent on it, after your yes. Record tries, time and tokens. | High | M4-08.2 | To do |
 | M4-08.4 | Fix what confused it. | High | M4-08.3 | To do |
+
+**Result:** Task `tests/tasks/12-course.md` with its hidden check in `xtask`; `cargo xtask tasks --self-test` passes. M4-08.3, the fresh agent, waits for the person's yes.
 
 **Done when:**
 
@@ -1199,7 +1244,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `gpu`, `render` | M1-02 | You | - |
+| Enabler | Critical | In review | M | `gpu`, `render` | M1-02 | You | Claude |
 
 **What:** The graphics layer and the render graph. Every later pass is written against them.
 
@@ -1207,20 +1252,22 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-01.1 | Types for buffer, texture, pipeline, pass, graph and frame. No DirectX type outside `valkyrie-gpu`. | Critical | - | To do |
-| M5-01.2 | Write three passes on paper against it: a compute pass, a mesh shader pass, a ray tracing pass. | High | M5-01.1 | To do |
-| M5-01.3 | Read O3DE's `FrameGraphCompiler.h` on lifetimes and memory reuse. Its licence allows using it. | High | M5-01.1 | To do |
+| M5-01.1 | Types for buffer, texture, pipeline, pass, graph and frame. No DirectX type outside `valkyrie-gpu`. | Critical | - | Done |
+| M5-01.2 | Write three passes on paper against it: a compute pass, a mesh shader pass, a ray tracing pass. | High | M5-01.1 | Done |
+| M5-01.3 | Read O3DE's `FrameGraphCompiler.h` on lifetimes and memory reuse. Its licence allows using it. | High | M5-01.1 | Done |
 | M5-01.4 | Review with you and accept. | Critical | M5-01.2, M5-01.3 | To do |
 
 **Done when:**
 
 - You approved the interface.
 
+**Result:** The interface is `valkyrie-gpu` and `valkyrie-render`; the three passes are tests in `crates/valkyrie-gpu/tests/gpu.rs`. From O3DE: lifetimes come from the passes that use a resource and memory is shared between those that never overlap; we have one queue, so its cross-queue rule is not needed yet. Waits for the person's yes.
+
 ### M5-02 Graphics device
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-gpu` | M5-01 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-gpu` | M5-01 | Automatic | Claude |
 
 **What:** Open DirectX 12, check what the card can do, and submit work.
 
@@ -1228,41 +1275,45 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-02.1 | Pick the card and check mesh shaders, ray tracing 1.1, Shader Model 6.6 and memory. Name what is missing on an unsupported card. | Critical | - | To do |
-| M5-02.2 | Queues, command lists, fences, two frames in flight. | Critical | M5-02.1 | To do |
-| M5-02.3 | Debug layer on in development and tests. Any message fails the test. | High | M5-02.2 | To do |
-| M5-02.4 | A lost device becomes an error with the last passes that ran. | High | M5-02.2 | To do |
-| M5-02.5 | Names for passes and resources, visible in PIX. | Medium | M5-02.2 | To do |
+| M5-02.1 | Pick the card and check mesh shaders, ray tracing 1.1, Shader Model 6.6 and memory. Name what is missing on an unsupported card. | Critical | - | Done |
+| M5-02.2 | Queues, command lists, fences, two frames in flight. | Critical | M5-02.1 | Done |
+| M5-02.3 | Debug layer on in development and tests. Any message fails the test. | High | M5-02.2 | Done |
+| M5-02.4 | A lost device becomes an error with the last passes that ran. | High | M5-02.2 | Done |
+| M5-02.5 | Names for passes and resources, visible in PIX. | Medium | M5-02.2 | Done |
 
 **Done when:**
 
 - An empty frame runs 10,000 times with no debug message.
 
+**Result:** 10,000 empty frames with the debug layer on: no message. The queue is one direct queue; compute and copy queues come when lighting moves beside other work (M6). Every device of one program is the same one, so a lost card is lost to all of them.
+
 ### M5-03 Graphics memory and handles
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-gpu` | M5-02 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-gpu` | M5-02 | Automatic | Claude |
 
 **What:** Create and free resources safely while the card is still using others.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-03.1 | Handles with generations. An old handle gives an error, never someone else's memory. | Critical | - | To do |
-| M5-03.2 | Free memory only once the card has finished the frame that used it. | Critical | M5-03.1 | To do |
-| M5-03.3 | Reach resources by index through one large heap. | High | M5-03.1 | To do |
-| M5-03.4 | Upload ring and readback without waiting for the card. | High | M5-03.1 | To do |
-| M5-03.5 | Memory counted by category, compared with what Windows says is available. | High | M5-03.1 | To do |
+| M5-03.1 | Handles with generations. An old handle gives an error, never someone else's memory. | Critical | - | Done |
+| M5-03.2 | Free memory only once the card has finished the frame that used it. | Critical | M5-03.1 | Done |
+| M5-03.3 | Reach resources by index through one large heap. | High | M5-03.1 | Done |
+| M5-03.4 | Upload ring and readback without waiting for the card. | High | M5-03.1 | Done |
+| M5-03.5 | Memory counted by category, compared with what Windows says is available. | High | M5-03.1 | Done |
 
 **Done when:**
 
 - 1,000 creations and deletions leak nothing.
 
+**Result:** 1,000 buffers and textures made and destroyed while frames use them: nothing left counted, and Windows counts under 64 MiB more. One card only.
+
 ### M5-04 Shader build
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | High | To do | M | `shaders/`, `xtask` | M5-02 | Automatic | - |
+| Enabler | High | In review | M | `shaders/`, `xtask` | M5-02 | Automatic | Claude |
 
 **What:** HLSL files, one per pass, compiled before the game runs.
 
@@ -1270,20 +1321,22 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-04.1 | Compile with DXC to Shader Model 6.6, cached by a hash of source, includes and flags. | High | - | To do |
-| M5-04.2 | Shared structures written once in Rust and generated for HLSL. A test compares sizes and offsets. | High | M5-04.1 | To do |
-| M5-04.3 | Errors with file and line as data. | High | M5-04.1 | To do |
-| M5-04.4 | Reload a changed shader in a running development build. Keep the old one if the new one fails. | Medium | M5-04.1 | To do |
+| M5-04.1 | Compile with DXC to Shader Model 6.6, cached by a hash of source, includes and flags. | High | - | Done |
+| M5-04.2 | Shared structures written once in Rust and generated for HLSL. A test compares sizes and offsets. | High | M5-04.1 | Done |
+| M5-04.3 | Errors with file and line as data. | High | M5-04.1 | Done |
+| M5-04.4 | Reload a changed shader in a running development build. Keep the old one if the new one fails. | Medium | M5-04.1 | Done |
 
 **Done when:**
 
 - One changed shader is rebuilt alone and is live within 2 s.
 
+**Result:** Shaders are compiled when their pipeline is made, at start, and kept under a hash of source, includes, flags and compiler; nothing compiles during play. A changed one was rebuilt alone and live in under 2 s in a test. No step that compiles ahead of shipping yet (milestone 12).
+
 ### M5-05 Render graph
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | L | `valkyrie-render` | M5-03 | Automatic | - |
+| Enabler | Critical | In review | L | `valkyrie-render` | M5-03 | Automatic | Claude |
 
 **What:** Each pass says what it reads and writes. The graph orders passes, places barriers and reuses memory.
 
@@ -1293,22 +1346,24 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-05.1 | Pass declarations and ordering. Reading something nobody wrote is an error. | Critical | - | To do |
-| M5-05.2 | Barriers worked out from the declarations. No pass may place its own. | Critical | M5-05.1 | To do |
-| M5-05.3 | Reuse memory between resources whose lifetimes do not overlap. Allow switching it off to find faults. | High | M5-05.1 | To do |
-| M5-05.4 | Resources that last from one frame to the next, with a reset when the camera jumps. | High | M5-05.1 | To do |
-| M5-05.5 | Time and memory per pass, as data. | High | M5-05.1 | To do |
-| M5-05.6 | Print the graph as text and as a picture. | Medium | M5-05.1 | To do |
+| M5-05.1 | Pass declarations and ordering. Reading something nobody wrote is an error. | Critical | - | Done |
+| M5-05.2 | Barriers worked out from the declarations. No pass may place its own. | Critical | M5-05.1 | Done |
+| M5-05.3 | Reuse memory between resources whose lifetimes do not overlap. Allow switching it off to find faults. | High | M5-05.1 | Done |
+| M5-05.4 | Resources that last from one frame to the next, with a reset when the camera jumps. | High | M5-05.1 | Done |
+| M5-05.5 | Time and memory per pass, as data. | High | M5-05.1 | Done |
+| M5-05.6 | Print the graph as text and as a picture. | Medium | M5-05.1 | Done |
 
 **Done when:**
 
 - The debug layer reports nothing with reuse on and off, and both give the same picture.
 
+**Result:** Passes run in the order they are declared; reading what no earlier pass wrote is an error. With sharing on and off the results are the same and the debug layer is silent.
+
 ### M5-06 Processor and graphics card side by side
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-render`, `engine` | M5-05, M2-02 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-render`, `engine` | M5-05, M2-02 | Automatic | Claude |
 
 **What:** 60 fps depends on this, and we have not tested it.
 
@@ -1316,20 +1371,22 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-06.1 | Copy what drawing needs from the published state into a separate frame structure. | Critical | - | To do |
-| M5-06.2 | Draw a blend of the last two published states while the next tick runs. | Critical | M5-06.1 | To do |
-| M5-06.3 | Measure time from frame to frame, and the delay from input to picture. | Critical | M5-06.2 | To do |
-| M5-06.4 | Even pacing, and correct behaviour when either side is late. | High | M5-06.3 | To do |
+| M5-06.1 | Copy what drawing needs from the published state into a separate frame structure. | Critical | - | Done |
+| M5-06.2 | Draw a blend of the last two published states while the next tick runs. | Critical | M5-06.1 | Done |
+| M5-06.3 | Measure time from frame to frame, and the delay from input to picture. | Critical | M5-06.2 | Done |
+| M5-06.4 | Even pacing, and correct behaviour when either side is late. | High | M5-06.3 | Done |
 
 **Done when:**
 
 - Time from frame to frame is close to the slower of the two sides, not their sum.
 
+**Result:** Frame to frame is the card's work plus about 0.2 ms, whatever a tick costs: 14.5 ms with a 12 ms tick and 14.5 ms of card work, 16.5 ms with a 4 ms tick. Five runs, figures in `spikes.md`. Press to finished picture is 40 to 114 ms, much more than the plan assumed; bringing it down is not done. Without a window.
+
 ### M5-07 The city with mesh shaders and a visibility buffer
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | L | `valkyrie-render` | M5-04, M5-05 | Automatic | - |
+| Story | Critical | In review | L | `valkyrie-render` | M5-04, M5-05 | Automatic | Claude |
 
 **What:** As a player, I see the shapes of the city, correctly hidden behind each other.
 
@@ -1337,16 +1394,22 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-07.1 | Throwaway reader for the spike's packed city (`city.bin`, made by `build_city.py`). The asset tools replace it in milestone 7. | Critical | - | To do |
-| M5-07.2 | Clusters of triangles, drawn with mesh shaders into the visibility buffer: instance and triangle per pixel. | Critical | M5-07.1 | To do |
-| M5-07.3 | Leave out clusters outside the view, facing away or hidden, using a depth pyramid. Draw again what was wrongly left out. | High | M5-07.2 | To do |
-| M5-07.4 | Motion vectors from the start. Upscaling and motion blur need them. | High | M5-07.2 | To do |
-| M5-07.5 | Detail levels chosen by size on screen. | High | M5-07.2 | To do |
+| M5-07.1 | Throwaway reader for the spike's packed city (`city.bin`, made by `build_city.py`). The asset tools replace it in milestone 7. | Critical | - | Done |
+| M5-07.2 | Clusters of triangles, drawn with mesh shaders into the visibility buffer: instance and triangle per pixel. | Critical | M5-07.1 | Done |
+| M5-07.3 | Leave out clusters outside the view, facing away or hidden, using a depth pyramid. Draw again what was wrongly left out. | High | M5-07.2 | Done |
+| M5-07.4 | Motion vectors from the start. Upscaling and motion blur need them. | High | M5-07.2 | Done |
+| M5-07.5 | Detail levels chosen by size on screen. | High | M5-07.2 | Done |
 
 **Done when:**
 
 - The views of spike 8 take at most 0.7 ms at 1440p.
 - With hiding on and off, the pictures are the same except for the pixels where surfaces coincide.
+
+**Result:** Measured on the RTX 2070 SUPER at 2560x1440 on spike 8's own data (`pack.bin`), median of 300 frames, five runs, typical and range. Drawing, both passes: street 350 m 0.18 ms, street 700 m 0.25 (0.24-0.25), aerial 350 m 0.38 (0.38-0.39), aerial 700 m 0.66 (0.65-0.66). Two more costs are not in those figures: the depth pyramid, built twice a frame, 0.23-0.26 ms (spike 8 built it once, 0.09-0.11), and the motion vectors, 0.27-0.35 ms. So aerial 700 m is 0.92 ms with the pyramid; the target was compared with spike 8's drawing column, which also left it out. The slowest 1% was not measured, and other programs held 5.6 GB of the card's memory during the runs.
+
+With leaving-out on and off, a still camera gives the same triangle at every pixel. In the first frame after the eye jumps, the street views differ at 2,609 pixels, all at the same distance: surfaces that lie in one place. The debug layer reports nothing.
+
+The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; leaving out clusters that face away is tested on small meshes only. The reader is in `crates/valkyrie-render/examples/city.rs`.
 
 ### M5-08 Window and windowless pictures
 

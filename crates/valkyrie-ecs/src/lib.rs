@@ -43,6 +43,7 @@ extern crate self as valkyrie_ecs;
 
 mod commands;
 mod component;
+mod dynamic;
 mod field;
 mod inspect;
 mod log;
@@ -56,8 +57,13 @@ mod system;
 mod table;
 mod world;
 
-pub use commands::Commands;
+pub use commands::{Commands, Named};
 pub use component::{Component, ComponentId, ComponentInfo, FieldInfo, Registry, nearest};
+pub use dynamic::{
+    ComponentSpec, DynAccess, DynColumnAsk, DynPages, DynQuery, DynRun, DynSystem, FieldSpec, Record, Records,
+};
+#[doc(hidden)]
+pub use field::column_bytes;
 pub use field::{Field, FieldKind, Item, Value};
 pub use log::{LOG_LINES, Level, Log, LogLine, Logs};
 pub use query::{Changed, Columns, PageMut, Query, QueryData, QueryFilter, QueryPlan, With, Without};

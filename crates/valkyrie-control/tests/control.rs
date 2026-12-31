@@ -4,7 +4,7 @@ use serde_json::{Value as Json, json};
 use std::sync::Arc;
 use valkyrie_control::{Action, Answer, Around, Caller, Command, Limits, Rights, Rule, Session, Values, call};
 use valkyrie_ecs::{Commands, Component, Entity, Log, Query, Random, Schedule, StableId, Time, Value, With, World};
-use valkyrie_engine::{Game, InStage, Settings, Stage};
+use valkyrie_engine::{Empty, Game, InStage, Settings, Stage};
 use valkyrie_scene::{Parent, Raw, Transform};
 
 /// Gives light.
@@ -495,4 +495,140 @@ fn rules_about_places_measure_in_the_world_not_from_the_parent() {
     ok(&mut s, "edit", json!({ "commands": commands }));
     ok(&mut s, "rule_add", json!({"rule": {"name": "in", "check": "inside_world", "limit": 1000}}));
     assert_eq!(ok(&mut s, "step", json!({}))["failures"][0]["entity"], crate_);
+}
+
+#[test]
+fn input_and_tuning_change_through_commands_and_replay() {
+    let settings = Settings {
+        input: Some(r#"{"jump": {"keys": ["Space"]}}"#.into()),
+        tuning: Some(r#"{"height": {"value": 1.0, "min": 0.0, "max": 2.0, "units": "m", "docs": "How high."}}"#.into()),
+        ..Settings::default()
+    };
+    let mut s = Session::new(settings, Arc::new(Empty), Vec::new()).unwrap();
+    ok(&mut s, "step", json!({"ticks": 3}));
+    let press = json!({"op": "input", "action": "jump", "value": 1});
+    let tune = json!({"op": "tune", "name": "height", "value": 1.5});
+    ok(&mut s, "edit", json!({"commands": [press, tune]}));
+    ok(&mut s, "step", json!({"ticks": 3}));
+    let state = ok(&mut s, "summary", json!({}));
+    assert_eq!(state["tuning"]["height"]["value"], 1.5);
+    assert_eq!(state["input"]["jump"], 1.0);
+    assert_eq!(ok(&mut s, "verify", json!({}))["same"], true);
+
+    // A refused value leaves the rest of its batch undone too.
+    let bad = json!({"op": "tune", "name": "height", "value": 5});
+    let release = json!({"op": "input", "action": "jump", "value": 0});
+    let refused = tool(&mut s, &Caller::local("me"), "edit", json!({"commands": [release, bad]}));
+    assert_eq!(refused, Err(vec!["tuning.out_of_range".into()]));
+    assert_eq!(ok(&mut s, "summary", json!({}))["input"]["jump"], 1.0);
+
+    // The journal carries the files, so it replays in a session that was given them.
+    let journal = s.journal().to_text();
+    assert!(journal.contains("How high."), "{journal}");
+    assert!(s.replay(&journal).unwrap().difference.is_none());
+
+    let folder = std::env::temp_dir().join(format!("valk-tune-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut yes = |_, _| true;
+    let mut around = Around { folder: &folder, progress: &mut yes };
+    call(&mut s, &Caller::local("me"), "tune_save", &json!({"file": "tuning.json"}), &mut around).unwrap();
+    let written = std::fs::read_to_string(folder.join("tuning.json")).unwrap();
+    assert!(written.contains("1.5"), "{written}");
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+/// A game whose only system panics, and which can be reloaded.
+struct Broken;
+
+impl valkyrie_engine::Game for Broken {
+    fn name(&self) -> &str {
+        "broken"
+    }
+    fn register(&self, _: &mut valkyrie_ecs::World) -> valkyrie_core::Result<()> {
+        Ok(())
+    }
+    fn systems(&self, schedule: &mut valkyrie_ecs::Schedule) {
+        schedule.add("falls_over", || panic!("on purpose"));
+    }
+    fn reload(&self, _: &mut valkyrie_ecs::World) -> valkyrie_core::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+}
+
+#[test]
+fn reload_says_when_the_session_has_stopped_and_cannot_go_on() {
+    let build: valkyrie_control::Builder = Arc::new(|| Ok(valkyrie_control::Reload::code(Arc::new(Renamed("rolled")))));
+    let session = Session::new(Settings::default(), Arc::new(Broken), Vec::new()).unwrap();
+    let mut s = session.with_builder(build);
+    assert!(tool(&mut s, &Caller::local("me"), "step", json!({})).is_err());
+    let done = ok(&mut s, "reload", json!({}));
+    assert!(done["stopped"].as_str().unwrap().contains("start the session again"), "{done}");
+}
+
+/// A game with one component, whose only field a reload renames.
+struct Renamed(&'static str);
+
+impl Renamed {
+    fn cart(&self) -> valkyrie_ecs::ComponentSpec {
+        let field = valkyrie_ecs::FieldSpec {
+            name: self.0.into(),
+            docs: "How far.".into(),
+            kind: valkyrie_ecs::FieldKind::F64,
+            units: "m".into(),
+            min: None,
+            max: None,
+            default: None,
+        };
+        valkyrie_ecs::ComponentSpec { name: "Cart".into(), version: 1, docs: "A cart.".into(), fields: vec![field] }
+    }
+}
+
+impl valkyrie_engine::Game for Renamed {
+    fn name(&self) -> &str {
+        self.0
+    }
+    fn register(&self, world: &mut valkyrie_ecs::World) -> valkyrie_core::Result<()> {
+        world.register_dynamic(&self.cart()).map(drop)
+    }
+    fn systems(&self, _: &mut valkyrie_ecs::Schedule) {}
+    fn reload(&self, world: &mut valkyrie_ecs::World) -> valkyrie_core::Result<Vec<String>> {
+        world.change_component(&self.cart())
+    }
+}
+
+/// A session of the game with `travelled`, a cart in it, then reloaded to `rolled`.
+fn renamed_half_way(rule: bool) -> Session {
+    let mut s = Session::new(Settings::default(), Arc::new(Renamed("travelled")), Vec::new()).unwrap();
+    let cart = json!({"op": "spawn", "components": {"Cart": {"travelled": 1.0}}});
+    ok(&mut s, "edit", json!({"commands": [cart]}));
+    if rule {
+        let sane = json!({"name": "near", "check": "field", "field": "Cart.travelled", "compare": "<", "value": 100.0});
+        ok(&mut s, "rule_add", json!({ "rule": sane }));
+    }
+    ok(&mut s, "step", json!({"ticks": 2}));
+    s.reload(&Caller::local("me"), valkyrie_control::Reload::code(Arc::new(Renamed("rolled")))).unwrap();
+    s
+}
+
+#[test]
+fn a_journal_replays_across_a_renamed_field() {
+    let mut s = renamed_half_way(false);
+    ok(&mut s, "step", json!({"ticks": 2}));
+    let journal = s.journal().to_text();
+    let report = s.replay(&journal).unwrap();
+    assert_eq!((report.ticks, report.difference.is_none()), (4, true));
+}
+
+#[test]
+fn a_rule_on_a_field_that_is_gone_fails_as_a_rule() {
+    let mut s = renamed_half_way(true);
+    let done = ok(&mut s, "step", json!({"ticks": 3}));
+    assert_eq!(done["ran"], 1, "it stops at the tick that broke the rule: {done}");
+    assert_eq!(done["failures"][0]["rule"], "near");
+    assert!(done["failures"][0]["found"].as_str().unwrap().contains("travelled"), "{done}");
+    // Told once, like any rule, and the run can be repeated.
+    assert_eq!(ok(&mut s, "step", json!({"ticks": 2}))["ran"], 2);
+    assert_eq!(ok(&mut s, "verify", json!({}))["same"], true);
+    let journal = s.journal().to_text();
+    assert!(s.replay(&journal).unwrap().difference.is_none());
 }

@@ -1,0 +1,15 @@
+[package]
+name = "valkyrie-game"
+description = "What game code imports: components, systems and queries, compiled to Wasm."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+valkyrie-core.workspace = true
+valkyrie-game-derive.workspace = true
+
+[lints]
+workspace = true

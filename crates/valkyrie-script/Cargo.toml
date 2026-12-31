@@ -1,0 +1,23 @@
+[package]
+name = "valkyrie-script"
+description = "Runs game code compiled to Wasm: loads it, fences it in and puts its systems in the schedule"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+valkyrie-core.workspace = true
+valkyrie-ecs.workspace = true
+valkyrie-engine.workspace = true
+valkyrie-scene.workspace = true
+wasmtime.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+valkyrie-control.workspace = true
+wasmtime = { workspace = true, features = ["wat"] }
+
+[lints]
+workspace = true

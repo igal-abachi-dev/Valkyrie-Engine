@@ -516,7 +516,7 @@ impl Vehicle {
                 _ => (Probe::Ray, d.suspension_max + d.radius, -d.radius),
             };
             let every = self.check_ground_every;
-            let found = if every != 0 && self.steps.wrapping_add(i as u32) % every == 0 {
+            let found = if every != 0 && self.steps.wrapping_add(i as u32).is_multiple_of(every) {
                 world.cast(probe, at, direction, length, up, min_up).map(|h| (h, (h.distance + offset).max(0.0)))
             } else {
                 // Between checks, take the last surface to go on as a flat plane.

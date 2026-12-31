@@ -24,6 +24,8 @@ pub fn car() -> VehicleDesc {
             spring: 32833.3,
             damper: 8528.1,
             inertia: 1.1717,
+            // 30 degrees, written as the spike wrote it: the recorded numbers come from this value.
+            #[allow(clippy::approx_constant)]
             max_steer: if front { 0.5236 } else { 0.0 },
             brake_torque: 1875.0,
             handbrake_torque: if front { 0.0 } else { 4000.0 },

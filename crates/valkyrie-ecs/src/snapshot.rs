@@ -153,6 +153,11 @@ impl World {
                 rng.state().iter().for_each(|s| hasher.write_u64(*s));
             }
         }
+        // A number still 0 is the same as none kept.
+        for (name, &number) in self.state.memories.iter().filter(|m| *m.1 != 0) {
+            hasher.write_bytes(name.as_bytes());
+            hasher.write_u64(number);
+        }
         hasher.finish()
     }
 
@@ -224,6 +229,13 @@ impl World {
             };
             if state(self) != state(other) {
                 return differ(None, format!("random stream {name}"), "one state".into(), "another".into());
+            }
+        }
+        let names: BTreeSet<&String> = self.state.memories.keys().chain(other.state.memories.keys()).collect();
+        for name in names {
+            let (mine, theirs) = (self.system_memory(name), other.system_memory(name));
+            if mine != theirs {
+                return differ(None, format!("memory of system {name}"), mine.to_string(), theirs.to_string());
             }
         }
         None

@@ -1,0 +1,9 @@
+{
+  "cart_speed": {
+    "docs": "How fast the cart rolls with accelerate held all the way.",
+    "max": 20.0,
+    "min": 0.0,
+    "units": "m/s",
+    "value": 3.0
+  }
+}

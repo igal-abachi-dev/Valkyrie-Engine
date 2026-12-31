@@ -74,6 +74,17 @@ pub trait Component: Copy + Default + Send + Sync + 'static {
     fn hash_fields(&self, stores: &Stores, hasher: &mut Hasher64);
     /// Notes the side-store entries in use.
     fn mark_handles(&self, marks: &mut Marks);
+
+    #[doc(hidden)]
+    /// Appends the bytes of field `index` of every value, for code that knows the component
+    /// only by name.
+    fn field_bytes(_column: &[Self], _index: usize, _out: &mut Vec<u8>) {}
+
+    #[doc(hidden)]
+    /// Sets field `index` from its bytes; false when they do not fit.
+    fn set_field_bytes(&mut self, _index: usize, _bytes: &[u8]) -> bool {
+        false
+    }
 }
 
 /// The description of one field.
@@ -140,6 +151,8 @@ pub(crate) trait Column: Send + Sync {
     fn set_field(&mut self, row: usize, field: usize, value: &Value, stores: &mut Stores) -> bool;
     fn hash_row(&self, row: usize, stores: &Stores, hasher: &mut Hasher64);
     fn mark(&self, marks: &mut Marks);
+    fn read_bytes(&self, field: usize, out: &mut Vec<u8>);
+    fn write_bytes(&mut self, row: usize, field: usize, bytes: &[u8]) -> bool;
 }
 
 pub(crate) fn typed<C: Component>(column: &dyn Column) -> &Vec<C> {
@@ -204,6 +217,14 @@ impl<C: Component> Column for Vec<C> {
             value.mark_handles(marks);
         }
     }
+
+    fn read_bytes(&self, field: usize, out: &mut Vec<u8>) {
+        C::field_bytes(self, field, out);
+    }
+
+    fn write_bytes(&mut self, row: usize, field: usize, bytes: &[u8]) -> bool {
+        self[row].set_field_bytes(field, bytes)
+    }
 }
 
 /// The description of one registered component.
@@ -220,9 +241,13 @@ pub struct ComponentInfo {
     /// Bytes of one value.
     pub size: usize,
     pub(crate) name_hash: u64,
-    pub(crate) new_column: fn() -> Box<dyn Column>,
-    default_column: fn() -> Box<dyn Column>,
+    pub(crate) new_column: NewColumn,
+    pub(crate) default_column: NewColumn,
+    /// Set for a component made at run time.
+    pub(crate) dynamic: bool,
 }
+
+pub(crate) type NewColumn = Arc<dyn Fn() -> Box<dyn Column> + Send + Sync>;
 
 impl ComponentInfo {
     /// The position of a field, or an error that names the closest one.
@@ -307,12 +332,25 @@ impl Registry {
             fields: C::FIELDS,
             size: std::mem::size_of::<C>(),
             name_hash: hash_str(C::NAME),
-            new_column: || Box::new(Vec::<C>::new()),
-            default_column: || Box::new(vec![C::default()]),
+            new_column: Arc::new(|| Box::new(Vec::<C>::new())),
+            default_column: Arc::new(|| Box::new(vec![C::default()])),
+            dynamic: false,
         });
         self.by_type.insert(TypeId::of::<C>(), id);
         self.by_name.insert(C::NAME, id);
         Ok(id)
+    }
+
+    /// Adds a component that only has a name and fields, known at run time.
+    pub(crate) fn add_info(&mut self, info: ComponentInfo) -> ComponentId {
+        let id = ComponentId(self.infos.len() as u32);
+        self.by_name.insert(info.name, id);
+        self.infos.push(info);
+        id
+    }
+
+    pub(crate) fn info_mut(&mut self, id: ComponentId) -> &mut ComponentInfo {
+        &mut self.infos[id.0 as usize]
     }
 
     /// The number of a registered type.

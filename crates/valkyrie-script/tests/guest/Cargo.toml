@@ -1,0 +1,23 @@
+# A game for the tests of `valkyrie-script`, built for Wasm like any other and on its own.
+[package]
+name = "script-test-game"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# The same game after an edit, for the tests of changing code while it runs.
+[features]
+faster = []
+
+[dependencies]
+valkyrie-game = { path = "../../../valkyrie-game" }
+
+# Lines of the source in the messages of a failure.
+[profile.release]
+debug = "line-tables-only"
+strip = false
+
+[workspace]

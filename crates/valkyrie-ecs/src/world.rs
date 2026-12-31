@@ -80,6 +80,8 @@ pub(crate) struct State {
     pub clock: Clock,
     pub seed: u64,
     pub streams: BTreeMap<String, Rng>,
+    /// One number for each system described at run time that asks for it.
+    pub memories: BTreeMap<String, u64>,
 }
 
 #[derive(Clone)]
@@ -136,6 +138,8 @@ pub struct World {
     /// Tells worlds apart for schedules. Not part of the state.
     pub(crate) instance: u64,
     resource_ids: BTreeMap<TypeId, usize>,
+    /// Resources that code knowing only names can read. Not part of the state.
+    pub(crate) published: BTreeMap<&'static str, crate::dynamic::Published>,
 }
 
 /// Component values on their way into the World, before their types are looked up.
@@ -216,11 +220,13 @@ impl World {
                 clock: Clock::default(),
                 seed,
                 streams: BTreeMap::new(),
+                memories: BTreeMap::new(),
             },
             stamp: 0,
             pool: Pool::Global,
             instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),
             resource_ids: BTreeMap::new(),
+            published: BTreeMap::new(),
         };
         world.insert_resource(Stores::default());
         world
@@ -234,6 +240,7 @@ impl World {
             pool: self.pool.clone(),
             instance: NEXT_INSTANCE.fetch_add(1, Ordering::Relaxed),
             resource_ids: self.resource_ids.clone(),
+            published: self.published.clone(),
         }
     }
     /// The pool given to [`World::use_pool`], for work that outlives a borrow of the World,
@@ -312,7 +319,7 @@ impl World {
         self.state.entities.by_id.keys().copied()
     }
 
-    fn next_stamp(&mut self) -> u64 {
+    pub(crate) fn next_stamp(&mut self) -> u64 {
         self.stamp += 1;
         self.stamp
     }
@@ -435,6 +442,13 @@ impl World {
         });
         self.remove_row(from, stamp);
         self.state.entities.set(entity, Location { table: to, page, row });
+    }
+
+    /// Adds or replaces every component gathered in `data`.
+    pub(crate) fn insert_data(&mut self, entity: Entity, data: &EntityData) {
+        for (component, column) in &data.parts {
+            self.insert_part(entity, *component, &**column, 0);
+        }
     }
 
     /// Adds or replaces one component. False when the entity is gone.

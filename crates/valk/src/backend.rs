@@ -1,6 +1,7 @@
 //! Where tool calls go: a session in this program, or one served over a local pipe.
 
 use crate::game::{Playground, actions, questions};
+use crate::project;
 use serde_json::{Value as Json, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -8,7 +9,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use valkyrie_control::{Around, Caller, Rights, Session, call, error_json};
 use valkyrie_core::Error;
-use valkyrie_engine::{SceneSource, Settings, pipe};
+use valkyrie_engine::{Game, SceneSource, Settings, pipe};
 
 /// Every error of a failed call, as data.
 pub type Failed = Vec<Json>;
@@ -26,6 +27,8 @@ pub trait Backend {
 /// How a session of this program starts.
 #[derive(Clone, Debug)]
 pub struct Start {
+    /// The game folder; the built-in playground without one.
+    pub game: Option<PathBuf>,
     /// The scene to load.
     pub scene: Option<PathBuf>,
     /// The seed.
@@ -38,11 +41,22 @@ pub struct Start {
     pub rights: Rights,
 }
 
-/// Starts a playground session.
+/// Starts a session: of the game folder, or of the playground.
 pub fn session(start: &Start) -> Result<Session, Failed> {
-    let scene = start.scene.as_deref().map(SceneSource::read).transpose().map_err(|e| failed(&[e]))?;
-    let settings = Settings { seed: start.seed, threads: start.threads, scene, ..Settings::default() };
-    let session = Session::new(settings, Arc::new(Playground), actions()).map_err(|e| failed(&e))?;
+    let built = start.game.as_deref().map(project::build).transpose().map_err(|e| failed(&e))?;
+    // A game's own scene, unless another is asked for.
+    let own = start.game.as_ref().map(|folder| folder.join("main.valk")).filter(|file| file.is_file());
+    let path = start.scene.as_deref().or(own.as_deref());
+    let scene = path.map(SceneSource::read).transpose().map_err(|e| failed(&[e]))?;
+    let (game, input, tuning) = match built {
+        Some(next) => (next.game, next.input, next.tuning),
+        None => (Arc::new(Playground) as Arc<dyn Game>, None, None),
+    };
+    let settings = Settings { seed: start.seed, threads: start.threads, scene, input, tuning, ..Settings::default() };
+    let mut session = Session::new(settings, game, actions()).map_err(|e| failed(&e))?;
+    if let Some(folder) = start.game.clone() {
+        session = session.with_builder(Arc::new(move || project::build(&folder)));
+    }
     Ok(session.with_questions(questions()))
 }
 
@@ -175,17 +189,60 @@ fn connection(file: std::fs::File, jobs: mpsc::Sender<Job>) {
     }
 }
 
+/// Asks for a reload whenever the game's files change, and says how it went.
+fn watch_folder(folder: &Path, mut seen: project::Fingerprint, jobs: &mpsc::Sender<Job>) {
+    let pause = |ms| std::thread::sleep(std::time::Duration::from_millis(ms));
+    loop {
+        pause(200);
+        let mut now = project::fingerprint(folder);
+        if now == seen {
+            continue;
+        }
+        // Until whoever is writing has finished.
+        loop {
+            pause(100);
+            let again = project::fingerprint(folder);
+            if again == now {
+                break;
+            }
+            now = again;
+        }
+        seen = now;
+        let started = std::time::Instant::now();
+        let (reply, answers) = mpsc::sync_channel(1);
+        let job = Job { tool: "reload".into(), args: json!({}), rights: Rights::ALL, reply };
+        if jobs.send(job).is_err() {
+            return;
+        }
+        for answer in answers {
+            let took = started.elapsed().as_secs_f32();
+            match answer["errors"].as_array() {
+                Some(errors) => {
+                    for error in errors {
+                        eprintln!("{}", error["message"].as_str().unwrap_or_default());
+                    }
+                    eprintln!("not reloaded ({took:.1} s); the old code is still running");
+                }
+                None => eprintln!("{} ({took:.1} s)", answer["ok"]),
+            }
+        }
+    }
+}
+
 /// Serves a session until the program is ended. Every program that connects is the same
 /// caller, `local`: the pipe lets in only programs of this user.
-pub fn serve(start: &Start, name: &str, ready: &mut dyn FnMut()) -> Result<(), Failed> {
+pub fn serve(start: &Start, name: &str, watch: bool, ready: &mut dyn FnMut()) -> Result<(), Failed> {
+    // Taken before the build, so that a change made while building is seen.
+    let watched = start.game.clone().filter(|_| watch).map(|folder| (project::fingerprint(&folder), folder));
     let mut local = Local::new(start, "local")?;
     let mut listener = pipe::Listener::bind(name).map_err(|e| failed(&[e]))?;
     let (jobs, incoming): (mpsc::Sender<Job>, Receiver<Job>) = mpsc::channel();
+    let listening = jobs.clone();
     std::thread::spawn(move || {
         loop {
             match listener.accept() {
                 Ok(file) => {
-                    let jobs = jobs.clone();
+                    let jobs = listening.clone();
                     std::thread::spawn(move || connection(file, jobs));
                 }
                 // One bad connection must not end the session and lose what it holds.
@@ -196,6 +253,10 @@ pub fn serve(start: &Start, name: &str, ready: &mut dyn FnMut()) -> Result<(), F
             }
         }
     });
+    if let Some((seen, folder)) = watched {
+        let jobs = jobs.clone();
+        std::thread::spawn(move || watch_folder(&folder, seen, &jobs));
+    }
     ready();
     for job in incoming {
         let reply = job.reply.clone();

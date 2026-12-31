@@ -117,7 +117,7 @@ pub fn add_systems(schedule: &mut Schedule) {
 }
 
 fn follow(world: &mut World) -> Result<()> {
-    let seconds = world.clock().step_seconds() as f32;
+    let seconds = world.clock().step_seconds();
     let mut all: Vec<(StableId, FollowCamera)> = Vec::new();
     world.query::<(StableId, &FollowCamera, &Transform)>()?.for_each_page(|(ids, cameras, _)| {
         all.extend(ids.iter().copied().zip(cameras.iter().copied()));

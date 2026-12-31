@@ -245,3 +245,33 @@ fn text_nothing_points_to_is_freed_as_the_engine_runs() {
     replay.step(1000).expect("runs");
     assert_eq!(replay.world().state_hash(), engine.world().state_hash());
 }
+
+#[cfg(windows)]
+#[test]
+fn a_picture_is_taken_of_the_world_as_it_is() {
+    use valkyrie_engine::{Model, Shot};
+    use valkyrie_scene::Transform;
+
+    let settings = Settings { mode: Mode::Offscreen, ..Default::default() };
+    let mut engine = Engine::start(settings, Arc::new(Empty)).unwrap();
+    // Nothing yet: sky.
+    let empty = engine.capture(&Shot::default()).unwrap();
+    assert!(empty.things.is_empty() && empty.capture.ids.iter().all(|&i| i == 0));
+    let floor = (Transform::default(), Model { size: [20.0, 0.2, 20.0], ..Model::default() });
+    engine.world_mut().spawn(floor).unwrap();
+    let post = (Transform { position: [0.0, 1.0, 0.0], ..Transform::default() }, Model::default());
+    let post = engine.world_mut().spawn(post).unwrap();
+    engine.tick().unwrap();
+    let hash = engine.world().state_hash();
+    // No viewpoint: looked at from the south and above, with everything in view.
+    let photo = engine.capture(&Shot { size: [320, 180], ..Shot::default() }).unwrap();
+    assert_eq!(engine.world().state_hash(), hash);
+    assert_eq!((photo.tick, photo.things.len(), photo.capture.image.width), (1, 2, 320));
+    assert!(photo.camera.position[2] > 5.0 && photo.camera.position[1] > 5.0);
+    let (instance, distance) = photo.capture.at(160, 80).expect("the post or the floor");
+    let at = photo.camera.point([320, 180], [160, 80], distance);
+    assert!(at[0].abs() < 0.6 && at[2].abs() < 1.5, "{at:?}");
+    let posts = photo.capture.ids.iter().filter(|&&i| i != 0 && photo.things[i as usize - 1].1[1] == 1.0).count();
+    assert!(posts > 20 && instance < 2, "{posts}");
+    assert!(photo.things.len() == 2 && engine.world().get::<Model>(post).is_some());
+}

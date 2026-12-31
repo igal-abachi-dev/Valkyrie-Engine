@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{at, cube, entity, get, position};
+use common::{at, cube, entity, far, get, position, set_far};
 use std::sync::Arc;
 use valkyrie_core::{Result, StableId, WorldPos};
 use valkyrie_ecs::{Entity, Schedule, World};
@@ -87,7 +87,7 @@ fn swing_scene(wall: bool) -> Engine {
             w.spawn((at([3.0, 5.0, 0.0]), cube([0.05, 5.0, 3.0])))?;
         }
         let person = stand(w, [start[0], start[1] - HALF, 0.0])?;
-        let rope = RopeSwing { attached: true, anchor: [0.0, 14.0, 0.0], length: 10.0, ..RopeSwing::default() };
+        let rope = RopeSwing { attached: true, anchor: [far(), 14.0, 0.0], length: 10.0, ..RopeSwing::default() };
         w.insert(person, rope).map(drop)
     })
 }
@@ -288,7 +288,8 @@ fn the_camera_is_never_in_a_wall_and_never_loses_sight() {
         e.tick().unwrap();
         let state = get::<FollowCamera>(&e, camera);
         furthest = furthest.max(state.length);
-        let [x, y, z] = position(&e, camera);
+        // Where rays and overlaps are asked, places are the world's own.
+        let [x, y, z] = get::<Transform>(&e, camera).position;
         let physics = e.world().resource::<Physics>().unwrap();
         let who = e.world().id(character(&e)).unwrap();
         let near = physics.overlaps(Probe::Sphere { radius: 0.2 }, &[WorldPos::new(x, y, z)], u32::MAX);
@@ -316,7 +317,7 @@ fn reduced_motion_and_first_person_keep_the_view_still() {
             e.tick().unwrap();
         }
         let state = get::<FollowCamera>(&e, camera_of(&e).1);
-        let behind = position(&e, character(&e))[0] - state.looking_at[0];
+        let behind = get::<Transform>(&e, character(&e)).position[0] - state.looking_at[0];
         assert_eq!(behind > 0.2, lags, "the view is {behind} m behind");
         assert_eq!(state.view_now > state.field_of_view + 0.05, lags, "it looks {} rad wide", state.view_now);
     }
@@ -325,4 +326,15 @@ fn reduced_motion_and_first_person_keep_the_view_still() {
     let eye = position(&e, camera_of(&e).1);
     let body = position(&e, character(&e));
     assert!((eye[1] - body[1] - 0.7).abs() < 0.02 && (eye[0] - body[0]).abs() < 0.02, "the eye is at {eye:?}");
+}
+
+#[test]
+fn every_check_also_100_km_from_the_centre() {
+    set_far(100_000.0);
+    a_rope_swings_like_a_pendulum();
+    a_swing_is_stopped_by_a_thin_wall_and_letting_go_flies_on();
+    a_wall_run_stays_up_longer_than_a_jump_and_can_be_left();
+    a_ledge_within_reach_is_climbed_and_others_are_not();
+    the_camera_is_never_in_a_wall_and_never_loses_sight();
+    reduced_motion_and_first_person_keep_the_view_still();
 }

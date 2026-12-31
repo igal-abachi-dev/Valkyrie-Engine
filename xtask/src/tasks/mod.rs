@@ -13,6 +13,7 @@ use std::process::{Command, Stdio};
 
 /// The most one agent may spend on one task.
 const BUDGET_USD: &str = "1.50";
+const GAME_BUDGET_USD: &str = "4.00";
 const MODEL: &str = "claude-sonnet-5-6";
 
 fn io(what: &Path) -> impl FnOnce(std::io::Error) -> Failure + '_ {
@@ -104,6 +105,13 @@ fn agent(task: &set::Task, workspace: &Path, base: &Path, model: &str) -> Result
     if workspace.join("town.valk").exists() {
         server.extend(["--scene".into(), "town.valk".into()]);
     }
+    // A task that is a game: the tools are the game's.
+    let game = workspace.join("course").is_dir();
+    if game {
+        server.extend(["--game".into(), "course".into()]);
+    }
+    // Writing a whole game takes more than one change to a scene.
+    let budget = if game { GAME_BUDGET_USD } else { BUDGET_USD };
     let config = base.join(format!("{}.mcp.json", task.name));
     let program = workspace.join("valk.exe").to_string_lossy().replace('\\', "/");
     let servers = json!({"mcpServers": {"valkyrie": {"command": program, "args": server}}});
@@ -118,7 +126,7 @@ fn agent(task: &set::Task, workspace: &Path, base: &Path, model: &str) -> Result
         // Files outside the folder stay out of reach: nothing here allows reading them.
         .args(["--allowedTools", "mcp__valkyrie", "Bash(./valk.exe:*)", "Bash(valk:*)", "Bash(ls:*)"])
         .args(["--output-format", "stream-json", "--verbose", "--no-session-persistence"])
-        .args(["--max-budget-usd", BUDGET_USD])
+        .args(["--max-budget-usd", budget])
         .env_remove("CLAUDECODE")
         .current_dir(workspace)
         .stdin(Stdio::piped())

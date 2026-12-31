@@ -3,7 +3,7 @@
 
 use crate::command::{Action, Command, Question};
 use crate::core::{Core, Step, try_all};
-use crate::journal::{Journal, Mark, Op};
+use crate::journal::{Journal, Mark, Op, Reload};
 use crate::rules::{Failure, Rule};
 use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -208,6 +208,9 @@ fn go_on(progress: Progress<'_>, done: u64, total: u64) -> Result<()> {
     }
 }
 
+/// Reads a game's code and data files anew, or says why they cannot be.
+pub type Builder = Arc<dyn Fn() -> std::result::Result<Reload, Vec<Error>> + Send + Sync>;
+
 /// A running engine and everything done to it.
 ///
 /// ```
@@ -228,10 +231,13 @@ pub struct Session {
     pub(crate) core: Core,
     pub(crate) actions: Vec<Action>,
     pub(crate) questions: Vec<Question>,
+    pub(crate) builder: Option<Builder>,
     game: Arc<dyn Game>,
     seed: u64,
     tick_rate: u32,
     scene: Option<SceneSource>,
+    /// The binding and tuning files the session started with.
+    files: (Option<String>, Option<String>),
     ops: Vec<(u64, Op)>,
     marks: Vec<Mark>,
     checkpoints: BTreeMap<u64, (Core, usize)>,
@@ -262,20 +268,31 @@ impl Session {
     /// Starts an engine for `game`. `actions` are what `call` commands can run.
     pub fn new(settings: Settings, game: Arc<dyn Game>, actions: Vec<Action>) -> std::result::Result<Self, Vec<Error>> {
         let (seed, tick_rate, scene) = (settings.seed, settings.tick_rate, settings.scene.clone());
+        let files = (settings.input.clone(), settings.tuning.clone());
         let engine = Engine::start_all(settings, game.clone())?;
         // Its own stream of IDs: giving one out does not change the World.
         let ids = IdSource::new(seed ^ 0x636f_6e74_726f_6c00);
-        let core =
-            Core { engine, ids, undo: Vec::new(), redo: Vec::new(), rules: Vec::new(), memory: Default::default() };
+        let core = Core {
+            engine,
+            ids,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            rules: Vec::new(),
+            memory: Default::default(),
+            files: files.clone(),
+            reported: Vec::new(),
+        };
         let first = core.fork().map_err(|e| vec![e])?;
         Ok(Session {
             core,
             actions,
             questions: Vec::new(),
+            builder: None,
             game,
             seed,
             tick_rate,
             scene,
+            files,
             ops: Vec::new(),
             marks: Vec::new(),
             checkpoints: BTreeMap::from([(0, (first, 0))]),
@@ -309,6 +326,11 @@ impl Session {
     /// The state.
     pub fn world(&self) -> &World {
         self.core.engine.world()
+    }
+
+    /// A picture of the state. Looking changes nothing that a replay or a hash sees.
+    pub(crate) fn capture(&mut self, shot: &valkyrie_engine::Shot) -> Result<valkyrie_engine::Photo> {
+        self.core.engine.capture(shot)
     }
 
     /// The engine, for its schedule and its game.
@@ -567,7 +589,8 @@ impl Session {
                 Command::Set { id, field, .. } => (*id, field.clone()),
                 Command::Add { id, component, .. } | Command::Remove { id, component } => (*id, component.clone()),
                 Command::Reparent { id, .. } => (*id, "Parent".into()),
-                Command::Spawn { .. } | Command::Call { .. } => continue,
+                // Controls and tuned values are not read from the World first; the last push wins.
+                Command::Spawn { .. } | Command::Call { .. } | Command::Input { .. } | Command::Tune { .. } => continue,
             });
         }
         let conflict = |id: StableId, message: String| {
@@ -637,6 +660,39 @@ impl Session {
         }
         let step = self.play(op)?;
         Ok((step.label.clone(), self.outcome(&step)))
+    }
+
+    /// Changes the game's code and data files between two ticks, keeping the state, and
+    /// returns what could not be carried over. The journal records the change, so that a
+    /// replay makes it at the same tick.
+    pub fn reload(&mut self, caller: &Caller, next: Reload) -> std::result::Result<Vec<String>, Vec<Error>> {
+        if !caller.rights.write || !caller.rights.execute {
+            return Err(vec![denied(caller, "change the game's code")]);
+        }
+        self.play(Op::Reload(next))?;
+        Ok(std::mem::take(&mut self.core.reported))
+    }
+
+    /// Lets the `reload` tool work: `build` reads the game's code and data files anew.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    /// use valkyrie_control::{Reload, Session};
+    /// use valkyrie_engine::{Empty, Settings};
+    ///
+    /// let session = Session::new(Settings::default(), Arc::new(Empty), Vec::new()).unwrap();
+    /// let session = session.with_builder(Arc::new(|| Ok(Reload::code(Arc::new(Empty)))));
+    /// ```
+    #[must_use]
+    pub fn with_builder(mut self, build: Builder) -> Self {
+        self.builder = Some(build);
+        self
+    }
+
+    /// What `reload` would change: nothing when the build and the files are the same.
+    pub(crate) fn is_current(&self, next: &Reload) -> bool {
+        next.game.name() == self.engine().game().name()
+            && (&next.input, &next.tuning) == (&self.core.files.0, &self.core.files.1)
     }
 
     /// The labels that undo and redo would act on, newest first.
@@ -814,6 +870,8 @@ impl Session {
             seed: self.seed,
             tick_rate: self.tick_rate,
             scene: self.scene.clone(),
+            input: self.files.0.clone(),
+            tuning: self.files.1.clone(),
             ops: self.ops.clone(),
             marks: self.marks.clone(),
         }
@@ -826,7 +884,15 @@ impl Session {
 
     /// [`Session::replay`] that reports progress and can be stopped.
     pub fn replay_with(&self, journal: &str, progress: Progress<'_>) -> std::result::Result<ReplayReport, Vec<Error>> {
-        let journal = Journal::from_text(self.world(), journal).map_err(|e| vec![e])?;
+        let builds: Vec<Arc<dyn Game>> = self
+            .ops
+            .iter()
+            .filter_map(|(_, op)| match op {
+                Op::Reload(next) => Some(next.game.clone()),
+                _ => None,
+            })
+            .collect();
+        let journal = Journal::from_text(&builds, journal).map_err(|e| vec![e])?;
         if journal.game != self.game.name() {
             let message = format!("the journal is of the game `{}`, not `{}`", journal.game, self.game.name());
             let fix = "replay it with that game";
@@ -837,6 +903,8 @@ impl Session {
             tick_rate: journal.tick_rate,
             threads: self.core.engine.threads(),
             scene: journal.scene.clone(),
+            input: journal.input.clone(),
+            tuning: journal.tuning.clone(),
             ..Settings::default()
         };
         let other = Session::new(settings, self.game.clone(), self.actions.clone())?;

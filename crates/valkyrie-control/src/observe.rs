@@ -7,6 +7,7 @@ use serde_json::{Map, Value as Json, json};
 use std::collections::{BTreeMap, BTreeSet};
 use valkyrie_core::{Result, StableId};
 use valkyrie_ecs::{Level, Value, World};
+use valkyrie_engine::{Input, Tuning};
 
 /// What a watch saw last time.
 pub(crate) type Watched = BTreeMap<StableId, Vec<(String, Json)>>;
@@ -40,6 +41,16 @@ pub(crate) fn summary(session: &Session) -> Result<Json> {
         "rules": session.rules().len(),
         "rule_failures": session.failed,
     });
+    if let Some(tuning) = world.resource::<Tuning>().filter(|t| !t.values().is_empty()) {
+        let entry = |t: &valkyrie_engine::Tunable| json!({"value": t.value, "min": t.min, "max": t.max, "units": t.units, "docs": t.docs});
+        out["tuning"] = tuning.values().iter().map(|t| (t.name.clone(), entry(t))).collect::<Map<_, _>>().into();
+    }
+    if let Some(input) = world.resource::<Input>() {
+        let actions = input.actions();
+        if !actions.is_empty() {
+            out["input"] = actions.into_iter().map(|(n, v)| (n.to_string(), json!(v))).collect::<Map<_, _>>().into();
+        }
+    }
     if total > 20 {
         out["kinds_cut"] = json!(format!("{} rarer kinds are not listed", total - 20));
     }
@@ -188,15 +199,21 @@ pub(crate) fn logs(
         .collect()
 }
 
-/// Time per system in the last tick and bytes per component.
+/// Time per system in the last tick, memory per system of game code, and bytes per component.
 pub(crate) fn performance(session: &Session) -> Json {
-    let systems: Vec<Json> = session
-        .engine()
-        .schedule()
+    let schedule = session.engine().schedule();
+    let used: BTreeMap<&str, u64> = schedule.system_memory().into_iter().collect();
+    let systems: Vec<Json> = schedule
         .timings()
         .into_iter()
         .filter(|(name, _)| !name.starts_with("stage."))
-        .map(|(name, took)| json!({"system": name, "ms": took.as_secs_f64() * 1000.0}))
+        .map(|(name, took)| {
+            let mut out = json!({"system": name, "ms": took.as_secs_f64() * 1000.0});
+            if let Some(bytes) = used.get(name) {
+                out["memory_bytes"] = json!(bytes);
+            }
+            out
+        })
         .collect();
     let memory: Map<String, Json> =
         session.world().memory().into_iter().map(|(name, bytes)| (name.to_string(), json!(bytes))).collect();

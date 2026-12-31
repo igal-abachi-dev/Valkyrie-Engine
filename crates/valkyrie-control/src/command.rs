@@ -74,6 +74,20 @@ pub enum Command {
         /// The new parent, or none.
         parent: Option<StableId>,
     },
+    /// Pushes one of the player's controls, which stays until it is pushed again.
+    Input {
+        /// The action, such as `jump`.
+        action: String,
+        /// -1 to 1; 0 lets go.
+        value: f32,
+    },
+    /// Changes a value of the game's tuning file, within its range.
+    Tune {
+        /// The value's name.
+        name: String,
+        /// The new value, in its unit.
+        value: f64,
+    },
     /// Runs an action of the game, which turns into commands of the other kinds.
     Call {
         /// The action.
@@ -162,10 +176,9 @@ impl Command {
     /// actions of the game.
     pub fn from_json(world: &World, actions: &[Action], json: &Json) -> Result<Self> {
         let map = object(json, "a command")?;
-        let op = map
-            .get("op")
-            .and_then(Json::as_str)
-            .ok_or_else(|| bad("a command needs an `op`", "use spawn, despawn, set, add, remove, reparent or call"))?;
+        let op = map.get("op").and_then(Json::as_str).ok_or_else(|| {
+            bad("a command needs an `op`", "use spawn, despawn, set, add, remove, reparent, input, tune or call")
+        })?;
         let allowed: &[&str] = match op {
             "spawn" => &["id", "components"],
             "despawn" => &["id"],
@@ -174,8 +187,10 @@ impl Command {
             "remove" => &["id", "component"],
             "reparent" => &["id", "parent"],
             "call" => &["name", "args"],
+            "input" => &["action", "value"],
+            "tune" => &["name", "value"],
             _ => {
-                let fix = "use spawn, despawn, set, add, remove, reparent or call";
+                let fix = "use spawn, despawn, set, add, remove, reparent, input, tune or call";
                 return Err(bad(format!("there is no command `{op}`"), fix));
             }
         };
@@ -189,7 +204,14 @@ impl Command {
                 .ok_or_else(|| bad(format!("`{op}` needs `{key}` as a string"), format!("add `{key}`")))
         };
         let id = || id_of(text("id")?);
+        let number = || {
+            // Text too: the journal writes fractions that way, to keep every bit.
+            let value = map.get("value").and_then(|v| v.as_f64().or_else(|| v.as_str()?.parse().ok()));
+            value.ok_or_else(|| bad(format!("`{op}` needs `value` as a number"), "add `value`"))
+        };
         Ok(match op {
+            "input" => Command::Input { action: text("action")?.to_string(), value: number()? as f32 },
+            "tune" => Command::Tune { name: text("name")?.to_string(), value: number()? },
             "spawn" => {
                 let mut components = BTreeMap::new();
                 if let Some(json) = map.get("components") {
@@ -253,6 +275,8 @@ impl Command {
     pub fn to_json(&self) -> Json {
         let map = |values: &Values| Json::Object(values.iter().map(|(k, v)| (k.clone(), to_json(v))).collect());
         match self {
+            Command::Input { action, value } => json!({"op": "input", "action": action, "value": value}),
+            Command::Tune { name, value } => json!({"op": "tune", "name": name, "value": value}),
             Command::Spawn { id, components } => {
                 let parts: Map<String, Json> = components.iter().map(|(k, v)| (k.clone(), map(v))).collect();
                 match id {

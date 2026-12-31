@@ -186,6 +186,28 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
             }
 
             #[allow(unused_variables)]
+            fn field_bytes(column: &[Self], index: usize, out: &mut ::std::vec::Vec<u8>) {
+                match index {
+                    #(#indices => ::valkyrie_ecs::column_bytes(column, out, |c: &Self| &c.#idents),)*
+                    _ => {}
+                }
+            }
+
+            #[allow(unused_variables)]
+            fn set_field_bytes(&mut self, index: usize, bytes: &[u8]) -> bool {
+                match index {
+                    #(#indices => match ::valkyrie_ecs::Field::from_bytes(bytes) {
+                        Some(v) => {
+                            self.#idents = v;
+                            true
+                        }
+                        None => false,
+                    },)*
+                    _ => false,
+                }
+            }
+
+            #[allow(unused_variables)]
             fn hash_fields(&self, stores: &::valkyrie_ecs::Stores, hasher: &mut ::valkyrie_ecs::Hasher64) {
                 #(::valkyrie_ecs::Field::hash(&self.#idents, stores, hasher);)*
             }

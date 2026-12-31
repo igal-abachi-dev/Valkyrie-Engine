@@ -5,17 +5,20 @@
 //! A held piece also falls when nothing carries it any more. What carries a piece: the fixed
 //! world (a shape without a `RigidBody`, or a joint to the world), a chain of unbroken joints
 //! that leads there, or, for a piece that is not welded, a held piece or fixed thing under it.
+//! A `Trigger` is not solid and carries nothing. A piece placed relative to a parent stays so
+//! while it is held, and is placed in the world when it breaks off.
 //!
 //! A game that has such buildings adds this module's systems beside the physics ones.
 
-use crate::components::{BoxShape, CapsuleShape, HullShape, Impulse, RigidBody, SphereShape, Velocity};
+use crate::components::{BoxShape, CapsuleShape, HullShape, Impulse, RigidBody, SphereShape, Trigger, Velocity};
 use crate::events::JointBroke;
 use crate::joints::{Joint, Ragdoll};
 use std::collections::{BTreeMap, BTreeSet};
-use valkyrie_core::{Quat, Result, StableId, Vec3};
-use valkyrie_ecs::{Component, Events, Schedule, World};
+use std::sync::Arc;
+use valkyrie_core::{Hasher64, Quat, Result, StableId, Vec3};
+use valkyrie_ecs::{Component, Events, Resource, Schedule, With, Without, World};
 use valkyrie_engine::{InStage, Stage};
-use valkyrie_scene::Transform;
+use valkyrie_scene::{GlobalTransform, Parent, Transform};
 
 /// Something that breaks into its [`Piece`]s, such as a building or a wall.
 ///
@@ -59,6 +62,27 @@ pub struct Piece {
     pub of: StableId,
 }
 
+/// What could carry a piece at the last look: a number for each fixed shape, piece and unbroken
+/// joint, sorted. It is kept in the World, so that a forked or rebuilt run notices the same
+/// losses as the run it came from.
+#[derive(Clone, Default)]
+struct Carriers {
+    /// The sum of the numbers, which tells cheaply that nothing has changed. None before the
+    /// first look.
+    sum: Option<u64>,
+    items: Arc<Vec<u64>>,
+}
+
+impl Resource for Carriers {
+    const NAME: &'static str = "BreakableCarriers";
+
+    fn hash(&self, hasher: &mut Hasher64) {
+        if let Some(sum) = self.sum {
+            hasher.write_u64(sum);
+        }
+    }
+}
+
 /// Registers the components of this module and of physics.
 ///
 /// ```
@@ -72,7 +96,9 @@ pub struct Piece {
 pub fn register(world: &mut World) -> Result<()> {
     crate::register(world)?;
     world.register::<Breakable>()?;
-    world.register::<Piece>().map(drop)
+    world.register::<Piece>()?;
+    world.insert_resource(Carriers::default());
+    Ok(())
 }
 
 /// Adds the two systems: before the physics step, what is about to be hit is let go; after it,
@@ -133,16 +159,28 @@ impl Solid {
     }
 }
 
-/// Every shape that can be hit or stood on, by entity. Meshes and height fields reach too far to
+/// Every solid shape that can be hit or stood on, by entity. Meshes and height fields reach too far to
 /// be boxes; a piece joins them with a joint to the world.
 fn solids(world: &mut World) -> Result<BTreeMap<StableId, Solid>> {
     let mut out = BTreeMap::new();
     macro_rules! gather {
         ($shape:ty, $half:expr) => {{
             let mut found: Vec<(StableId, Transform, $shape)> = Vec::new();
-            world.query::<(StableId, &Transform, &$shape)>()?.for_each_page(|(ids, at, shapes)| {
-                found.extend(ids.iter().zip(at.iter().zip(shapes)).map(|(&id, (t, s))| (id, *t, *s)));
-            });
+            world.query_filtered::<(StableId, &Transform, &$shape), Without<Trigger>>()?.for_each_page(
+                |(ids, at, shapes)| {
+                    found.extend(ids.iter().zip(at.iter().zip(shapes)).map(|(&id, (t, s))| (id, *t, *s)));
+                },
+            );
+            // What has a parent is where the hierarchy puts it, not where its own numbers say.
+            let mut placed: BTreeMap<StableId, GlobalTransform> = BTreeMap::new();
+            world
+                .query_filtered::<(StableId, &GlobalTransform), (With<Parent>, With<$shape>)>()?
+                .for_each_page(|(ids, at)| placed.extend(ids.iter().copied().zip(at.iter().copied())));
+            for (id, at, _) in &mut found {
+                if let Some(g) = placed.get(id) {
+                    (at.position, at.rotation, at.scale) = (g.position, g.rotation, g.scale);
+                }
+            }
             let stores = world.stores();
             for (id, at, shape) in found {
                 let (offset, half): ([f32; 3], [f32; 3]) = $half(&shape, stores);
@@ -221,9 +259,17 @@ impl Scene {
         for id in free {
             let Some(body) = self.bodies.get_mut(&id).filter(|b| b.kinematic) else { continue };
             body.kinematic = false;
-            if let Some(entity) = world.entity(id)
-                && let Some(mine) = world.get_mut::<RigidBody>(entity)
+            let Some(entity) = world.entity(id) else { continue };
+            // A moving body cannot have a parent: it goes on by itself from where it is.
+            if world.get::<Parent>(entity).is_some()
+                && let Some(&placed) = world.get::<GlobalTransform>(entity)
             {
+                if let Some(at) = world.get_mut::<Transform>(entity) {
+                    (at.position, at.rotation, at.scale) = (placed.position, placed.rotation, placed.scale);
+                }
+                world.remove::<Parent>(entity);
+            }
+            if let Some(mine) = world.get_mut::<RigidBody>(entity) {
                 mine.kinematic = false;
                 any = true;
             }
@@ -282,8 +328,22 @@ impl Scene {
         self.release(world, falls);
     }
 
-    /// Removes the smallest loose pieces beyond the limit, and their joints.
-    fn limit(&mut self, world: &mut World, breakables: &BTreeMap<StableId, Breakable>) {
+    /// Lets go what nothing carries and removes loose pieces beyond the limit, until neither
+    /// changes anything: a removed piece may have carried another.
+    fn settle(&mut self, world: &mut World, breakables: &BTreeMap<StableId, Breakable>) {
+        let all = breakables.keys().copied().collect();
+        loop {
+            self.drop_unsupported(world, &all);
+            if !self.limit(world, breakables) {
+                break;
+            }
+        }
+    }
+
+    /// Removes the smallest loose pieces beyond the limit, and their joints. Says whether it
+    /// removed any.
+    fn limit(&mut self, world: &mut World, breakables: &BTreeMap<StableId, Breakable>) -> bool {
+        let mut removed = false;
         for (&of, breakable) in breakables {
             let mut loose: Vec<(f32, StableId)> = (self.pieces.iter())
                 .filter(|&(id, owner)| *owner == of && self.bodies.get(id).is_some_and(|b| !b.kinematic))
@@ -298,14 +358,20 @@ impl Scene {
             }
             loose.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             let gone: BTreeSet<StableId> = loose[..loose.len() - most].iter().map(|l| l.1).collect();
-            let joints = self.joints.iter().filter(|j| gone.contains(&j.1) || gone.contains(&j.2)).map(|j| j.0);
-            for id in gone.iter().copied().chain(joints) {
+            let joints: Vec<StableId> =
+                self.joints.iter().filter(|j| gone.contains(&j.1) || gone.contains(&j.2)).map(|j| j.0).collect();
+            for &id in gone.iter().chain(&joints) {
                 if let Some(entity) = world.entity(id) {
                     world.despawn(entity);
                 }
                 self.pieces.remove(&id);
+                self.bodies.remove(&id);
+                self.solids.remove(&id);
+                removed = true;
             }
+            self.joints.retain(|j| !joints.contains(&j.0));
         }
+        removed
     }
 }
 
@@ -342,7 +408,7 @@ fn hits(world: &mut World) -> Result<()> {
     pushed.sort_unstable();
 
     let mut scene = Scene::read(world)?;
-    let seconds = world.clock().step_seconds() as f32;
+    let seconds = world.clock().step_seconds();
     let held: Vec<(StableId, StableId, Solid)> = (scene.pieces.iter())
         .filter(|(id, of)| scene.held(**id) && breakables.contains_key(of))
         .filter_map(|(&id, &of)| Some((id, of, *scene.solids.get(&id)?)))
@@ -402,26 +468,61 @@ fn hits(world: &mut World) -> Result<()> {
         free.extend(held.iter().filter(|h| h.1 == of && h.2.distance(at) <= radius).map(|h| h.0));
     }
     if scene.release(world, free) {
-        let all = breakables.keys().copied().collect();
-        scene.drop_unsupported(world, &all);
-        scene.limit(world, &breakables);
+        scene.settle(world, &breakables);
     }
     Ok(())
 }
 
-/// After the step: a weld that broke may have been what carried something.
-fn after_breaks(world: &mut World) -> Result<()> {
-    let broken = world.resource::<Events<JointBroke>>().is_some_and(|e| !e.read().is_empty());
-    if !broken {
-        return Ok(());
+/// A number for each thing that can carry a piece, unsorted, and their sum. It changes when a
+/// fixed shape is moved.
+fn carriers(world: &mut World) -> Result<(u64, Vec<u64>)> {
+    fn number(kind: u64, id: StableId, place: [f64; 3]) -> u64 {
+        let mut hasher = Hasher64::new();
+        hasher.write_u64(kind);
+        hasher.write_u64(id.get());
+        place.iter().for_each(|x| hasher.write_u64(x.to_bits()));
+        hasher.finish()
     }
+    let mut out = Vec::new();
+    macro_rules! fixed {
+        ($($shape:ty),*) => {
+            $(world
+                .query_filtered::<(StableId, &Transform), (With<$shape>, Without<RigidBody>, Without<Trigger>)>()?
+                .for_each_page(|(ids, at)| out.extend(ids.iter().zip(at).map(|(&id, t)| number(0, id, t.position))));)*
+        };
+    }
+    fixed!(BoxShape, SphereShape, CapsuleShape, HullShape);
+    world.query_filtered::<StableId, With<Piece>>()?.for_each_page(|ids| {
+        out.extend(ids.iter().map(|&id| number(1, id, [0.0; 3])));
+    });
+    world.query::<(StableId, &Joint)>()?.for_each_page(|(ids, joints)| {
+        out.extend(ids.iter().zip(joints).filter(|j| !j.1.broken).map(|(&id, _)| number(2, id, [0.0; 3])));
+    });
+    Ok((out.iter().fold(0, |sum, &n| sum.wrapping_add(n)), out))
+}
+
+/// After the step: what broke in it, or was taken away since the last one, may have been what
+/// carried something.
+fn after_breaks(world: &mut World) -> Result<()> {
     let breakables = breakables(world)?;
     if breakables.is_empty() {
         return Ok(());
     }
-    let mut scene = Scene::read(world)?;
-    let all = breakables.keys().copied().collect();
-    scene.drop_unsupported(world, &all);
-    scene.limit(world, &breakables);
+    let broken = world.resource::<Events<JointBroke>>().is_some_and(|e| !e.read().is_empty());
+    let (sum, mut items) = carriers(world)?;
+    let seen = world.resource::<Carriers>().cloned().unwrap_or_default();
+    if !broken && seen.sum == Some(sum) {
+        return Ok(());
+    }
+    items.sort_unstable();
+    // Only a loss is looked into: a piece placed before what will carry it stays where it is.
+    let lost = seen.items.iter().any(|old| items.binary_search(old).is_err());
+    let mut kept = (sum, items);
+    if broken || lost {
+        Scene::read(world)?.settle(world, &breakables);
+        kept = carriers(world)?;
+        kept.1.sort_unstable();
+    }
+    world.insert_resource(Carriers { sum: Some(kept.0), items: Arc::new(kept.1) });
     Ok(())
 }

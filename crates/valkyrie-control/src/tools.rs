@@ -4,12 +4,14 @@
 use crate::command::{Command, Question};
 use crate::observe;
 use crate::query::Select;
+use crate::render;
 use crate::rules::{Failure, Rule};
 use crate::session::{Caller, Outcome, Session, change_json};
 use crate::value::id_of;
 use serde_json::{Map, Value as Json, json};
 use std::path::{Component as PathPart, Path, PathBuf};
 use valkyrie_core::{Error, StableId};
+use valkyrie_engine::{Image, Tuning};
 
 /// The right a tool needs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -141,11 +143,41 @@ const TOOLS: &[Def] = &[
         args: &[need("where", Kind::List, "stop when an entity passes all of these"), WITH,
             need("max_ticks", Kind::Int, "give up after this many")],
         purpose: "Run until something is true." },
+    Def { name: "render_capture", right: Right::Read, core: true, paged: false,
+        args: &[
+            arg("look", Kind::Text, "lit (default), depth, normal, object or wireframe"),
+            arg("from", Kind::List, "where to look from, [x, y, z] in m; default the game's eye, or all from above"),
+            arg("to", Kind::List, "what to look at, [x, y, z] in m; given with `from`"),
+            arg("fov", Kind::Number, "angle across in degrees, default 74; with `from` and `to`"),
+            arg("width", Kind::Int, "pixels, 16 to 1920, default 640"),
+            arg("height", Kind::Int, "pixels, 16 to 1080, default 360"),
+            arg("labels", Kind::Int, "how many of the nearest entities to number, 0 to 100, default 20"),
+            arg("views", Kind::List, "1 to 9 of {from, to, fov?}: one sheet, each view width by height, no labels"),
+            arg("path", Kind::Text, "write a .png in the session folder instead of answering with the picture"),
+        ],
+        purpose: "A picture of the World now. Numbered labels say which entity is where: id, kind, pixel, position \
+                  and distance. x is east, y up, z south." },
+    Def { name: "render_pick", right: Right::Read, core: false, paged: false,
+        args: &[
+            need("pixel", Kind::List, "[x, y] from the left and top"),
+            arg("from", Kind::List, "as in render_capture; give the same view and size"),
+            arg("to", Kind::List, "as in render_capture"),
+            arg("fov", Kind::Number, "as in render_capture"),
+            arg("width", Kind::Int, "as in render_capture"),
+            arg("height", Kind::Int, "as in render_capture"),
+        ],
+        purpose: "The entity at a pixel of a picture, and the point of the World seen there." },
     Def { name: "rules", right: Right::Read, core: true, paged: true, args: &[],
         purpose: "The rules checked after every tick, and their failures." },
+    Def { name: "reload", right: Right::Execute, core: false, paged: false,
+        args: &[],
+        purpose: "Build the game folder again and take over its code and data files, keeping the state." },
+    Def { name: "tune_save", right: Right::Write, core: false, paged: false,
+        args: &[need("file", Kind::Text, "a .json file in the session folder")],
+        purpose: "Write the tuned values as they are now to a tuning file." },
     Def { name: "rule_add", right: Right::Write, core: true, paged: false,
         args: &[need("rule", Kind::Object,
-            "{name, check: field|finite|inside_world|parents_exist|speed, allow_ticks?, with?, field, compare, value, limit, max}")],
+            "{name, check: field|finite|inside_world|parents_exist|speed|no_errors, allow_ticks?, with?, field, compare, value, limit, max, system?}")],
         purpose: "State something that must always hold; step stops when it breaks." },
     Def { name: "rule_remove", right: Right::Write, core: false, paged: false,
         args: &[need("name", Kind::Text, "the rule")], purpose: "Stop checking a rule." },
@@ -648,11 +680,63 @@ fn run(
             number("from_tick").unwrap_or(0),
         )),
         "performance" => observe::performance(session),
+        "reload" => {
+            let build = session.builder.clone().ok_or_else(|| {
+                let fix = "start with `--game DIR`";
+                one(Error::new("api.no_game_folder", "this session has no game folder to build", fix))
+            })?;
+            let next = build()?;
+            let name = next.game.name().to_string();
+            let mut done = if session.is_current(&next) {
+                json!({"reloaded": false, "game": name})
+            } else {
+                let not_carried_over = session.reload(caller, next)?;
+                json!({"reloaded": true, "game": name, "not_carried_over": not_carried_over})
+            };
+            // New code does not mend the World of a tick that failed half way.
+            if let Some(why) = session.engine().stopped() {
+                done["stopped"] = json!(format!("{}; start the session again to go on", why.message()));
+            }
+            done
+        }
+        "tune_save" => {
+            let path = within(around.folder, text("file"), "json").map_err(one)?;
+            let tuning = session.world().resource::<Tuning>().cloned().unwrap_or_default();
+            let ours = |old: &str| Tuning::from_json(old).is_ok();
+            write_new(&path, text("file"), &tuning.to_json(), ours).map_err(one)?;
+            json!({"saved": text("file"), "values": tuning.values().len()})
+        }
         "watch" => {
             let key = (caller.name.clone(), text("name").to_string());
             items(observe::watch(session, key, args).map_err(one)?)
         }
         "verify" => replayed(&session.verify_with(number("from").unwrap_or(0), around.progress).map_err(one)?),
+        "render_capture" => {
+            // Checked before the picture is taken, so that a refusal costs nothing.
+            let file = match args["path"].as_str() {
+                Some(_) if !caller.rights.write => {
+                    let message = format!("`{}` may not write files", caller.name);
+                    return Err(one(Error::new("api.not_allowed", message, "leave `path` out")));
+                }
+                Some(path) => Some((within(around.folder, path, "png").map_err(one)?, path)),
+                None => None,
+            };
+            let (mut out, image) = render::capture(session, args).map_err(one)?;
+            let png = image.to_png();
+            match file {
+                Some((file, path)) => {
+                    let ours = |f: &Path| std::fs::read(f).is_ok_and(|old| Image::from_png(&old).is_ok());
+                    if file.exists() && !ours(&file) {
+                        return Err(one(bad_path(path, "that file holds something else; choose a new name")));
+                    }
+                    std::fs::write(&file, png).map_err(|e| one(file_error(path, e)))?;
+                    out["saved"] = json!(path);
+                }
+                None => out["png"] = json!(render::base64(&png)),
+            }
+            out
+        }
+        "render_pick" => render::pick(session, args).map_err(one)?,
         "journal_save" => {
             let path = within(around.folder, text("path"), "json").map_err(one)?;
             let journal = session.journal();

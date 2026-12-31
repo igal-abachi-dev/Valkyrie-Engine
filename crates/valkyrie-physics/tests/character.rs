@@ -49,32 +49,27 @@ fn walk(e: &mut Engine, speed: f32, ticks: u32) -> f64 {
     highest
 }
 
-/// Eight steps of 20 cm, starting 2 m ahead, at a distance from the world's centre.
-fn stairs(far: f64) -> Engine {
-    engine(4, move |w| {
-        w.spawn((at([far, -1.0, 0.0]), cube([500.0, 1.0, 500.0]), rough()))?;
+/// Eight steps of 20 cm, starting 2 m ahead.
+fn stairs() -> Engine {
+    engine(4, |w| {
+        w.spawn((at([0.0, -1.0, 0.0]), cube([500.0, 1.0, 500.0]), rough()))?;
         for i in 0..8 {
             let height = 0.1 * f64::from(i + 1) as f32 as f64;
-            let middle = at([far + 6.0 + f64::from(i) * 0.35, height, 0.0]);
+            let middle = at([6.0 + f64::from(i) * 0.35, height, 0.0]);
             w.spawn((middle, cube([4.0, height as f32, 2.0])))?;
         }
-        stand(w, [far, 0.0, 0.0])
+        stand(w, [0.0; 3])
     })
 }
 
 #[test]
-fn climbs_20_cm_stairs_also_100_km_from_the_centre() {
-    let ends: Vec<[f64; 3]> = [0.0, 100_000.0]
-        .map(|far| {
-            let mut e = stairs(far);
-            walk(&mut e, 2.0, 180);
-            let [x, y, z] = feet(&e, character(&e));
-            [x - far, y, z]
-        })
-        .into();
-    assert!(ends[0][1] > 1.5, "height {} m of 1.6", ends[0][1]);
-    let apart = (ends[0][0] - ends[1][0]).abs().max((ends[0][1] - ends[1][1]).abs());
-    assert!(apart < 0.01, "100 km out it ends {apart} m elsewhere: {ends:?}");
+fn climbs_20_cm_stairs() {
+    let mut e = stairs();
+    walk(&mut e, 2.0, 180);
+    let end = feet(&e, character(&e));
+    assert!(end[1] > 1.5, "height {} m of 1.6", end[1]);
+    // As far as at the centre, to the centimetre: the spike's own check.
+    assert!((end[0] - 6.0).abs() < 0.01, "it ends at x = {}", end[0]);
 }
 
 #[test]
@@ -95,11 +90,8 @@ fn walks_up_a_30_degree_slope_and_not_a_60_degree_one() {
             floor(w)?;
             let a = f64::from(degrees.to_radians());
             let half = degrees.to_radians() * 0.5;
-            let ramp = Transform {
-                position: [2.0 + 4.0 * a.cos(), 4.0 * a.sin() - 0.2 * a.cos(), 0.0],
-                rotation: [0.0, 0.0, half.sin(), half.cos()],
-                ..Transform::default()
-            };
+            let middle = at([2.0 + 4.0 * a.cos(), 4.0 * a.sin() - 0.2 * a.cos(), 0.0]);
+            let ramp = Transform { rotation: [0.0, 0.0, half.sin(), half.cos()], ..middle };
             w.spawn((ramp, cube([4.0, 0.2, 2.0])))?;
             stand(w, [0.0; 3])
         });
@@ -181,4 +173,104 @@ fn pushes_a_20_kg_crate() {
     let moved = position(&e, crate_)[0] - 1.5;
     assert!(moved > 2.0, "the crate moved {moved} m");
     assert!(feet(&e, character(&e))[0] < position(&e, crate_)[0], "the character stays behind it");
+}
+
+#[test]
+fn worlds_with_characters_can_be_made_side_by_side() {
+    // A session and its branch are two worlds in one process, each with its own PhysX scene.
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                for _ in 0..60 {
+                    let mut e = engine(1, |w| {
+                        floor(w)?;
+                        w.spawn((at([0.0, HALF + 0.03, 0.0]), person(), CharacterControl::default())).map(drop)
+                    });
+                    e.step(2).unwrap();
+                }
+            });
+        }
+    });
+}
+
+#[test]
+fn every_check_also_100_km_from_the_centre() {
+    set_far(100_000.0);
+    climbs_20_cm_stairs();
+    stops_at_a_60_cm_ledge();
+    walks_up_a_30_degree_slope_and_not_a_60_degree_one();
+    jumps_as_high_as_its_speed_says_and_lands();
+    walks_off_a_3_m_roof_and_lands();
+    does_not_pass_a_thin_wall_at_70_metres_a_second();
+    rides_a_moving_platform();
+    pushes_a_20_kg_crate();
+}
+
+#[test]
+fn queries_see_characters_before_their_first_step_and_after_a_rebuild() {
+    use std::sync::{Arc, Mutex};
+    use valkyrie_core::WorldPos;
+    use valkyrie_ecs::Schedule;
+    use valkyrie_engine::{Game, InStage, Settings, Stage};
+    use valkyrie_physics::{Physics, Ray};
+
+    fn at_the_character() -> Ray {
+        Ray { from: WorldPos::new(0.0, 0.9, -5.0), direction: [0.0, 0.0, 1.0], distance: 10.0, ..Ray::default() }
+    }
+    /// Looks at the character from the game's stage, before physics steps.
+    struct Looks(Arc<Mutex<Vec<bool>>>);
+    impl Game for Looks {
+        fn name(&self) -> &str {
+            "looks"
+        }
+        fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
+            valkyrie_physics::register(world)?;
+            world.spawn((at([0.0, -0.5, 0.0]), cube([20.0, 0.5, 20.0])))?;
+            stand(world, [0.0, 0.0, 0.0])
+        }
+        fn systems(&self, schedule: &mut Schedule) {
+            valkyrie_physics::add_systems(schedule);
+            let seen = self.0.clone();
+            schedule
+                .add_exclusive("look", move |world| {
+                    let physics = world.resource::<Physics>().expect("registered");
+                    seen.lock().unwrap().push(physics.raycasts(&[at_the_character()])[0].is_some());
+                    Ok(())
+                })
+                .in_stage(Stage::Game);
+        }
+    }
+
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let mut e = Engine::start(Settings::default(), Arc::new(Looks(seen.clone()))).unwrap();
+    assert!(valkyrie_physics::raycasts(e.world(), &[at_the_character()]).unwrap()[0].is_some(), "a tool's ray");
+    e.step(3).unwrap();
+    e.world_mut().drop_caches();
+    e.step(3).unwrap();
+    assert_eq!(*seen.lock().unwrap(), [true; 6], "the game's ray in each tick");
+}
+
+#[test]
+fn a_character_taken_away_says_nothing_more() {
+    use valkyrie_physics::{Trigger, TriggerEvent};
+    let mut e = common::engine(8, |w| {
+        common::floor(w)?;
+        w.spawn((at([0.0, 1.0, 0.0]), common::cube([3.0; 3]), Trigger::default()))?;
+        stand(w, [0.0, 0.0, 0.0])
+    });
+    let mut said = Vec::new();
+    for tick in 1..=200 {
+        if tick == 70 {
+            let walker = character(&e);
+            assert!(e.world_mut().despawn(walker));
+        }
+        e.tick().unwrap();
+        said.extend(
+            e.world().resource::<valkyrie_ecs::Events<TriggerEvent>>().unwrap().read().iter().map(|t| t.entered),
+        );
+        if tick % 60 == 0 {
+            e.world_mut().drop_caches();
+        }
+    }
+    assert_eq!(said, vec![true]);
 }
