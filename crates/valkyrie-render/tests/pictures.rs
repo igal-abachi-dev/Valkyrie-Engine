@@ -962,3 +962,45 @@ fn a_small_bright_sign_lights_what_is_round_it_without_blotches() {
     assert!(jumping < 200 && near > 35.0, "{jumping} pixels jump, {near:.2} dB from the reference");
     assert!(offscreen.messages().unwrap().is_empty());
 }
+
+/// The green box of `scene` with a blue pane this opaque standing between it and the eye.
+fn behind_a_pane(opacity: f32) -> Vec<Thing> {
+    let mut pane = thing(3, [0.0, 1.5, 2.0], 1.0, [0.1, 0.1, 0.9]);
+    pane.scale = valkyrie_core::Vec3::new(4.0, 3.0, 0.05);
+    pane.material = Material { opacity, ..Material::default() };
+    let mut things = scene();
+    things.push(pane);
+    things
+}
+
+#[test]
+fn a_see_through_pane_shows_what_is_behind_it() {
+    let mut offscreen = open();
+    let middle = |capture: Capture| pixel(&capture, 128, 64);
+    let bare = middle(capture(&mut offscreen, scene(), Look::Lit));
+    let solid = middle(capture(&mut offscreen, behind_a_pane(1.0), Look::Lit));
+    let tinted = middle(capture(&mut offscreen, behind_a_pane(0.3), Look::Lit));
+    assert!(bare[1] > bare[2].saturating_add(30), "the box is green: {bare:?}");
+    assert!(solid[2] > solid[1], "a solid pane hides it in blue: {solid:?}");
+    assert!(tinted[1] > solid[1].saturating_add(30) && tinted[2] > bare[2], "green, turned blue: {tinted:?}");
+    // In the other looks a pane is a thing like any other, so that it can be told apart.
+    let mut named = |things| capture(&mut offscreen, things, Look::Object).at(128, 64).map(|hit| hit.0);
+    assert_eq!(named(behind_a_pane(0.3)), Some(2));
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn a_feathered_strip_darkens_the_floor_and_fades_to_its_sides() {
+    let mut offscreen = open();
+    // A black strip 4 m wide from north to south, a little above the floor.
+    let mut strip = thing(9, [0.0, 0.004, 0.0], 1.0, [0.0; 3]);
+    strip.scale = valkyrie_core::Vec3::new(4.0, 0.004, 6.0);
+    strip.material = Material { opacity: 0.8, feather: true, roughness: 1.0, ..Material::default() };
+    let picture = lit_floor(&mut offscreen, vec![strip], Sun::default(), Vec::new());
+    let (clear, side, middle) =
+        (floor_at(&picture, 4.0, 0.0), floor_at(&picture, 1.6, 0.0), floor_at(&picture, 0.0, 0.0));
+    assert!(middle + 60 < clear, "dark in the middle: {middle} against {clear}");
+    assert!(side > middle + 20 && side < clear, "fading to the side: {middle} {side} {clear}");
+    assert!(middle > 0, "and the floor still shows through");
+    assert!(offscreen.messages().unwrap().is_empty());
+}

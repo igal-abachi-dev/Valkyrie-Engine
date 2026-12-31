@@ -150,6 +150,7 @@ pub(crate) struct Shading {
     bounce_blur: Pipeline,
     mirror: Pipeline,
     mirror_temporal: Pipeline,
+    see_through: Pipeline,
     sky: Pipeline,
     air_light: Pipeline,
     air_sum: Pipeline,
@@ -193,6 +194,7 @@ impl Shading {
             composite: shaders.compute(gpu, "composite", "composite.hlsl", "composite")?,
             reference: shaders.compute(gpu, "reference light", "bounce.hlsl", "reference")?,
             composite_reference: shaders.compute(gpu, "reference picture", "composite.hlsl", "composite_reference")?,
+            see_through: shaders.compute(gpu, "see through", "clear.hlsl", "see_through")?,
             sum: Grown::default(),
             bounce: shaders.compute(gpu, "bounced rays", "bounce.hlsl", "bounce")?,
             bounce_temporal: shaders.compute(gpu, "bounce over time", "bounce.hlsl", "bounce_temporal")?,
@@ -291,6 +293,8 @@ impl Shading {
                 unlit: u32::from(m.unlit),
                 waves: m.waves,
                 wet: m.wet,
+                opacity: m.opacity,
+                feather: u32::from(m.feather),
             }
             .put(&mut bytes);
         }
@@ -681,6 +685,18 @@ impl Shading {
             let groups = [AIR[0].div_ceil(8), AIR[1].div_ceil(8), 1];
             add_pass(graph, "air sum", self.air_sum, groups, &[seen.frame, scene, cells], &[sums], &[], &[]);
         }
+        let clear_reads = [
+            seen.frame,
+            scene,
+            distance,
+            traced.scene,
+            seen.placed,
+            seen.vertices,
+            seen.indices,
+            traced.first,
+            table,
+            dome,
+        ];
         // What the picture is put together from reaches the sums through the scene.
         let airy: Vec<ResourceId> = air.iter().map(|a| a[2]).collect();
         if let Some(sum) = sum {
@@ -689,6 +705,10 @@ impl Shading {
             add_pass(graph, "reference light", self.reference, groups, &reads, &[sum], &gathering, &[number]);
             let reads = [seen.frame, scene, distance, normal, colour, extra, glow, none, none, none, dome, sum, none];
             add_pass(graph, "reference picture", self.composite_reference, groups, &reads, &[hdr], &airy, &[]);
+            if traced.see_through {
+                let pipeline = self.see_through;
+                add_pass(graph, "see through", pipeline, groups, &clear_reads, &[hdr], &gathering, &[]);
+            }
             self.end(graph, &ending, lit.lens, number == 0, size, [0.0; 2]);
             return Ok(picture);
         }
@@ -711,6 +731,10 @@ impl Shading {
             mirrored,
         ];
         add_pass(graph, "composite", self.composite, groups, &reads, &[hdr], &airy, &[]);
+        if traced.see_through {
+            let pipeline = self.see_through;
+            add_pass(graph, "see through", pipeline, groups, &clear_reads, &[hdr], &gathering, &[]);
+        }
         if let Some((into, old)) = resolved {
             let reads = [seen.frame, hdr, seen.motion, old, distance, old_distance];
             let has_before = [u32::from(number > 0)];

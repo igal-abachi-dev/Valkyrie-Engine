@@ -497,12 +497,14 @@ fn an_agent_can_make_and_drive_every_vehicle() {
         let query = json!({"with": ["Vehicle"], "fields": ["Transform.position"]});
         let answer = mcp.tool("query", query);
         let entities = answer["structuredContent"]["items"].as_array().unwrap_or_else(|| panic!("{answer}"));
-        (entities.iter())
-            .map(|e| (e["id"].as_str().unwrap().to_string(), e["Transform.position"][2].as_f64().unwrap()))
-            .collect()
+        let place = |e: &Json, axis: usize| e["Transform.position"][axis].as_f64().unwrap();
+        // In the order of their kinds: each was put 20 m further along x than the one before.
+        let mut entities = entities.clone();
+        entities.sort_by(|a, b| place(a, 0).total_cmp(&place(b, 0)));
+        entities.iter().map(|e| (e["id"].as_str().unwrap().to_string(), place(e, 2))).collect()
     };
     let before = found(&mut mcp);
-    assert_eq!(before.len(), 4);
+    assert_eq!(before.len(), kinds.len());
     let drive: Vec<Json> = (before.iter().zip(kinds))
         .flat_map(|((id, _), kind)| {
             let fields: &[&str] = if kind == "tank" { &["left_track", "right_track"] } else { &["throttle"] };

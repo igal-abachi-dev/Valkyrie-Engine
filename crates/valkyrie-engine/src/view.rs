@@ -62,11 +62,15 @@ pub struct Material {
     /// How wet it is, roof or no roof: darker and smoother, under a clear film.
     #[field(units = "1", min = 0.0, max = 1.0)]
     pub wet: f32,
+    /// How much of what is behind it hides: 1 is solid; a car window is about 0.3. Below 1 the
+    /// thing tints and reflects, casts no shadow, and a lit picture names what is behind it.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub opacity: f32,
 }
 
 impl Default for Material {
     fn default() -> Self {
-        Material { roughness: 0.8, metal: 0.0, glow: [0.0; 3], vary: 0.0, waves: 0.0, wet: 0.0 }
+        Material { roughness: 0.8, metal: 0.0, glow: [0.0; 3], vary: 0.0, waves: 0.0, wet: 0.0, opacity: 1.0 }
     }
 }
 
@@ -382,8 +386,8 @@ pub(crate) fn add_drawings(snapshot: &mut Snapshot, drawings: &[Drawing]) -> u64
                     (0..ROUND).for_each(|n| line(at(n), at(n + 1)));
                 }
             }
-            Mark::Patch { from, to, normal, width } => {
-                if let Some(strip) = patch(*from, *to, Vec3::from_array(*normal), *width, colour) {
+            Mark::Patch { from, to, normal, width, cover } => {
+                if let Some(strip) = patch(*from, *to, Vec3::from_array(*normal), *width, *cover, colour) {
                     snapshot.things.push(strip);
                 }
             }
@@ -442,7 +446,7 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
     materials_of.for_each_page(|(ids, materials)| {
         for (id, material) in ids.iter().zip(materials) {
             if let Ok(at) = things.binary_search_by_key(&id.get(), |t| t.id) {
-                let Material { roughness, metal, glow, vary, waves, wet } = *material;
+                let Material { roughness, metal, glow, vary, waves, wet, opacity } = *material;
                 things[at].material = render::Material {
                     roughness: within(roughness, 0.02, 1.0),
                     metal: within(metal, 0.0, 1.0),
@@ -450,6 +454,7 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
                     vary: within(vary, 0.0, 1.0),
                     waves: within(waves, 0.0, 2.0),
                     wet: within(wet, 0.0, 1.0),
+                    opacity: within(opacity, 0.0, 1.0),
                     ..render::Material::default()
                 };
             }
@@ -482,7 +487,7 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
 /// A patch is drawn as a sheet a few millimetres thick, just off the surface it lies on. Its
 /// name is made from where it lies, so it keeps it from tick to tick. Like the IDs of entities
 /// it is one of 2^64, so that the two meeting is not to be expected.
-fn patch(from: [f64; 3], to: [f64; 3], normal: Vec3, width: f32, colour: [f32; 3]) -> Option<Thing> {
+fn patch(from: [f64; 3], to: [f64; 3], normal: Vec3, width: f32, cover: f32, colour: [f32; 3]) -> Option<Thing> {
     let along = Vec3::from_array([0, 1, 2].map(|i| (to[i] - from[i]) as f32));
     let up = normal.try_normalize()?;
     let flat = along - up * along.dot(up);
@@ -498,7 +503,12 @@ fn patch(from: [f64; 3], to: [f64; 3], normal: Vec3, width: f32, colour: [f32; 3
         rotation: Quat::from_mat3(Mat3::from_cols(right, up, ahead)),
         scale: Vec3::new(width.clamp(0.01, 5.0), PATCH_THICK, flat.length()),
         colour: colour.map(|c| c.clamp(0.0, 1.0)),
-        material: render::Material { roughness: 0.9, ..render::Material::default() },
+        material: render::Material {
+            roughness: 0.9,
+            opacity: within(cover, 0.0, 1.0),
+            feather: cover < 1.0,
+            ..render::Material::default()
+        },
     })
 }
 
@@ -677,7 +687,7 @@ mod material_tests {
         world.register::<Viewpoint>().unwrap();
         let plain = world.spawn((GlobalTransform::default(), Model::default())).unwrap();
         let glow = [0.0, 5000.0, f32::NAN];
-        let gold = Material { roughness: 0.3, metal: 1.0, glow, vary: 0.5, waves: 9.0, wet: 0.0 };
+        let gold = Material { roughness: 0.3, metal: 1.0, glow, vary: 0.5, waves: 9.0, wet: 0.0, opacity: 1.0 };
         let shiny = world.spawn((GlobalTransform::default(), Model::default(), gold)).unwrap();
         let things = snapshot(&mut world).unwrap().things;
         let of = |e| things.iter().find(|t| Some(t.id) == world.id(e).map(StableId::get)).unwrap().material;

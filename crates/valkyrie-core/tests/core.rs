@@ -144,7 +144,8 @@ fn results_keep_their_order_on_any_number_of_threads() {
 fn a_patch_crosses_from_game_code_as_it_was() {
     use valkyrie_core::abi::{Reader, Writer};
     use valkyrie_core::{Drawing, Mark};
-    let mark = Mark::Patch { from: [1.0, 2.0, 3.0], to: [4.0, 5.0, 6.0], normal: [0.0, 1.0, 0.0], width: 0.25 };
+    let mark =
+        Mark::Patch { from: [1.0, 2.0, 3.0], to: [4.0, 5.0, 6.0], normal: [0.0, 1.0, 0.0], width: 0.25, cover: 0.5 };
     let drawn = Drawing { mark, colour: [0.1, 0.2, 0.3], ticks: 7 };
     let mut bytes = Writer::default();
     drawn.encode(&mut bytes);

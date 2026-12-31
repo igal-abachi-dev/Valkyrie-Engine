@@ -137,6 +137,8 @@ bool sees(RaytracingAccelerationStructure scene, float3 from, float3 direction, 
 
 static const uint MASK_ALL = 1;
 static const uint MASK_LAMP = 2;
+// What can be seen through, and nothing else: no other ray meets it.
+static const uint MASK_CLEAR = 4;
 
 // A little off the surface towards where light comes from, so a ray does not hit where it starts.
 float3 lifted(float3 position, float3 normal, float distance)

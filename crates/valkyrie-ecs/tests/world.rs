@@ -520,7 +520,13 @@ fn skid_marks_never_crowd_out_other_drawings() {
     world.draw(Drawing { mark: line.clone(), colour: [1.0; 3], ticks: 60 });
     for i in 0..30_000 {
         let at = f64::from(i);
-        let mark = Mark::Patch { from: [at, 0.0, 0.0], to: [at + 1.0, 0.0, 0.0], normal: [0.0, 1.0, 0.0], width: 0.2 };
+        let mark = Mark::Patch {
+            from: [at, 0.0, 0.0],
+            to: [at + 1.0, 0.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+            width: 0.2,
+            cover: 0.5,
+        };
         world.draw(Drawing { mark, colour: [0.0; 3], ticks: 60 });
     }
     let drawn = world.drawings();

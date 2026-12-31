@@ -590,7 +590,11 @@ fn mark_road(world: &mut World, read: &ReadWheel, wheel: &model::Wheel, origin: 
     if !(0.02..3.0).contains(&length) {
         return;
     }
-    let mark = Mark::Patch { from, to, normal: contact.normal.to_array(), width: 0.85 * read.wheel.width };
+    // The harder it slides, the more rubber it leaves: a quarter of the road hidden, up to three.
+    let hard = |slip: f32, starts: f32, most: f32| ((slip - starts) / (most - starts)).clamp(0.0, 1.0);
+    let slides = hard(wheel.longitudinal_slip, MARKS_AT[0], 1.0).max(hard(wheel.lateral_slip, MARKS_AT[1], 0.5));
+    let (normal, width) = (contact.normal.to_array(), 0.85 * read.wheel.width);
+    let mark = Mark::Patch { from, to, normal, width, cover: 0.25 + 0.5 * slides };
     let ticks = (MARK_STAYS / dt) as u32;
     world.draw(Drawing { mark, colour: [0.015; 3], ticks });
 }

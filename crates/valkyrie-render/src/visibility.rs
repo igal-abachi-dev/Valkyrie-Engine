@@ -218,6 +218,8 @@ pub struct Visibility {
     materials: Vec<Material>,
     /// An instance whose radius shows as fewer pixels than this is drawn with its coarse mesh.
     pub coarse_below: f32,
+    /// Whether to leave out what can be seen through, for a later pass to lay over the light.
+    pub(crate) hide_see_through: bool,
 }
 
 impl Visibility {
@@ -277,6 +279,7 @@ impl Visibility {
             occlusion: true,
             materials: Vec::new(),
             coarse_below: 120.0,
+            hide_see_through: false,
         })
     }
 
@@ -464,7 +467,8 @@ impl Visibility {
             .put(&mut placed);
             // Wholly outside the view: no need to ask cluster by cluster.
             let outside = planes.iter().any(|p| Vec3::new(p[0], p[1], p[2]).dot(centre) + p[3] < -radius);
-            if !outside && mesh.cluster_count > 0 {
+            let left_out = self.hide_see_through && instance.material.opacity < 1.0;
+            if !outside && !left_out && mesh.cluster_count > 0 {
                 draws.push((number as u32, mesh.cluster_count.div_ceil(32), mesh.two_sided || mirrored));
             }
         }

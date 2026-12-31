@@ -67,6 +67,12 @@ pub struct Material {
     /// How wet it is, 0 to 1: darker and smoother, under a clear film. The weather can make it
     /// wetter: see [`Sky::wetness`](crate::Sky::wetness).
     pub wet: f32,
+    /// How much of what is behind it hides, 0 to 1. 1, the start, is solid. Below 1 the thing is
+    /// see-through: it tints and reflects, casts no shadow, and lit pictures name what is behind it.
+    pub opacity: f32,
+    /// Whether a see-through box fades to nothing towards its two sides along its own x, as a
+    /// tyre mark does.
+    pub feather: bool,
 }
 
 impl Default for Material {
@@ -84,6 +90,8 @@ impl Default for Material {
             unlit: false,
             waves: 0.0,
             wet: 0.0,
+            opacity: 1.0,
+            feather: false,
         }
     }
 }
@@ -113,6 +121,7 @@ impl Material {
         within("vary", &[self.vary], 0.0, 1.0)?;
         within("waves", &[self.waves], 0.0, 2.0)?;
         within("wet", &[self.wet], 0.0, 1.0)?;
+        within("opacity", &[self.opacity], 0.0, 1.0)?;
         if self.tile != 0.0 {
             within("tile", &[self.tile], 0.01, 1000.0)?;
         }
@@ -120,7 +129,7 @@ impl Material {
     }
 
     /// What tells two materials apart, so that each is written for the card once.
-    pub(crate) fn key(&self) -> [u32; 16] {
+    pub(crate) fn key(&self) -> [u32; 18] {
         let [r, g, b] = self.colour.map(f32::to_bits);
         let [x, y, z] = self.glow.map(f32::to_bits);
         let map = |m: Option<TextureId>| m.map_or(u32::MAX, |id| id.0);
@@ -129,7 +138,9 @@ impl Material {
         let maps = [map(self.colour_map), map(self.normal_map), map(self.surface_map)];
         let flags = [u32::from(self.unlit), self.waves.to_bits()];
         let wet = self.wet.to_bits();
-        [r, g, b, rough, x, y, z, metal, maps[0], maps[1], maps[2], tile, vary, flags[0], flags[1], wet]
+        let [opacity, feather] = [self.opacity.to_bits(), u32::from(self.feather)];
+        let [unlit, waves] = flags;
+        [r, g, b, rough, x, y, z, metal, maps[0], maps[1], maps[2], tile, vary, unlit, waves, wet, opacity, feather]
     }
 }
 
@@ -148,6 +159,8 @@ shader_struct! {
         unlit: u32,
         waves: f32,
         wet: f32,
+        opacity: f32,
+        feather: u32,
     }
 }
 

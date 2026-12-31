@@ -11,6 +11,8 @@ use valkyrie_gpu::{Accel, AccelInstance, Buffer, BufferDesc, Category, Gpu, Stat
 /// what also shadows lamps has the second. What glows would otherwise block its own lamp.
 pub(crate) const MASK_ALL: u8 = 1;
 pub(crate) const MASK_LAMP: u8 = 2;
+/// What can be seen through, and nothing else.
+const MASK_CLEAR: u8 = 4;
 
 /// Triangles whose structures are built in one frame at most; the rest wait, nearest first.
 const BUILD_BUDGET: u32 = 250_000;
@@ -45,6 +47,8 @@ pub(crate) struct Traced {
     /// Where shaders find that list.
     pub emitter_index: u32,
     pub emitter_count: u32,
+    /// Whether anything in the scene can be seen through.
+    pub see_through: bool,
 }
 
 struct Placement {
@@ -146,7 +150,11 @@ impl Rays {
                 let nearest = wanted.entry(mesh).or_insert(f32::MAX);
                 *nearest = nearest.min(away - radius);
             }
-            let mask = if instance.material.glow == [0.0; 3] { MASK_ALL | MASK_LAMP } else { MASK_ALL };
+            let mask = match (instance.material.opacity < 1.0, instance.material.glow == [0.0; 3]) {
+                (true, _) => MASK_CLEAR,
+                (false, true) => MASK_ALL | MASK_LAMP,
+                (false, false) => MASK_ALL,
+            };
             placements.push(Placement { number: number as u32, mesh, fallback, rows, mask });
             if mask == MASK_ALL {
                 let row = emitter(&instance.material, &rows, range.centre, geometry.halves()[mesh], number as u32);
@@ -239,6 +247,7 @@ impl Rays {
             emitters: graph.import("glowing things", glow_buffer),
             emitter_index: gpu.read_index(glow_buffer)?,
             emitter_count: glowing.len() as u32,
+            see_through: scene.iter().any(|placed| placed.mask == MASK_CLEAR),
         };
         let vertices = graph.import("vertices", vertices);
         let indices = graph.import("indices", indices);

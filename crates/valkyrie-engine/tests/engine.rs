@@ -280,7 +280,8 @@ fn a_picture_is_taken_of_the_world_as_it_is() {
     assert!(photo.things.len() == 2 && engine.world().get::<Model>(post).is_some());
 
     // A patch across the floor is in the picture and is no thing of the World.
-    let mark = Mark::Patch { from: [-4.0, 0.1, 3.0], to: [4.0, 0.1, 3.0], normal: [0.0, 1.0, 0.0], width: 2.0 };
+    let mark =
+        Mark::Patch { from: [-4.0, 0.1, 3.0], to: [4.0, 0.1, 3.0], normal: [0.0, 1.0, 0.0], width: 2.0, cover: 1.0 };
     engine.world_mut().draw(Drawing { mark, colour: [0.0; 3], ticks: 60 });
     let marked = engine.capture(&Shot { size: [320, 180], ..Shot::default() }).unwrap();
     assert_eq!(marked.things, photo.things);

@@ -133,6 +133,7 @@ impl Drawer {
         let moved = self.jitter_before.map_or([0.0; 2], |before| [before[0] - jitter[0], before[1] - jitter[1]]);
         self.jitter_before = Some(jitter);
         self.visibility.jitter = jitter;
+        self.visibility.hide_see_through = look == Look::Lit;
         self.visibility.sharper = worked[0] as f32 / size[0] as f32;
 
         let mut paints: Vec<Paint> = (picture.colours.iter().zip(&picture.ids))

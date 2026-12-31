@@ -78,6 +78,8 @@ struct MaterialRow
     uint unlit;
     float waves;
     float wet;
+    float opacity;
+    uint feather;
 };
 
 struct Scene

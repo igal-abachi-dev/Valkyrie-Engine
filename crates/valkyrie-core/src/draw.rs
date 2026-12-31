@@ -46,6 +46,9 @@ pub enum Mark {
         normal: [f32; 3],
         /// How wide, in m: drawn between 0.01 and 5.
         width: f32,
+        /// How much of the surface it hides, 0 to 1. Below 1 the surface shows through it, and it
+        /// fades to nothing towards its two sides.
+        cover: f32,
     },
     /// Words facing the eye, ten pixels high.
     Text {
@@ -84,8 +87,8 @@ impl Drawing {
                 Mark::Box { centre, half, turn } => points(centre) && numbers(half) && numbers(turn),
                 Mark::Sphere { centre, radius } => points(centre) && radius.is_finite(),
                 Mark::Text { at, .. } => points(at),
-                Mark::Patch { from, to, normal, width } => {
-                    points(from) && points(to) && numbers(normal) && width.is_finite()
+                Mark::Patch { from, to, normal, width, cover } => {
+                    points(from) && points(to) && numbers(normal) && width.is_finite() && cover.is_finite()
                 }
             }
     }
@@ -114,12 +117,13 @@ impl Drawing {
                 points(into, at);
                 into.str(text);
             }
-            Mark::Patch { from, to, normal, width } => {
+            Mark::Patch { from, to, normal, width, cover } => {
                 into.u8(4);
                 points(into, from);
                 points(into, to);
                 normal.iter().for_each(|&v| into.f32(v));
                 into.f32(*width);
+                into.f32(*cover);
             }
         }
         self.colour.iter().for_each(|&v| into.f32(v));
@@ -144,7 +148,7 @@ impl Drawing {
             3 => Mark::Text { at: point(from)?, text: from.str()? },
             4 => {
                 let (start, to) = (point(from)?, point(from)?);
-                Mark::Patch { from: start, to, normal: three(from)?, width: from.f32()? }
+                Mark::Patch { from: start, to, normal: three(from)?, width: from.f32()?, cover: from.f32()? }
             }
             other => {
                 let message = format!("game code drew a mark of kind {other}");

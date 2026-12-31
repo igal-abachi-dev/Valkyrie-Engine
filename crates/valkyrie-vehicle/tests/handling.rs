@@ -171,6 +171,14 @@ fn a_sliding_tyre_leaves_rubber_behind() {
     println!("marks: {before} from pulling away, {} after braking into a turn", left.len());
     assert!(left.len() > before + 30, "{} stretches", left.len());
     assert!(left.iter().all(|&length| length < 0.5), "each from one tick to the next: {left:?}");
+    let covers: Vec<f32> = (r.engine.world().drawings().items().iter())
+        .filter_map(|d| match d.mark {
+            Mark::Patch { cover, .. } => Some(cover),
+            _ => None,
+        })
+        .collect();
+    let (least, most) = covers.iter().fold((1.0f32, 0.0f32), |(a, b), &c| (a.min(c), b.max(c)));
+    assert!(least >= 0.25 && most <= 0.75 && most > least + 0.1, "darker where it slid harder: {least} to {most}");
     // The marks stay, and are not part of what the World is.
     r.drive(1.0, VehicleInput::default());
     assert!(marks(&r).len() >= left.len());

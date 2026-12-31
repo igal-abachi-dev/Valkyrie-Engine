@@ -83,28 +83,6 @@ float3 bounced_at(Frame f, Scene s, int2 pixel, float distance, float3 normal)
     return weight > 1e-6 ? sum / weight : bounced[clamp(pixel / 2, 0, last)].rgb;
 }
 
-// What a surface or the sky at `depth` shows through the air: `seen` is its own light, and
-// `solid` is false for the sky, which has its haze already.
-float3 through_air(Frame f, Scene s, Texture2D<float4> dome, float2 uv, float3 ray, float depth, float3 seen, bool solid)
-{
-    float3 direction = normalize(ray);
-    float4 near = float4(0, 0, 0, 1);
-    float from = 0;
-    // Thick air has been lit cell by cell as far as the grid goes.
-    if (s.air != NO_AIR)
-    {
-        StructuredBuffer<float4> sums = ResourceDescriptorHeap[s.air];
-        near = air_between(sums, uv, min(depth, AIR_FAR));
-        from = min(depth, AIR_FAR);
-    }
-    if (solid)
-    {
-        float clear = clear_air(s.fog, s.eye_world.y + ray.y * from, direction, (depth - from) * length(ray));
-        seen = lerp(haze_at(dome, direction), seen, clear);
-    }
-    return seen * near.a + near.rgb;
-}
-
 // The sky or the air over what the reference added up in `bounced`.
 [numthreads(8, 8, 1)]
 void composite_reference(uint3 id : SV_DispatchThreadID)
