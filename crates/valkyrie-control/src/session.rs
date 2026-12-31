@@ -1,7 +1,7 @@
 //! A running engine that several agents change at once: rights, limits, a queue, transactions,
 //! undo, the journal, checkpoints, replay and branches.
 
-use crate::command::{Action, Command};
+use crate::command::{Action, Command, Question};
 use crate::core::{Core, Step, try_all};
 use crate::journal::{Journal, Mark, Op};
 use crate::rules::{Failure, Rule};
@@ -227,6 +227,7 @@ fn go_on(progress: Progress<'_>, done: u64, total: u64) -> Result<()> {
 pub struct Session {
     pub(crate) core: Core,
     pub(crate) actions: Vec<Action>,
+    pub(crate) questions: Vec<Question>,
     game: Arc<dyn Game>,
     seed: u64,
     tick_rate: u32,
@@ -270,6 +271,7 @@ impl Session {
         Ok(Session {
             core,
             actions,
+            questions: Vec::new(),
             game,
             seed,
             tick_rate,
@@ -328,6 +330,36 @@ impl Session {
             }
         }
         Ok(out)
+    }
+
+    /// Adds what the game can be asked. A question with the name of a tool is never reached.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    /// use valkyrie_control::Session;
+    /// use valkyrie_engine::{Empty, Settings};
+    ///
+    /// let session = Session::new(Settings::default(), Arc::new(Empty), Vec::new()).unwrap();
+    /// assert!(session.with_questions(Vec::new()).questions().is_empty());
+    /// ```
+    #[must_use]
+    pub fn with_questions(mut self, questions: Vec<Question>) -> Self {
+        self.questions = questions;
+        self
+    }
+
+    /// What the game can be asked.
+    ///
+    /// ```
+    /// use std::sync::Arc;
+    /// use valkyrie_control::Session;
+    /// use valkyrie_engine::{Empty, Settings};
+    ///
+    /// let session = Session::new(Settings::default(), Arc::new(Empty), Vec::new()).unwrap();
+    /// assert!(session.questions().is_empty());
+    /// ```
+    pub fn questions(&self) -> &[Question] {
+        &self.questions
     }
 
     /// The actions of the game.

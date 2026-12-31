@@ -1,6 +1,6 @@
 //! Where tool calls go: a session in this program, or one served over a local pipe.
 
-use crate::game::{Playground, actions};
+use crate::game::{Playground, actions, questions};
 use serde_json::{Value as Json, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -42,7 +42,8 @@ pub struct Start {
 pub fn session(start: &Start) -> Result<Session, Failed> {
     let scene = start.scene.as_deref().map(SceneSource::read).transpose().map_err(|e| failed(&[e]))?;
     let settings = Settings { seed: start.seed, threads: start.threads, scene, ..Settings::default() };
-    Session::new(settings, Arc::new(Playground), actions()).map_err(|e| failed(&e))
+    let session = Session::new(settings, Arc::new(Playground), actions()).map_err(|e| failed(&e))?;
+    Ok(session.with_questions(questions()))
 }
 
 /// A session in this program.

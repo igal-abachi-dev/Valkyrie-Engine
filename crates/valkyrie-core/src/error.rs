@@ -99,17 +99,37 @@ impl Error {
 
     /// The same facts as one line of JSON, for agents and tools.
     pub fn to_json(&self) -> String {
+        // Written by hand, so that game code built for Wasm carries no JSON library.
         let e = &self.inner;
-        serde_json::json!({
-            "code": e.code,
-            "message": e.message,
-            "fix": e.fix,
-            "entity": e.entity.map(|id| id.to_string()),
-            "file": e.file,
-            "line": e.line,
-        })
-        .to_string()
+        let entity = e.entity.map_or_else(|| "null".to_string(), |id| quoted(&id.to_string()));
+        format!(
+            "{{\"code\":{},\"entity\":{entity},\"file\":{},\"fix\":{},\"line\":{},\"message\":{}}}",
+            quoted(e.code),
+            quoted(&e.file),
+            quoted(&e.fix),
+            e.line,
+            quoted(&e.message),
+        )
     }
+}
+
+/// A JSON string, with what JSON does not allow escaped.
+fn quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c < ' ' => out.push_str(&format!("\\u{:04x}", u32::from(c))),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 impl fmt::Display for Error {
@@ -124,3 +144,26 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_json_is_what_a_json_library_would_read_back() {
+        let odd = "a \"quote\", a \\ slash,\n a line, \t a tab, \r, \u{1} and \u{1f}, עברית 🚗";
+        for entity in [None, Some(StableId::new(7))] {
+            let mut error = Error::new("core.test", odd, odd).at(odd, 9);
+            if let Some(entity) = entity {
+                error = error.with_entity(entity);
+            }
+            let read: serde_json::Value = serde_json::from_str(&error.to_json()).expect("it is JSON");
+            let wanted = serde_json::json!({
+                "code": "core.test", "message": odd, "fix": odd, "file": odd, "line": 9,
+                "entity": entity.map(|id| id.to_string()),
+            });
+            assert_eq!(read, wanted);
+            assert_eq!(error.to_json(), wanted.to_string(), "the same bytes as before");
+        }
+    }
+}

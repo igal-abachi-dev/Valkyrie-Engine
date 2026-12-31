@@ -1,13 +1,15 @@
 //! The built-in playground: a few components and systems to work with until games can be
 //! written in Wasm (milestone 4).
 
+use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use valkyrie_control::{Action, Command, Values};
+use valkyrie_control::{Action, Command, Question, Values};
 use valkyrie_core::Quat;
+use valkyrie_core::WorldPos;
 use valkyrie_ecs::{Component, FieldKind, Log, Query, Random, Schedule, StableId, Text, Time, Without, World};
 use valkyrie_engine::{Game, InStage, Stage};
-use valkyrie_physics::{RigidBody, Velocity};
+use valkyrie_physics::{Hit, Probe, Ray, RigidBody, Velocity};
 use valkyrie_scene::{Raw, Transform, describe};
 use valkyrie_vehicle::{Design, Wheel};
 
@@ -176,6 +178,121 @@ fn vehicle(world: &World, args: &Values) -> valkyrie_core::Result<Vec<Command>> 
         commands.push(Command::Spawn { id: (id == chassis).then_some(taken), components });
     }
     Ok(commands)
+}
+
+/// The most rays or places in one question.
+const MOST_ASKED: usize = 1000;
+
+fn wrong_question(message: impl Into<String>, fix: &str) -> valkyrie_core::Error {
+    valkyrie_core::Error::new("api.bad_argument", message, fix)
+}
+
+fn triple(json: &Json) -> Option<[f64; 3]> {
+    let [x, y, z] = json.as_array()?.as_slice() else { return None };
+    Some([x.as_f64()?, y.as_f64()?, z.as_f64()?])
+}
+
+fn list_of<'a>(args: &'a Json, name: &str) -> valkyrie_core::Result<&'a [Json]> {
+    let list = args[name].as_array().map(Vec::as_slice).unwrap_or_default();
+    if list.len() > MOST_ASKED {
+        return Err(wrong_question(format!("`{name}` has more than {MOST_ASKED} entries"), "ask in parts"));
+    }
+    Ok(list)
+}
+
+fn ray(json: &Json) -> valkyrie_core::Result<Ray> {
+    let fix = "a ray is {\"from\": [x, y, z], \"direction\": [x, y, z], \"distance\": m, \"ignore\": \"id\", \"layers\": bits}; only from is required";
+    let map = json.as_object().ok_or_else(|| wrong_question("a ray must be an object", fix))?;
+    let mut ray = Ray::default();
+    for (key, value) in map {
+        let read = match key.as_str() {
+            "from" => triple(value).map(|[x, y, z]| ray.from = WorldPos::new(x, y, z)),
+            "direction" => triple(value).map(|d| ray.direction = d.map(|x| x as f32)),
+            "distance" => value.as_f64().map(|d| ray.distance = d as f32),
+            "ignore" => value.as_str().and_then(|s| s.parse().ok()).map(|id| ray.ignore = id),
+            "layers" => value.as_u64().and_then(|l| u32::try_from(l).ok()).map(|l| ray.layers = l),
+            _ => None,
+        };
+        read.ok_or_else(|| wrong_question(format!("a ray cannot have this `{key}`"), fix))?;
+    }
+    if !map.contains_key("from") {
+        return Err(wrong_question("a ray needs `from`", fix));
+    }
+    Ok(ray)
+}
+
+fn probe(json: &Json) -> valkyrie_core::Result<Probe> {
+    let size = |v: &Json| v.as_f64().map(|x| x as f32).filter(|x| x.is_finite() && *x > 0.0);
+    let only = json.as_object().filter(|m| m.len() == 1).and_then(|m| m.iter().next());
+    let probe = match only.map(|(kind, value)| (kind.as_str(), value)) {
+        Some(("sphere", radius)) => size(radius).map(|radius| Probe::Sphere { radius }),
+        Some(("box", half)) => (triple(half).map(|h| h.map(|x| x as f32)))
+            .filter(|h| h.iter().all(|x| *x > 0.0))
+            .map(|half| Probe::Box { half }),
+        Some(("capsule", sizes)) => match sizes.as_array().map(Vec::as_slice) {
+            Some([radius, half]) => {
+                size(radius).zip(size(half)).map(|(radius, half_height)| Probe::Capsule { radius, half_height })
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    let fix = "give {\"sphere\": radius}, {\"box\": [half x, y, z]} or {\"capsule\": [radius, half height]}, above 0";
+    probe.ok_or_else(|| wrong_question("that is not a shape", fix))
+}
+
+fn hits(found: Vec<Option<Hit>>) -> Json {
+    let one = |hit: Option<Hit>| {
+        hit.map_or(Json::Null, |h| {
+            json!({"id": h.entity.to_string(), "position": [h.position.x, h.position.y, h.position.z],
+                "normal": h.normal, "distance": h.distance})
+        })
+    };
+    json!({"items": found.into_iter().map(one).collect::<Vec<_>>()})
+}
+
+/// What the physics world can be asked. Each question builds the world as it is now.
+pub fn questions() -> Vec<Question> {
+    const RAYS: (&str, &str, &str) = ("rays", "array", "rays: from, and if wanted direction, distance, ignore, layers");
+    const SHAPE: (&str, &str, &str) =
+        ("shape", "object", "{sphere: r}, {box: [half x, y, z]} or {capsule: [r, half height]}");
+    let rays = |args: &Json| list_of(args, "rays")?.iter().map(ray).collect::<valkyrie_core::Result<Vec<Ray>>>();
+    vec![
+        Question {
+            name: "raycast",
+            purpose: "The first thing each ray meets, or null. Down 100 m unless told otherwise.",
+            args: &[RAYS],
+            answer: Arc::new(move |world, args| Ok(hits(valkyrie_physics::raycasts(world, &rays(args)?)?))),
+        },
+        Question {
+            name: "sweep",
+            purpose: "The first thing a shape meets as it is moved along each ray, or null.",
+            args: &[SHAPE, RAYS],
+            answer: Arc::new(move |world, args| {
+                let shape = probe(&args["shape"])?;
+                Ok(hits(valkyrie_physics::sweeps(world, shape, &rays(args)?)?))
+            }),
+        },
+        Question {
+            name: "overlap",
+            purpose: "The IDs of everything a shape overlaps at each place.",
+            args: &[SHAPE, ("at", "array", "places, each [x, y, z]")],
+            answer: Arc::new(|world, args| {
+                let shape = probe(&args["shape"])?;
+                let at = list_of(args, "at")?
+                    .iter()
+                    .map(|p| {
+                        triple(p)
+                            .map(|[x, y, z]| WorldPos::new(x, y, z))
+                            .ok_or_else(|| wrong_question("a place is [x, y, z]", "give three numbers"))
+                    })
+                    .collect::<valkyrie_core::Result<Vec<_>>>()?;
+                let found = valkyrie_physics::overlaps(world, shape, &at, u32::MAX)?;
+                let ids = |list: Vec<StableId>| list.iter().map(ToString::to_string).collect::<Vec<_>>();
+                Ok(json!({"items": found.into_iter().map(ids).collect::<Vec<_>>()}))
+            }),
+        },
+    ]
 }
 
 /// Where the row of vehicle IDs starts.

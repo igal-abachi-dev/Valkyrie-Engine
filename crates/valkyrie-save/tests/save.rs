@@ -102,6 +102,16 @@ fn json_repair_round_trip() {
     assert_eq!(store().load(&path, "player").unwrap().decode::<Player>().unwrap(), player(99));
 }
 
+#[cfg(not(windows))]
+#[test]
+fn a_machine_key_is_refused_without_dpapi_and_nothing_is_written() {
+    let dir = folder("machine");
+    let refused = Store::machine(&dir.join("machine.key"));
+    assert!(matches!(refused, Err(valkyrie_save::SaveError::Unsupported(_))));
+    assert!(!dir.join("machine.key").exists());
+}
+
+#[cfg(windows)]
 #[test]
 fn machine_key_is_sealed_and_stable() {
     let dir = folder("machine");

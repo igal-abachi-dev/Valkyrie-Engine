@@ -35,7 +35,7 @@ mod session;
 mod tools;
 mod value;
 
-pub use command::{Action, Command, Values};
+pub use command::{Action, Command, Question, Values};
 pub use journal::{ENGINE_VERSION, JOURNAL_FORMAT, Journal};
 pub use query::{Compare, Condition, FieldPath};
 pub use rules::{Check, Failure, Rule};

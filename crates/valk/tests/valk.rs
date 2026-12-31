@@ -504,3 +504,39 @@ fn an_agent_can_make_and_drive_every_vehicle() {
     );
     assert_eq!(wrong["structuredContent"]["errors"][0]["code"], "api.bad_argument", "{wrong}");
 }
+
+#[test]
+fn an_agent_can_ask_the_physics_world_questions() {
+    let dir = folder("questions");
+    let mut mcp = Mcp::start(&dir, &["--scene", &town()]);
+    let block = json!({"op": "spawn", "id": "00000000000000aa", "components": {
+        "Transform": {"position": [50.0, 1.0, 0.0]}, "BoxShape": {"half": [1.0, 1.0, 1.0]}}});
+    assert_eq!(mcp.tool("edit", json!({"commands": [block]}))["isError"], false);
+    let listed = mcp.tool("tools", json!({"search": "ray"}));
+    assert!(listed["structuredContent"]["items"].to_string().contains("raycast"), "{listed}");
+
+    let ask = |mcp: &mut Mcp, name: &str, args: Json| mcp.tool("call", json!({"name": name, "args": args}));
+    let down = json!({"from": [50.0, 10.0, 0.0], "direction": [0.0, -1.0, 0.0]});
+    let miss = json!({"from": [50.0, 10.0, 0.0], "direction": [0.0, 1.0, 0.0]});
+    let found = ask(&mut mcp, "raycast", json!({"rays": [down, miss]}));
+    let items = &found["structuredContent"]["items"];
+    assert_eq!(items[0]["id"], "00000000000000aa", "{found}");
+    assert!((items[0]["distance"].as_f64().unwrap() - 8.0).abs() < 1e-3, "{found}");
+    assert_eq!(items[1], Json::Null, "{found}");
+
+    let swept = ask(&mut mcp, "sweep", json!({"shape": {"sphere": 0.5}, "rays": [down]}));
+    assert!((swept["structuredContent"]["items"][0]["distance"].as_f64().unwrap() - 7.5).abs() < 1e-3, "{swept}");
+    let at = json!([[50.0, 1.0, 0.0], [50.0, 30.0, 0.0]]);
+    let inside = ask(&mut mcp, "overlap", json!({"shape": {"box": [0.1, 0.1, 0.1]}, "at": at}));
+    assert_eq!(inside["structuredContent"]["items"], json!([["00000000000000aa"], []]), "{inside}");
+
+    for (name, args) in [
+        ("raycast", json!({"rays": [{"form": [0, 0, 0]}]})),
+        ("raycast", json!({})),
+        ("sweep", json!({"shape": {"cone": 1}, "rays": []})),
+        ("overlap", json!({"shape": {"sphere": -1}, "at": []})),
+    ] {
+        let refused = ask(&mut mcp, name, args);
+        assert_eq!(refused["structuredContent"]["errors"][0]["code"], "api.bad_argument", "{refused}");
+    }
+}

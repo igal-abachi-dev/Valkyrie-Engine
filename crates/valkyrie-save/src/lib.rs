@@ -8,7 +8,10 @@
 //!  raw_len u32 | stored_len u32 | payload | tag [32]`. The tag covers every byte before it.
 //!
 //! The tag catches damage and casual editing. It does not stop a determined cheater: the key
-//! is on the player's machine.
+//! is on the player's machine. The payload is compressed and signed, not encrypted.
+//!
+//! On Windows the key can also be sealed to the player's account ([`Store::machine`]). Other
+//! systems have no DPAPI: there that call is refused, and saves with a shared key work.
 //!
 //! ```
 //! use valkyrie_save::Store;
@@ -23,6 +26,7 @@
 //! ```
 
 // The only unsafe code here: three Windows calls, each with its reason.
+#[cfg(windows)]
 #[allow(unsafe_code)]
 mod windows;
 
@@ -61,8 +65,10 @@ pub enum SaveError {
     Encode(String),
     /// The payload does not match the type asked for.
     Decode(String),
-    /// Windows refused to read or write.
+    /// The system refused to read or write.
     Io(io::Error),
+    /// This system cannot do what was asked. Nothing was written.
+    Unsupported(&'static str),
 }
 
 impl std::fmt::Display for SaveError {
@@ -124,8 +130,17 @@ impl Store {
         Store { key }
     }
 
+    /// Windows only. Elsewhere it returns [`SaveError::Unsupported`] and makes no file, rather
+    /// than keep the key unsealed.
+    #[cfg(not(windows))]
+    pub fn machine(key_file: &Path) -> Result<Self, SaveError> {
+        let _ = key_file;
+        Err(SaveError::Unsupported("Store::machine seals its key with DPAPI, which needs Windows; use Store::shared"))
+    }
+
     /// A random key for this Windows user, kept in `key_file` under DPAPI: saves made here
     /// do not load elsewhere. An unreadable key file is an error, never silently replaced.
+    #[cfg(windows)]
     pub fn machine(key_file: &Path) -> Result<Self, SaveError> {
         if let Some(dir) = key_file.parent() {
             fs::create_dir_all(dir)?;
@@ -256,13 +271,13 @@ impl Store {
                     if fs::hard_link(path, &keep).is_err() {
                         fs::copy(path, &keep)?;
                     }
-                    windows::replace(&keep, &beside(path, "bak"))?;
+                    replace(&keep, &beside(path, "bak"))?;
                 }
-                Ok(_) => windows::replace(path, &beside(path, "damaged"))?,
+                Ok(_) => replace(path, &beside(path, "damaged"))?,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
                 Err(e) => return Err(e.into()),
             }
-            windows::replace(&tmp, path)?;
+            replace(&tmp, path)?;
             remove_leftovers(path);
             Ok(())
         })();
@@ -282,6 +297,17 @@ impl Store {
         let value: serde_json::Value = serde_json::from_str(json).map_err(|e| SaveError::Decode(e.to_string()))?;
         self.save(path, kind, schema, &value)
     }
+}
+
+#[cfg(windows)]
+use windows::replace;
+
+/// Renames over the destination and returns once the change is on disk.
+#[cfg(not(windows))]
+fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to)?;
+    let dir = to.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    fs::File::open(dir)?.sync_all()
 }
 
 /// Temporary files of a game that was killed while saving, once they are ten minutes old.

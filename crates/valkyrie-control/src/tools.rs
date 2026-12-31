@@ -1,7 +1,7 @@
 //! The one list of tools. The command line and MCP are two ways to call these, so nothing is
 //! possible in one and not the other.
 
-use crate::command::Command;
+use crate::command::{Command, Question};
 use crate::observe;
 use crate::query::Select;
 use crate::rules::{Failure, Rule};
@@ -378,8 +378,14 @@ pub fn call(
     args: &Json,
     around: &mut Around<'_>,
 ) -> Result<Json, Vec<Error>> {
+    if !TOOLS.iter().any(|d| d.name == name)
+        && let Some(question) = session.questions().iter().find(|q| q.name == name).cloned()
+    {
+        return ask(session, caller, &question, args);
+    }
     let def = TOOLS.iter().find(|d| d.name == name).ok_or_else(|| {
-        let close = valkyrie_ecs::nearest(name, TOOLS.iter().map(|d| d.name));
+        let names = TOOLS.iter().map(|d| d.name).chain(session.questions().iter().map(|q| q.name));
+        let close = valkyrie_ecs::nearest(name, names);
         let fix = close.map_or_else(|| "list them with tools".into(), |c| format!("did you mean `{c}`?"));
         vec![Error::new("api.no_such_tool", format!("there is no tool `{name}`"), fix)]
     })?;
@@ -404,6 +410,55 @@ pub fn call(
         errors
     })?;
     Ok(if def.paged { page(answer, args).map_err(|e| vec![e])? } else { answer })
+}
+
+/// Answers one of the game's questions.
+fn ask(session: &Session, caller: &Caller, question: &Question, args: &Json) -> Result<Json, Vec<Error>> {
+    let name = question.name;
+    if !caller.rights.read {
+        let message = format!("`{}` may not use `{name}`", caller.name);
+        return Err(vec![Error::new("api.not_allowed", message, "connect with that right")]);
+    }
+    let map = args.as_object().ok_or_else(|| vec![bad("arguments must be an object", "give {}")])?;
+    for (key, value) in map {
+        if (key == "limit" && value.is_u64()) || (key == "cursor" && value.is_string()) {
+            continue;
+        }
+        let names: Vec<&str> = question.args.iter().map(|a| a.0).collect();
+        let Some(&(_, kind, about)) = question.args.iter().find(|a| a.0 == key.as_str()) else {
+            let message = format!("`{name}` has no argument `{key}`");
+            return Err(vec![bad(message, format!("use {}", names.join(", ")))]);
+        };
+        let fits = match kind {
+            "array" => value.is_array(),
+            "object" => value.is_object(),
+            "number" => value.is_number(),
+            "boolean" => value.is_boolean(),
+            _ => value.is_string(),
+        };
+        if !fits {
+            return Err(vec![bad(format!("`{key}` of `{name}` must be of type {kind}"), about)]);
+        }
+    }
+    if let Some(&(missing, _, about)) = question.args.iter().find(|a| !map.contains_key(a.0)) {
+        return Err(vec![bad(format!("`{name}` needs `{missing}`"), about)]);
+    }
+    let mut own = args.clone();
+    own.as_object_mut().expect("checked").retain(|key, _| question.args.iter().any(|a| a.0 == key.as_str()));
+    let answer = (question.answer)(session.world(), &own).map_err(|e| vec![e])?;
+    page(answer, args).map_err(|e| vec![e])
+}
+
+/// What the game's questions look like in the list of tools.
+fn question_info(question: &Question) -> ToolInfo {
+    let mut properties = Map::new();
+    for &(name, kind, about) in question.args {
+        properties.insert(name.into(), json!({"type": kind, "description": about}));
+    }
+    let required: Vec<&str> = question.args.iter().map(|a| a.0).collect();
+    let input =
+        json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false});
+    ToolInfo { name: question.name, purpose: question.purpose, right: Right::Read, core: false, input }
 }
 
 /// Cuts `items` to one page and says how to get the rest.
@@ -682,7 +737,8 @@ fn run(
         }
         "tools" => {
             let words: Vec<String> = text("search").to_lowercase().split_whitespace().map(String::from).collect();
-            let found = tools().into_iter().filter(|t| match args["name"].as_str() {
+            let asked = session.questions().iter().map(question_info);
+            let found = tools().into_iter().chain(asked).filter(|t| match args["name"].as_str() {
                 Some(name) => t.name == name,
                 None => {
                     let about = format!("{} {}", t.name, t.purpose).to_lowercase();

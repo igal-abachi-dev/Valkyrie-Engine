@@ -103,6 +103,40 @@ impl std::fmt::Debug for Action {
     }
 }
 
+/// Something a game can be asked that the plain tools cannot answer, such as what a ray hits.
+/// It only reads the World. `tools` lists it and `call` runs it.
+///
+/// ```
+/// use std::sync::Arc;
+/// use valkyrie_control::Question;
+///
+/// let count = Question {
+///     name: "count",
+///     purpose: "How many entities there are.",
+///     args: &[],
+///     answer: Arc::new(|world, _| Ok(serde_json::json!({"entities": world.len()}))),
+/// };
+/// assert_eq!(count.name, "count");
+/// ```
+#[derive(Clone)]
+pub struct Question {
+    /// Its name; not that of a tool.
+    pub name: &'static str,
+    /// What it answers, in one line.
+    pub purpose: &'static str,
+    /// Its arguments: name, JSON type (`array`, `object`, `number`, `string` or `boolean`) and
+    /// meaning. All are required.
+    pub args: &'static [(&'static str, &'static str, &'static str)],
+    /// Answers. A list under `items` is returned a page at a time.
+    pub answer: Arc<dyn Fn(&World, &Json) -> Result<Json> + Send + Sync>,
+}
+
+impl std::fmt::Debug for Question {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Question({})", self.name)
+    }
+}
+
 fn bad(message: impl Into<String>, fix: impl Into<String>) -> Error {
     Error::new("api.bad_command", message, fix)
 }
