@@ -871,7 +871,16 @@ Ryzen 9 5900X, processor 12 to 24% busy, so not fully idle. Release build.
 | A system with no entities | 0.17 to 0.22 ms | 0.045 ms | |
 | One column read, one written, 10,000 entities | 0.67 ms | 0.55 ms | 0.1 ms (M4-04) |
 
-**The target is not met.** Making and dropping a fresh instance is most of an empty call, and on eight threads the calls slow each other down, probably in Windows's memory calls. Wasmtime's pool of instances and a smaller memory reservation did not help (the pool was slower). In an instance kept from the last call, the same work took 130 to 200 µs for a system with 20 bytes an entity. Meeting 0.1 ms needs instances that are kept and reset between calls, which changes the boundary (M4-01, not yet accepted) and needs care so that nothing is carried over. Not built.
+**The target is not met.** Making and dropping a fresh instance is most of an empty call, and on eight threads the calls slow each other down, probably in Windows's memory calls. Wasmtime's pool of instances and a smaller memory reservation did not help (the pool was slower). In an instance kept from the last call, the same work took 130 to 200 µs for a system with 20 bytes an entity. Meeting 0.1 ms needs instances that are kept and reset between calls, which changes the boundary and needs care so that nothing is carried over. Not built.
+
+**Later the same day: writing the results back was a quarter of the call.** A component that the game itself declares is stored by the engine as rows of bytes, and every row written was turned into a value to see that it was one, with an allocation for each array. Only booleans can be anything but a value, so numbers are now copied, and a component of one field in one block. Five runs of each build, one after the other, 8 threads, processor 2% busy at the start:
+
+| 10,000 entities, one column read, one written | Before | After |
+|---|---|---|
+| Typical (median of five runs) | 0.58 ms | 0.43 ms |
+| Slowest 1% | 0.84 ms | 0.61 ms |
+
+The empty system stayed at 0.12 to 0.14 ms. One thread was not measured again. Timers around each step (one run, so only a guide) gave about 230 µs for the game code itself, which includes the first touch of its new memory, 140 µs to make and drop the instance, 70 µs to copy the data in and 55 µs to build the input and read the answer. So a kept instance would take the empty part down, but the data still has to cross, and 0.1 ms is not in reach of this boundary.
 
 ## Processor and graphics card side by side (M5-06, 31 December 2026)
 

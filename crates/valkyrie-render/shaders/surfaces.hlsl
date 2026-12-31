@@ -187,7 +187,8 @@ void surfaces(uint3 id : SV_DispatchThreadID)
             float3 down = (dpdy * dx.x - dpdx * dy.x) / det;
             tangent -= face * dot(face, tangent);
             down -= face * dot(face, down);
-            if (dot(tangent, tangent) > 0 && dot(down, down) > 0)
+            // Coordinates that hardly grow give a direction made of rounding errors.
+            if (dot(tangent, tangent) > 1e-12 && dot(down, down) > 1e-12)
                 normal = normalize(normalize(tangent) * n.x + normalize(down) * n.y + face * max(n.z, 0.05));
         }
     }

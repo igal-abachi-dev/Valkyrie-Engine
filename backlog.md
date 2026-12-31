@@ -40,12 +40,12 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | Done |
 | **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | Done |
 | **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | Done |
-| **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 14 | 64 | In progress |
-| **M4** Game code | Agents write a small game that runs without graphics. | Critical | M3 | 16 | 52 | In progress |
-| **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 47 | In progress |
-| **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 23 | 73 | In progress |
+| **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 14 | 65 | In progress |
+| **M4** Game code | Agents write a small game that runs without graphics. | Critical | M3 | 16 | 53 | In progress |
+| **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 48 | In progress |
+| **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 23 | 74 | In progress |
 | **M7** Assets and streaming | Get art in quickly and cross the city without stalls. | High | M5 | 9 | 36 | To do |
-| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 10 | 39 | To do |
+| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 10 | 40 | To do |
 | **M9** Game systems | The parts every game needs, side by side. Each starts with one short test that can still change the choice. | Medium | M8 | 11 | 50 | To do |
 | **M10** Networking | Four players in the city over a real connection. | Medium | M8 | 7 | 23 | To do |
 | **M11** Scale and hardware | More cards, more destruction, higher settings. | Medium | M8 | 6 | 19 | To do |
@@ -1046,8 +1046,9 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 |---|---|---|---|---|
 | M3-15.1 | Copy 10,000 moving bodies in under 0.3 ms. Now 1.06 ms: 0.43 reading from PhysX, 0.32 writing to the World, 0.12 noting what was written. All on one thread. | High | - | To do |
 | M3-15.2 | 5,000 bodies within 7.8 ms on 8 threads. Ours is about 0.6 ms of the total. | High | M3-15.1 | To do |
-| M3-15.3 | Cast a batch of rays on several threads: 10,000 take 35 ms on one. | Medium | - | To do |
+| M3-15.3 | Cast a batch of rays on several threads: 10,000 take 35 ms on one. Each hit is asked twice, to settle exact ties; keep the rule. | Medium | - | To do |
 | M3-15.4 | Crowds: 1,000 characters take 17.6 ms (100 take 0.8 ms). Move them side by side, or use something cheaper than controllers. | Medium | - | To do |
+| M3-15.5 | A building nobody touches costs about nothing: now 0.51 ms a tick, and one fast body anywhere reads every shape. Look only near what moves. | Medium | - | To do |
 
 **Done when:**
 
@@ -1166,8 +1167,9 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | M4-04.3 | Run independent game systems side by side, each with its own instance. | High | M4-04.2 | Done |
 | M4-04.4 | Time and memory per script in the timings tools. | High | M4-04.2 | Done |
 | M4-04.5 | Rules that must never break (M2-06) can also be functions in game code. | Medium | M4-04.1 | Done |
+| M4-04.6 | Keep a module's instance between calls and reset it. Needs a fixed heap in the game SDK (memory never shrinks), a reset of memory and globals, and a test that kept and new give the same hashes. | Medium | M4-04.2 | To do |
 
-**Result:** The speed line is **not met**: one simple system over 10,000 entities takes about 0.67 ms on 8 threads and 0.55 ms on 1 (`spikes.md`). Every call makes a fresh instance; keeping instances would change the boundary and needs a decision.
+**Result:** The speed line is **not met**: one simple system over 10,000 entities takes 0.43 ms typical and 0.61 ms for the slowest 1% on 8 threads (`spikes.md`). Writing the results back was made faster; what is left is the game code itself, a new instance for every call and copying the data across.
 
 **Done when:**
 
@@ -1531,6 +1533,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | M5-06.2 | Draw a blend of the last two published states while the next tick runs. | Critical | M5-06.1 | Done |
 | M5-06.3 | Measure time from frame to frame, and the delay from input to picture. | Critical | M5-06.2 | Done |
 | M5-06.4 | Even pacing, and correct behaviour when either side is late. | High | M5-06.3 | Done |
+| M5-06.5 | Shorter delay from key to picture (now 40 to 114 ms): try one frame queued, not two, and blending less far behind; read input as late as possible. Measure each. | High | M5-06.3 | To do |
 
 **Done when:**
 
@@ -1822,7 +1825,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-08.1 | Cut-out textures in the visibility buffer and in shadow rays. Measure the cost of a street with trees. | High | - | To do |
+| M6-08.1 | Cut-out textures in the visibility buffer and in shadow rays. Every ray query then needs its loop and an alpha test. Measure the cost of a street with trees. | High | - | To do |
 | M6-08.2 | Transparent surfaces with light and shadow, sorted correctly. | High | - | To do |
 | M6-08.3 | Glass that reflects and tints. | Medium | M6-08.2 | To do |
 
@@ -1847,6 +1850,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 | M6-09.3 | Share rays that would give the same answer. | Medium | M6-09.1 | To do |
 | M6-09.4 | Keep a cache of light on surfaces for later bounces. Only if the first two are not enough. | Medium | M6-09.1 | To do |
 | M6-09.5 | For each: time saved, difference in the picture, keep or drop. Write it down. | High | M6-09.1, M6-09.2 | To do |
+| M6-09.6 | Measure the foam ray under every water pixel and the 5 by 5 shadow smoothing. Try no ray far off, where foam cannot be seen, and a 3 by 3 filter. | Medium | - | To do |
 
 **Done when:**
 
@@ -2482,6 +2486,7 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 | M8-09.1 | Tasks with hidden checks: widen a street and plant trees, add a drivable car, fix a broken script. | High | - | To do |
 | M8-09.2 | Run fresh agents, after your yes, and record success, tries, time and tokens. | High | M8-09.1 | To do |
 | M8-09.3 | Fix what stopped them. | High | M8-09.2 | To do |
+| M8-09.4 | One command that sets fields on every entity a query finds, so an agent need not list hundreds. | Medium | - | To do |
 
 **Done when:**
 
