@@ -1,4 +1,4 @@
-//! `cargo xtask tasks`: give each of ten tasks to a fresh agent that has never seen the engine,
+//! `cargo xtask tasks`: give each task to a fresh agent that has never seen the engine,
 //! in a folder without its source, and check the result.
 
 mod set;

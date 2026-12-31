@@ -1,7 +1,7 @@
 //! Characters: moved by their own rules before the step, against the scene as the last step
 //! left it.
 
-use crate::components::{Character, CharacterControl, CharacterState};
+use crate::components::{Character, CharacterControl, CharacterMotion, CharacterState};
 use crate::ffi;
 use crate::sync::{Cache, Places, world_position};
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,19 +35,28 @@ struct Wanted {
     character: Character,
     control: CharacterControl,
     state: CharacterState,
+    motion: CharacterMotion,
     position: [f64; 3],
 }
 
 pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, seconds: f32) -> Result<()> {
     let mut wanted: Vec<Wanted> = Vec::new();
     world
-        .query::<(StableId, &Transform, &Character, Option<&CharacterControl>, Option<&CharacterState>)>()?
-        .for_each_page(|(ids, at, characters, controls, states)| {
+        .query::<(
+            StableId,
+            &Transform,
+            &Character,
+            Option<&CharacterControl>,
+            Option<&CharacterState>,
+            Option<&CharacterMotion>,
+        )>()?
+        .for_each_page(|(ids, at, characters, controls, states, motions)| {
             wanted.extend((0..ids.len()).map(|row| Wanted {
                 id: ids[row],
                 character: characters[row],
                 control: controls.as_ref().map_or_else(CharacterControl::default, |c| c[row]),
                 state: states.as_ref().map_or_else(CharacterState::default, |s| s[row]),
+                motion: motions.as_ref().map_or_else(CharacterMotion::default, |m| m[row]),
                 position: at[row].position,
             }));
         });
@@ -61,7 +70,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
     for w in wanted {
         let c = w.character;
         let numbers = [c.radius, c.half_height, c.step_height, c.slope_limit, c.gravity];
-        let input = w.control.walk.iter().chain([&w.control.jump, &w.state.rise]);
+        let input = w.control.walk.iter().chain(&w.motion.velocity).chain([&w.control.jump, &w.state.rise]);
         if !numbers.iter().chain(&c.up).chain(input).all(|x| x.is_finite()) || !(c.radius > 0.0 && c.half_height > 0.0)
         {
             let fix = "set Character and CharacterControl to real numbers, with sizes above 0";
@@ -101,14 +110,20 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
         }
 
         let mut rise = w.state.rise;
-        let jumping = w.state.grounded && w.control.jump > 0.0;
-        if jumping {
-            rise = w.control.jump;
-        }
-        rise -= c.gravity * seconds;
-        let along = Vec3::from(w.control.walk).dot(Vec3::from(up));
-        let displacement =
-            std::array::from_fn(|i| (w.control.walk[i] - up[i] * along) * seconds + up[i] * rise * seconds);
+        let driven = w.motion.active;
+        let jumping = !driven && w.state.grounded && w.control.jump > 0.0;
+        let displacement = if driven {
+            rise = Vec3::from(w.motion.velocity).dot(Vec3::from(up));
+            w.motion.velocity.map(|v| v * seconds)
+        } else {
+            if jumping {
+                rise = w.control.jump;
+            }
+            rise -= c.gravity * seconds;
+            let along = Vec3::from(w.control.walk).dot(Vec3::from(up));
+            std::array::from_fn(|i| (w.control.walk[i] - up[i] * along) * seconds + up[i] * rise * seconds)
+        };
+        let before = tracked.position;
         let moved = area.scene.move_character(tracked.handle, displacement, seconds);
         let grounded = moved.grounded != 0 && !jumping;
         if grounded && rise < 0.0 {
@@ -130,8 +145,12 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
             ceiling: moved.ceiling != 0,
             wall: moved.sides != 0,
             standing_on: StableId::new(moved.standing_on),
+            velocity: std::array::from_fn(|i| ((position[i] - before[i]) / f64::from(seconds)) as f32),
         };
         world.insert(entity, state)?;
+        if driven && let Some(motion) = world.get_mut::<CharacterMotion>(entity) {
+            motion.active = false;
+        }
         if jumping && let Some(control) = world.get_mut::<CharacterControl>(entity) {
             control.jump = 0.0;
         }

@@ -832,6 +832,7 @@ pub(crate) fn register_components(world: &mut World) -> Result<()> {
     add::<MassProperties>(world)?;
     add::<Character>(world)?;
     add::<CharacterControl>(world)?;
+    add::<CharacterMotion>(world)?;
     add::<CharacterState>(world)?;
     add::<BoxShape>(world)?;
     add::<SphereShape>(world)?;

@@ -12,7 +12,8 @@ at run time, and every change can be undone.
 | Find a bug | [find-a-bug.md](find-a-bug.md) |
 
 Reference: [components](../reference/components.md), [tools](../reference/tools.md),
-[error codes](../reference/errors.md).
+[error codes](../reference/errors.md),
+[vehicles](../reference/vehicles.md) (making and driving them, with measured figures).
 
 ## Two ways in
 

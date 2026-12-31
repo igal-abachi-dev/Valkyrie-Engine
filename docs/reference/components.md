@@ -169,9 +169,9 @@ The joint turns around its axis, like a door or a wheel. Version 1.
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
-| `lower` | F32 | rad |  | Smallest angle. Equal to or above `upper`, the hinge turns freely. |
+| `lower` | F32 | rad |  | Smallest angle of the first body from rest. Equal to or above `upper`, the hinge turns freely. |
 | `upper` | F32 | rad |  | Largest angle. |
-| `motor_speed` | F32 | rad/s |  | Speed a motor drives it at. |
+| `motor_speed` | F32 | rad/s |  | Speed a motor turns the first body at. |
 | `motor_torque` | F32 | N*m | 0.0 to  | Strength of the motor; 0 for no motor. |
 
 ## HullShape
@@ -309,9 +309,9 @@ The joint slides along its axis. Version 1.
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
-| `lower` | F32 | m |  | Smallest way along the axis. Equal to or above `upper`, it slides freely. |
+| `lower` | F32 | m |  | Smallest way of the first body along the axis. Equal to or above `upper`, it slides freely. |
 | `upper` | F32 | m |  | Largest way along the axis. |
-| `motor_speed` | F32 | m/s |  | Speed a motor drives it at. |
+| `motor_speed` | F32 | m/s |  | Speed a motor moves the first body at. |
 | `motor_force` | F32 | N | 0.0 to  | Strength of the motor; 0 for no motor. |
 
 ## SphereShape

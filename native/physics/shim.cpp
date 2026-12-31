@@ -471,7 +471,9 @@ int32_t vp_add_joint(vp_scene* s, const vp_joint* d) {
         joint = PxFixedJointCreate(*g_physics, first, a, second, b);
         break;
     case VP_HINGE: {
-        PxRevoluteJoint* hinge = PxRevoluteJointCreate(*g_physics, first, a, second, b);
+        // PhysX measures limits and motors of its second actor against its first, and the World
+        // means the first body against the second, or against the world.
+        PxRevoluteJoint* hinge = PxRevoluteJointCreate(*g_physics, second, b, first, a);
         if (!hinge) break;
         if (d->lower < d->upper) {
             hinge->setLimit(PxJointAngularLimitPair(d->lower, d->upper));
@@ -486,7 +488,7 @@ int32_t vp_add_joint(vp_scene* s, const vp_joint* d) {
         break;
     }
     case VP_SLIDER: {
-        PxD6Joint* slider = PxD6JointCreate(*g_physics, first, a, second, b);
+        PxD6Joint* slider = PxD6JointCreate(*g_physics, second, b, first, a);
         if (!slider) break;
         if (d->lower < d->upper) {
             slider->setMotion(PxD6Axis::eX, PxD6Motion::eLIMITED);
@@ -904,6 +906,8 @@ int32_t vp_add_character(vp_scene* s, uint64_t key, const vp_character* d, const
     desc.position = PxExtendedVec3(position[0], position[1], position[2]);
     desc.upDirection = vec(d->up).getNormalized();
     desc.stepOffset = d->step_height;
+    // The gap it keeps to what it touches. PhysX's own 10 cm makes a character hover.
+    desc.contactOffset = 0.03f;
     desc.slopeLimit = std::cos(d->slope_limit);
     desc.material = s->material(0.6f, 0.1f);
     desc.reportCallback = &s->push;

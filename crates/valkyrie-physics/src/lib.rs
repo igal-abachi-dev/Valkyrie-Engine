@@ -45,6 +45,7 @@
 // Unsafe code calls PhysX through `ffi`; each use says why it is sound.
 #![allow(unsafe_code)]
 
+pub mod camera;
 mod character;
 mod components;
 mod drive;
@@ -54,9 +55,10 @@ mod joints;
 mod query;
 mod scene;
 mod sync;
+pub mod traversal;
 
 pub use components::{
-    BoxShape, CapsuleShape, Character, CharacterControl, CharacterState, CollisionLayers, GravityArea,
+    BoxShape, CapsuleShape, Character, CharacterControl, CharacterMotion, CharacterState, CollisionLayers, GravityArea,
     HeightFieldShape, HullShape, Impulse, MassProperties, MeshShape, PhysicsArea, RigidBody, Sleep, SphereShape,
     Surface, Trigger, Velocity,
 };

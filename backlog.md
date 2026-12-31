@@ -898,13 +898,13 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | M3-09.4 | Fix the flicker at the rev limiter on hills. | Medium | M3-09.1 | To do |
 | M3-09.5 | Drive over real road meshes: seams between triangles, kerbs, slopes. Wheels must not catch on seams. | High | M3-09.1 | To do |
 | M3-09.6 | Check the agent's four reports: car turns wide, weak braking in low gear, motorcycle spins at about 30 m/s, no published figures. | Medium | M3-09.1 | To do |
-| M3-09.7 | Bring the fixed model back towards the spike's numbers without the flicker coming back: first the cars' shift points (0 to 100 km/h is 10.3 s, was 8.55 s). | Medium | M3-09.4 | To do |
 
 **Done when:**
 
 - Driving results stay within 2% of the numbers recorded in the tests. They were the spike's table until the flicker was
   fixed (decided by the person, 31 December 2026); the lines that moved say what the spike had.
 - 200 cars take no longer than in the spike (0.84 ms on 8 threads), within the known spread.
+  Not met: the physics systems take 1.19 ms (tick 1.76 ms). M3-14 carries it.
 
 ### M3-10 Vehicle controls that cannot be misread
 
@@ -999,6 +999,28 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 - 5,000 bodies take at most 7.8 ms on 8 threads, and the slowest 1% beat 16 ms.
 - All hashes match.
+
+### M3-14 Vehicles: speed, braking in low gear and the spike's numbers
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Medium | To do | M | `valkyrie-vehicle` | M3-09 | Automatic | - |
+
+**What:** What M3-09 found and did not finish.
+
+**Watch out:** The flicker at the rev limiter must not come back while the numbers are moved.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M3-14.1 | 200 cars in at most 0.84 ms on 8 threads (1.19 ms at M3-09). The spike worked on its own arrays; the engine reads and writes the World. | High | - | To do |
+| M3-14.2 | Braking from low speed: a car at 10 m/s stops at 6.2 m/s2 on average, against 8.1 from 30. Wheels switch between stopped and spinning while the engine drives them through the clutch, as in Jolt's model. | Medium | - | To do |
+| M3-14.3 | Bring the fixed model back towards the spike's numbers without the flicker coming back: first the cars' shift points (0 to 100 km/h is 10.3 s, was 8.55 s). | Medium | - | To do |
+
+**Done when:**
+
+- The 200-car benchmark meets 0.84 ms, or the reason it cannot is written down.
+- Braking from 10 and from 30 m/s is within 10% of each other.
+- The driving numbers that move are recorded, with the old ones.
 
 ## M4. Game code
 

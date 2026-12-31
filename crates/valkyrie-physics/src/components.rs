@@ -258,8 +258,9 @@ pub struct PhysicsArea {
 }
 
 /// A person or creature that walks: a capsule that slides along walls, climbs low steps and
-/// stands on moving things. Its `Transform` is the middle of the capsule. It is not a
-/// `RigidBody` and has no shape component.
+/// stands on moving things. Its `Transform` is the middle of the capsule, which rests
+/// `half_height + radius` and a 3 cm gap above the ground. It is not a `RigidBody` and has no
+/// shape component.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
 pub struct Character {
     /// Of the capsule.
@@ -306,6 +307,17 @@ pub struct CharacterControl {
     pub jump: f32,
 }
 
+/// Moves a character in place of walking, jumping and gravity, for one tick: physics clears
+/// `active` once it has moved. Moves such as swinging set it anew every tick.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct CharacterMotion {
+    /// Use `velocity` at the next step.
+    pub active: bool,
+    /// The whole velocity, gravity included. Walls still stop it.
+    #[field(units = "m/s")]
+    pub velocity: [f32; 3],
+}
+
 /// What a character is doing. Physics writes it.
 #[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
 pub struct CharacterState {
@@ -320,4 +332,7 @@ pub struct CharacterState {
     pub wall: bool,
     /// What it stands on.
     pub standing_on: StableId,
+    /// How it moved in the last step, after walls and platforms had their say.
+    #[field(units = "m/s")]
+    pub velocity: [f32; 3],
 }

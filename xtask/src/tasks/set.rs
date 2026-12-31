@@ -1,4 +1,4 @@
-//! The ten tasks: what each starts with, how its result is checked, and one solution that
+//! The tasks: what each starts with, how its result is checked, and one solution that
 //! proves the check can be passed. Agents never see this file.
 
 use serde_json::{Value as Json, json};
@@ -576,6 +576,85 @@ fn survey_solve(tool: &Valk) -> Outcome {
     tool.write("answer.json", &answer.to_string())
 }
 
+// 11: make three vehicles and drive them (M3-10).
+
+fn drive_setup(tool: &Valk) -> Outcome {
+    let ground =
+        entity(0x1, &[name_line("ground"), "BoxShape.half = [300.0, 1.0, 300.0]".into(), place(0.0, -1.0, 0.0)]);
+    tool.scene("town.valk", &[ground])
+}
+
+/// The numbers of a field of a saved entity, such as `[1.0, 0.0, 2.0]`.
+fn numbers(lines: &[String], field: &str, missing: &[f64]) -> Vec<f64> {
+    let Some(value) = lines.iter().find_map(|l| l.strip_prefix(field)?.strip_prefix(" = ")) else {
+        return missing.to_vec();
+    };
+    value.trim_matches(['[', ']']).split(',').filter_map(|n| n.trim().parse().ok()).collect()
+}
+
+fn drive_check(tool: &Valk) -> Outcome {
+    let blocks = tool.blocks("answer.valk")?;
+    let vehicles: Vec<&Vec<String>> =
+        blocks.values().filter(|lines| lines.iter().any(|l| l.starts_with("Vehicle."))).collect();
+    let of = |kind: f64, name: &str| {
+        let found: Vec<_> = vehicles.iter().filter(|l| numbers(l, "Vehicle.kind", &[0.0]) == [kind]).collect();
+        match found[..] {
+            [one] => Ok(*one),
+            _ => Err(format!("there are {} of the {name}, wanted 1", found.len())),
+        }
+    };
+    let place = |l: &[String]| numbers(l, "Transform.position", &[0.0; 3]);
+    let speed = |l: &[String]| numbers(l, "Velocity.linear", &[0.0; 3]).iter().map(|v| v * v).sum::<f64>().sqrt();
+    // Where the vehicle's forward and up point.
+    let turned = |l: &[String]| {
+        let q = numbers(l, "Transform.rotation", &[0.0, 0.0, 0.0, 1.0]);
+        let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
+        let heading = (2.0 * (x * z + w * y)).atan2(1.0 - 2.0 * (x * x + y * y)).to_degrees();
+        (heading, 1.0 - 2.0 * (x * x + z * z))
+    };
+
+    let car = of(0.0, "car")?;
+    let at = place(car);
+    if at[2] < 40.0 || at[0].abs() > 3.0 || speed(car) > 0.5 {
+        return Err(format!("the car is at {at:?} at {:.1} m/s", speed(car)));
+    }
+    let bike = of(1.0, "motorcycle")?;
+    let (at, up) = (place(bike), turned(bike).1);
+    if at[2] < 40.0 || (at[0] - 20.0).abs() > 5.0 || up < 0.9 {
+        return Err(format!("the motorcycle is at {at:?} with {up:.2} of its up still up"));
+    }
+    let tank = of(2.0, "tank")?;
+    let (at, heading) = (place(tank), turned(tank).0);
+    let moved = (at[0] - 40.0).hypot(at[2]);
+    if moved > 3.0 || (heading - 90.0).abs() > 10.0 || speed(tank) > 0.5 {
+        return Err(format!("the tank moved {moved:.1} m, heads {heading:.0} degrees at {:.1} m/s", speed(tank)));
+    }
+    Ok(())
+}
+
+fn drive_solve(tool: &Valk) -> Outcome {
+    let make = |kind: &str, x: u32| {
+        let args = json!({"kind": kind, "x": x, "y": 0.7, "z": 0, "heading": 0});
+        json!({"op": "call", "name": "vehicle", "args": args})
+    };
+    let set = |n: u64, field: &str, value: Json| json!({"op": "set", "id": hex(0x7665_6869_636c_0000 + n), "field": format!("VehicleInput.{field}"), "value": value});
+    let edit = |commands: Vec<Json>| json!({"tool": "edit", "args": {"commands": commands}});
+    let step = |ticks: u32| json!({"tool": "step", "args": {"ticks": ticks}});
+    let turns = json!([
+        edit(vec![make("car", 0), make("motorcycle", 20), make("tank", 40)]),
+        step(30),
+        edit(vec![set(1, "throttle", json!(1.0)), set(2, "throttle", json!(0.4)),
+            set(3, "left_track", json!(-1.0)), set(3, "right_track", json!(1.0))]),
+        step(68),
+        edit(vec![set(3, "left_track", json!(0.0)), set(3, "right_track", json!(0.0)), set(3, "brake", json!(1.0))]),
+        step(280),
+        edit(vec![set(1, "throttle", json!(0.0)), set(1, "brake", json!(1.0)), set(2, "throttle", json!(0.0))]),
+        step(360),
+        {"tool": "scene_save", "args": {"path": "answer.valk"}},
+    ]);
+    tool.play("town.valk", &turns).map(drop)
+}
+
 macro_rules! task {
     ($name:literal, $setup:ident, $check:ident, $solve:ident) => {
         Task { name: $name, setup: $setup, check: $check, solve: $solve }
@@ -593,4 +672,5 @@ pub const TASKS: &[Task] = &[
     task!("08-park", park_setup, park_check, park_solve),
     task!("09-load", load_setup, load_check, load_solve),
     task!("10-survey", survey_setup, survey_check, survey_solve),
+    task!("11-drive", drive_setup, drive_check, drive_solve),
 ];

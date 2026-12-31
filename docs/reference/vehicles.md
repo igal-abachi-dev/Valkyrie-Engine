@@ -69,3 +69,5 @@ Written by the test `valkyrie-vehicle/tests/presets.rs`: the figures are measure
 - Stops from 36 km/h in 3.0 m.
 - Turning on the spot (`1`, `-1`): 177 deg/s, radius 0.0 m.
 - Turning gently (`1`, `0.5`): 85 deg/s, radius 5.1 m.
+- Standing, it turns only with opposite values of 0.6 or more: smaller ones do nothing.
+- Standing, one track alone does not move it: use opposite values.

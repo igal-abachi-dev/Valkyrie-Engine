@@ -280,6 +280,19 @@ One run each. For scale, Jolt and PhysX take 7 to 10 ms on the same scene.
   because it now shifts where it was told to.
 - **Limits of the test:** flat ground, boxes and ramps. Not yet driven by a person or on real road meshes.
 
+**In the engine (M3-09, 31 December 2026).** The module is `valkyrie-vehicle`, on the engine's PhysX layer, state in components.
+
+- **Road meshes:** ray, sphere and cylinder casts over triangle seams, against a box floor as the baseline, and height fields.
+  PhysX's convex-core cylinder swept against a triangle mesh found it only now and then, so triangles are swept with a
+  48-sided prism, and the normal is taken from the triangle.
+- **200 cars**, five runs, 8 threads, 5900X: physics systems 1.19 ms (slowest 1% 1.81), tick 1.76 ms (2.44); 1 thread 2.33 ms
+  (3.58). The spike's binary, run again the same day, took about 0.84 ms on 8 threads. Parked: physics 0.38 ms. Not accepted
+  as a reference.
+- **The agent's four reports from section 11.** "Turns wide": not a fault, 5.4 m at 1 m/s against 5.2 by geometry, and it
+  understeers with speed. "Weak braking in low gear": true, 6.21 m/s2 from 10 m/s against 8.09 from 30, open. "The
+  motorcycle spins braking at 30 m/s": only with steering held (0.05 and full brake: 65 degrees of lean, 179 of turn);
+  straight braking is sound. "No published figures": now in `docs/reference/vehicles.md`, made by a test.
+
 **Our module in spike 9.** All 280 traffic cars now run on the module in PhysX's scene, and you can take over a car, a motorcycle or a tank. Checked without a window, with scripted keys:
 
 - 60 s of traffic: mean 6.5 m/s, typically 0.18 m off the lane, 10 cars put back as stuck, 1 as strayed, 1 as tipped or fallen: none tipped.

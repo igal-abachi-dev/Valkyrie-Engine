@@ -3,6 +3,10 @@
 //!
 //! The anchors are places on each body, measured from that body's position before it is
 //! turned, so that a scene built again has the same joint however the bodies have moved.
+//!
+//! Angles, distances and speeds are those of the **first** body against the second, or against
+//! the world when there is no second one. A positive angle turns the first body
+//! counterclockwise, seen looking back along the axis.
 
 use valkyrie_core::StableId;
 use valkyrie_ecs::Component;
@@ -58,13 +62,14 @@ impl Default for Joint {
 /// The joint turns around its axis, like a door or a wheel.
 #[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
 pub struct HingeJoint {
-    /// Smallest angle. Equal to or above `upper`, the hinge turns freely.
+    /// Smallest angle of the first body from rest. Equal to or above `upper`, the hinge turns
+    /// freely.
     #[field(units = "rad")]
     pub lower: f32,
     /// Largest angle.
     #[field(units = "rad")]
     pub upper: f32,
-    /// Speed a motor drives it at.
+    /// Speed a motor turns the first body at.
     #[field(units = "rad/s")]
     pub motor_speed: f32,
     /// Strength of the motor; 0 for no motor.
@@ -75,13 +80,14 @@ pub struct HingeJoint {
 /// The joint slides along its axis.
 #[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
 pub struct SliderJoint {
-    /// Smallest way along the axis. Equal to or above `upper`, it slides freely.
+    /// Smallest way of the first body along the axis. Equal to or above `upper`, it slides
+    /// freely.
     #[field(units = "m")]
     pub lower: f32,
     /// Largest way along the axis.
     #[field(units = "m")]
     pub upper: f32,
-    /// Speed a motor drives it at.
+    /// Speed a motor moves the first body at.
     #[field(units = "m/s")]
     pub motor_speed: f32,
     /// Strength of the motor; 0 for no motor.
