@@ -58,6 +58,7 @@ mod query;
 mod scene;
 mod sync;
 pub mod traversal;
+mod views;
 
 pub use components::{
     BoxShape, CapsuleShape, Character, CharacterControl, CharacterMotion, CharacterState, CollisionLayers, GravityArea,
@@ -226,6 +227,7 @@ pub fn overlaps(world: &World, probe: Probe, at: &[WorldPos], layers: u32) -> Re
 /// ```
 pub fn register(world: &mut World) -> Result<()> {
     sync::register_components(world)?;
+    views::add(world);
     world.insert_resource(Physics::default());
     world.insert_resource(events::Remembered::default());
     world.insert_resource(Events::<Contact>::default());

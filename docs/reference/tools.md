@@ -106,7 +106,7 @@ Run until something is true. Needs: execute.
 
 ## render_capture
 
-A picture of the World now. Numbered labels say which entity is where: id, kind, pixel, position and distance. x is east, y up, z south. Needs: read, core.
+A picture of the World. Numbered labels say which entity is where: id, name, kind, pixel, position and distance. x is east, y up, z south. Needs: read, core.
 
 | Argument | Type | About |
 |---|---|---|
@@ -114,10 +114,12 @@ A picture of the World now. Numbered labels say which entity is where: id, kind,
 | `from` | array | where to look from, [x, y, z] in m; default the game's eye, or all from above |
 | `height` | integer | pixels, 16 to 1080, default 360 |
 | `labels` | integer | how many of the nearest entities to number, 0 to 100, default 20 |
-| `look` | string | lit (default), depth, normal, object or wireframe |
+| `look` | string | lit (default), depth, normal, object, wireframe, or collision: what collides |
 | `path` | string | write a .png in the session folder instead of answering with the picture |
+| `show` | array | views to draw over it, such as collision, sleep, joints, areas, wheels |
+| `tick` | integer | a tick that has run, to see the World as it was; default now |
 | `to` | array | what to look at, [x, y, z] in m; given with `from` |
-| `views` | array | 1 to 9 of {from, to, fov?}: one sheet, each view width by height, no labels |
+| `views` | array | 1 to 9 of {from, to, fov?, tick?}: one sheet, each view width by height |
 | `width` | integer | pixels, 16 to 1920, default 640 |
 
 ## render_pick
@@ -130,6 +132,7 @@ The entity at a pixel of a picture, and the point of the World seen there. Needs
 | `from` | array | as in render_capture; give the same view and size |
 | `height` | integer | as in render_capture |
 | `pixel` (required) | array | [x, y] from the left and top |
+| `tick` | integer | as in render_capture |
 | `to` | array | as in render_capture |
 | `width` | integer | as in render_capture |
 

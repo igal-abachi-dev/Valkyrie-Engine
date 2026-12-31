@@ -33,7 +33,10 @@ fn lints(root: &Path) -> Result {
 
 /// Unit tests, integration tests and documentation examples.
 fn tests(root: &Path) -> Result {
-    util::output(&mut cargo(root, &["test", "--workspace", "--quiet"]), "fix the failing test").map(drop)
+    let mut tests = cargo(root, &["test", "--workspace", "--quiet"]);
+    // A check never writes the pictures it compares with, whatever the shell has set.
+    tests.env_remove("VALKYRIE_ACCEPT_PICTURES");
+    util::output(&mut tests, "fix the failing test").map(drop)
 }
 
 /// `valkyrie-core` and `valkyrie-game` are compiled into game code, so they must build for Wasm.

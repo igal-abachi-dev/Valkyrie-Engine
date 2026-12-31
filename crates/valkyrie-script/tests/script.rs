@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, LazyLock};
 use valkyrie_control::{Around, Caller, Reload, Session};
+use valkyrie_core::Mark as DrawnMark;
 use valkyrie_ecs::{Named, StableId, Value, World};
 use valkyrie_engine::{Empty, Engine, Settings};
 use valkyrie_script::{Budget, Module, SWITCH_OFF_AFTER, ScriptGame};
@@ -78,6 +79,10 @@ fn game_code_moves_things_logs_draws_and_spawns() {
     assert_eq!(count(world, "Mark"), 2);
     let first = world.logs().lines().next().expect("it said something");
     assert_eq!((first.system.as_str(), first.entity, first.message.as_str()), ("drive", Some(id), "off it goes"));
+    // The words drawn at the start for 30 ticks, and the line of the last tick.
+    let marks: Vec<&DrawnMark> = world.drawings().items().iter().map(|d| &d.mark).collect();
+    assert!(matches!(marks[..], [DrawnMark::Text { .. }, DrawnMark::Line { .. }]), "{marks:?}");
+    assert!(matches!(marks[1], DrawnMark::Line { to, .. } if to[0] > 1.8), "{marks:?}");
 }
 
 #[test]
@@ -262,4 +267,14 @@ fn code_changed_while_running_keeps_the_state_and_is_in_the_journal() {
     assert_eq!(tool(&mut session, "verify", json!({}))["same"], true);
     let journal = session.journal().to_text();
     assert!(session.replay(&journal).expect("this session has both builds").difference.is_none());
+}
+
+#[test]
+fn drawing_too_much_does_not_change_what_game_code_does() {
+    let mut engine = start(1);
+    let id = spawn(&mut engine, "Scribble", &[("lines", Value::UInt(valkyrie_ecs::DRAWINGS as u64 + 500))]);
+    engine.step(5).unwrap();
+    let world = engine.world();
+    assert_eq!(value(world, id, "Scribble", "ran"), Value::UInt(5));
+    assert_eq!((world.drawings().items().len(), world.drawings().dropped()), (valkyrie_ecs::DRAWINGS, 500));
 }

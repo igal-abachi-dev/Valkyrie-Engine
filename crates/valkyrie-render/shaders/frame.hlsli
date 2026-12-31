@@ -30,6 +30,8 @@ struct Placed
     uint cluster_count;
     float largest_scale;
     uint flags;
+    uint material;
+    uint variation;
 };
 
 struct View
@@ -60,6 +62,43 @@ struct Frame
     uint vertices;
     uint counts;
     uint4 pyramid[16];
+};
+
+struct MaterialRow
+{
+    float3 colour;
+    float roughness;
+    float3 glow;
+    float metal;
+    uint colour_map;
+    uint normal_map;
+    uint surface_map;
+    float tile;
+    float vary;
+    uint unlit;
+};
+
+struct Scene
+{
+    float4 sun_towards;
+    float4 sun_colour;
+    float4 sky;
+    float4 around;
+    float4 grid;
+    uint frame_index;
+    uint has_history;
+    uint scene;
+    uint lamps;
+    uint cells;
+    uint cell_lamps;
+};
+
+struct LampRow
+{
+    float3 position;
+    float size;
+    float3 colour;
+    float reach;
 };
 
 #endif

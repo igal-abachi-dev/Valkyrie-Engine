@@ -853,10 +853,46 @@ fn an_agent_gets_a_labelled_picture_and_finds_what_it_shows() {
         (json!({"from": [0.0, 1.0, 2.0]}), "api.bad_argument"),
         (json!({"width": 4000}), "api.bad_argument"),
         (json!({"look": "heat"}), "api.bad_argument"),
+        (json!({"show": ["colision"]}), "ecs.no_such_view"),
+        (json!({"show": [1]}), "api.bad_argument"),
     ] {
         let refused = mcp.tool("render_capture", args);
         assert_eq!(refused["structuredContent"]["errors"][0]["code"], code, "{refused}");
     }
+
+    // What collides instead of what is seen, and views over a picture.
+    for args in [json!({"look": "collision"}), json!({"show": ["collision", "wheels"]})] {
+        let answer = mcp.tool("render_capture", args);
+        assert_eq!(answer["isError"], false, "{answer}");
+    }
+
+    // A thing is called by its name, and a picture can be of a tick gone by.
+    let door = "00000000000000d0";
+    let mut parts = seen_at(0.0, 0.5);
+    parts["id"] = json!(door);
+    parts["components"]["Name"] = json!({"name": "Red door"});
+    parts["components"]["Velocity"] = json!({"linear": [1.0, 0.0, 0.0]});
+    tool(&mut mcp, "edit", json!({ "commands": [parts] }));
+    tool(&mut mcp, "step", json!({"ticks": 60}));
+    let found = |answer: &Json| {
+        let labels = answer["structuredContent"]["labels"].as_array().unwrap();
+        labels.iter().find(|l| l["id"] == door).unwrap_or_else(|| panic!("{answer}")).clone()
+    };
+    let now = found(&mcp.tool("render_capture", view.clone()));
+    assert_eq!(now["name"], "Red door", "{now}");
+    assert!((now["position"][0].as_f64().unwrap() - 1.0).abs() < 0.01, "{now}");
+    let mut earlier = view.clone();
+    earlier["tick"] = json!(0);
+    let before = mcp.tool("render_capture", earlier.clone());
+    assert_eq!(before["structuredContent"]["tick"], 0, "{before}");
+    assert!(found(&before)["position"][0].as_f64().unwrap().abs() < 0.01, "{before}");
+    earlier["pixel"] = found(&before)["pixel"].clone();
+    let at = tool(&mut mcp, "call", json!({"name": "render_pick", "args": earlier}));
+    assert_eq!((at["id"].as_str(), at["tick"].as_u64()), (Some(door), Some(0)), "{at}");
+    // Looking back changes nothing now.
+    assert_eq!(found(&mcp.tool("render_capture", view.clone()))["position"], now["position"]);
+    let ahead = mcp.tool("render_capture", json!({"tick": 1000}));
+    assert_eq!(ahead["structuredContent"]["errors"][0]["code"], "api.no_such_tick", "{ahead}");
 
     // From the terminal the bytes are not printed.
     let printed = valk(&dir, &["tool", "render_capture", "--json"]);

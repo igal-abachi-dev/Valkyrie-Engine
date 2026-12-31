@@ -248,6 +248,17 @@ Where the weight of a body sits and how hard it is to turn, when its shape alone
 | `centre` | Array(F32, 3) | m |  | The centre of mass, from the entity's position, before it is turned. |
 | `inertia` | Array(F32, 3) | kg*m2 | 0.0 to  | Resistance to turning about each of the body's own axes; all three above 0. |
 
+## Material
+
+What a [`Model`] is made of, beside its colour. Without one it is a plain matt surface.  ``` let chalk = valkyrie_engine::Material::default(); assert_eq!((chalk.roughness, chalk.metal, chalk.glow), (0.8, 0.0, [0.0; 3])); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `roughness` | F32 | 1 | 0.02 to 1.0 | How spread out its reflections are: 0.02 a mirror, 1 chalk. |
+| `metal` | F32 | 1 | 0.0 to 1.0 | 0 for what is not metal, 1 for metal. |
+| `glow` | Array(F32, 3) | 1 | 0.0 to 1000.0 | Light it gives off: red, green and blue; 1 is as bright as a white wall in the sun. |
+| `vary` | F32 | 1 | 0.0 to 1.0 | How much colour and glow differ from one such thing to the next: windows of a street, each with `vary` 0.5, are up to half as bright again or half as dim. |
+
 ## MeshShape
 
 A surface of triangles, for the fixed world only: an entity with it cannot have a [`RigidBody`]. Version 1.

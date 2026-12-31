@@ -2,7 +2,7 @@
 //! ones does nothing until an entity with its component is there.
 
 use std::hint::black_box;
-use valkyrie_game::{Commands, Log, Query, Random, StableId, Time, component, game, system};
+use valkyrie_game::{Commands, Draw, Log, Query, Random, StableId, Time, component, game, system};
 
 /// Moves along a line.
 #[cfg(not(feature = "faster"))]
@@ -104,16 +104,48 @@ struct Mark {
 }
 
 #[system]
-fn drive(movers: Query<(StableId, &mut Mover)>, time: Time, mut random: Random, mut log: Log, mut commands: Commands) {
+fn drive(
+    movers: Query<(StableId, &mut Mover)>,
+    time: Time,
+    mut random: Random,
+    mut log: Log,
+    mut draw: Draw,
+    mut commands: Commands,
+) {
     for (id, mover) in movers {
+        draw.line([0.0; 3], [mover.travelled, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        // Nowhere: left out of the picture.
+        draw.line([f64::NAN; 3], [0.0; 3], [1.0, 0.0, 0.0]);
         let boost = if cfg!(feature = "faster") { 10.0 } else { 1.0 };
         mover.travelled += f64::from(mover.speed * boost * time.step_seconds);
         mover.drawn = random.next_u64();
         if time.tick == 0 {
             log.info(Some(id), "off it goes");
+            draw.lasting(30).text([0.0, 1.0, 0.0], "off", [1.0; 3]);
         }
         if time.tick % 10 == 9 {
             commands.spawn(Mark { tick: time.tick });
+        }
+    }
+}
+
+/// Draws as many lines as it is told to, and counts that it did.
+#[component]
+struct Scribble {
+    /// How many to draw each tick.
+    #[field(units = "1")]
+    lines: u32,
+    /// How often it has run.
+    #[field(units = "1")]
+    ran: u32,
+}
+
+#[system]
+fn scribble(sheets: Query<&mut Scribble>, mut draw: Draw) {
+    for sheet in sheets {
+        sheet.ran += 1;
+        for _ in 0..sheet.lines {
+            draw.line([0.0; 3], [1.0; 3], [1.0; 3]);
         }
     }
 }
@@ -194,6 +226,6 @@ fn rise(things: Query<(&Lift, &mut Height)>, time: Time) {
 }
 
 game! {
-    components: [Mover, Spin, Bomb, Crash, Deep, Poison, Mark, Lift, Height, Overfill],
-    systems: [drive, spin, bomb, crash, deep, poison, rise, fill],
+    components: [Mover, Spin, Bomb, Crash, Deep, Poison, Mark, Lift, Height, Overfill, Scribble],
+    systems: [drive, scribble, spin, bomb, crash, deep, poison, rise, fill],
 }

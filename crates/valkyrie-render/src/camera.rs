@@ -1,6 +1,7 @@
 //! Where the eye is and what is placed before it. Places are in 64 bits; what goes to the card
 //! is measured from the eye, in 32.
 
+use crate::Material;
 use crate::{MeshId, shader_struct};
 use valkyrie_core::{Quat, Vec3};
 
@@ -96,6 +97,10 @@ pub struct Instance {
     pub previous_position: [f64; 3],
     /// How it was turned a frame ago.
     pub previous_rotation: Quat,
+    /// What it is made of.
+    pub material: Material,
+    /// Which of the variations of its material this one shows; any number.
+    pub variation: u32,
 }
 
 impl Instance {
@@ -115,6 +120,8 @@ impl Instance {
             scale: Vec3::ONE,
             previous_position: position,
             previous_rotation: Quat::IDENTITY,
+            material: Material::default(),
+            variation: 0,
         }
     }
 }
@@ -162,17 +169,22 @@ shader_struct! {
         cluster_count: u32,
         largest_scale: f32,
         flags: u32,
+        material: u32,
+        variation: u32,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lights::{LampRow, Scene};
+    use crate::material::MaterialRow;
     use crate::{Cluster, ShaderStruct, Vertex, header};
 
     #[test]
     fn the_shaders_declarations_are_those_made_from_these() {
-        let structures = [Vertex::hlsl(), Cluster::hlsl(), Placed::hlsl(), View::hlsl(), Frame::hlsl()];
+        let structures =
+            [Vertex::hlsl(), Cluster::hlsl(), Placed::hlsl(), View::hlsl(), Frame::hlsl(), MaterialRow::hlsl(), Scene::hlsl(), LampRow::hlsl()];
         let made = header("frame", &structures);
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/shaders/frame.hlsli");
         if std::env::var_os("VALKYRIE_BLESS").is_some() {

@@ -4,7 +4,9 @@
 //!
 //! Time is passed in and never read here.
 
+use crate::{Lamp, Material, Sun};
 use crate::{Camera, Instance, Shape, Shapes};
+use crate::{Line, Note};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,8 +31,10 @@ pub struct Thing {
     pub rotation: Quat,
     /// Its size along its own axes, in m.
     pub scale: Vec3,
-    /// Red, green and blue, each 0 to 1.
+    /// Red, green and blue, each 0 to 1. It multiplies the material's colour.
     pub colour: [f32; 3],
+    /// What it is made of.
+    pub material: Material,
 }
 
 impl Default for Thing {
@@ -42,6 +46,7 @@ impl Default for Thing {
             rotation: Quat::IDENTITY,
             scale: Vec3::ONE,
             colour: [0.8; 3],
+            material: Material::default(),
         }
     }
 }
@@ -60,6 +65,14 @@ pub struct Snapshot {
     pub camera: Option<Camera>,
     /// In the order of their IDs, each ID once.
     pub things: Vec<Thing>,
+    /// Lines drawn into the picture, which stand for nothing.
+    pub lines: Vec<Line>,
+    /// Words drawn into the picture.
+    pub notes: Vec<Note>,
+    /// The sun.
+    pub sun: Sun,
+    /// The lamps, wherever they are.
+    pub lamps: Vec<Lamp>,
 }
 
 /// What to draw in one picture.
@@ -77,6 +90,14 @@ pub struct Picture {
     pub ids: Vec<u64>,
     /// The colour of each instance, at the same place.
     pub colours: Vec<[f32; 3]>,
+    /// Lines to draw over the instances.
+    pub lines: Vec<Line>,
+    /// Words to draw.
+    pub notes: Vec<Note>,
+    /// The sun.
+    pub sun: Sun,
+    /// The lamps, wherever they are.
+    pub lamps: Vec<Lamp>,
 }
 
 /// Blends two ticks into a picture and remembers where each thing was drawn, so that motion is
@@ -138,11 +159,22 @@ impl Blender {
                 scale: from.scale.lerp(to.scale, alpha),
                 previous_position,
                 previous_rotation,
+                material: Material {
+                    colour: [0, 1, 2].map(|i| (to.colour[i] * to.material.colour[i]).clamp(0.0, 1.0)),
+                    ..to.material
+                },
+                // The same thing keeps its variation for as long as it lives.
+                variation: (to.id ^ (to.id >> 32)) as u32,
             });
             picture.ids.push(to.id);
             picture.colours.push(to.colour);
         }
         self.drawn = drawn;
+        // What is drawn for finding faults is as the newer tick has it.
+        picture.lines.clone_from(&newer.lines);
+        picture.notes.clone_from(&newer.notes);
+        picture.sun = newer.sun;
+        picture.lamps.clone_from(&newer.lamps);
         picture
     }
 
@@ -321,7 +353,7 @@ mod tests {
     }
 
     fn snapshot(tick: u64, things: Vec<Thing>) -> Arc<Snapshot> {
-        Arc::new(Snapshot { tick, camera: None, things })
+        Arc::new(Snapshot { tick, things, ..Snapshot::default() })
     }
 
     fn shapes() -> Shapes {

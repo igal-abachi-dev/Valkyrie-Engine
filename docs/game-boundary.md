@@ -23,10 +23,11 @@ Version 1 of the boundary (M4-01). **Waiting for the person's review.** Every ga
 | Random numbers | `Random`, the system's own stream | in and out |
 | The tick | `Time` | in |
 | Log | `Log` | out |
+| Drawing for pictures | `Draw` | out |
 | Physics questions | a `RayProbe` component | as any column |
 | Tuning values | `Tuning`, from the game's `tuning.json` | in |
 
-Not in version 1: text and list fields, sending events (systems talk through components), and asking a question whose answer arrives in the same system.
+Not in version 2, the current one: text and list fields, sending events (systems talk through components), and asking a question whose answer arrives in the same system.
 
 ## Components
 

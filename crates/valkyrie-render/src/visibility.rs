@@ -3,8 +3,10 @@
 
 use crate::camera::{Frame, Placed, View};
 use crate::{
-    Camera, Cluster, Graph, Instance, MeshRange, MeshRecipe, Meshes, ResourceId, ShaderSet, ShaderStruct, Vertex,
+    Camera, Cluster, Graph, Instance, Material, MeshRange, MeshRecipe, Meshes, ResourceId, ShaderSet, ShaderStruct,
+    Vertex,
 };
+use std::collections::BTreeMap;
 use valkyrie_core::{Error, Mat3, Result, Vec3};
 use valkyrie_gpu::{
     Buffer, BufferDesc, Category, Cull, Format, Gpu, Pipeline, RasterPass, State, Texture, TextureDesc,
@@ -49,9 +51,15 @@ pub struct Geometry {
     cluster_vertices: Buffer,
     cluster_triangles: Buffer,
     ranges: Vec<MeshRange>,
+    vertex_count: u32,
 }
 
 impl Geometry {
+    /// The meshes' ranges, the triangles rays are traced against and the lists they name.
+    pub(crate) fn traced(&self) -> (&[MeshRange], Buffer, u32, Buffer) {
+        (&self.ranges, self.vertices, self.vertex_count, self.indices)
+    }
+
     /// Copies the meshes to the card. Waits for it, so never inside a frame.
     ///
     /// ```no_run
@@ -80,6 +88,7 @@ impl Geometry {
             cluster_vertices: make("cluster vertices", &words(&meshes.cluster_vertices), 4)?,
             cluster_triangles: make("cluster triangles", &words(&meshes.cluster_triangles), 4)?,
             ranges: meshes.ranges.clone(),
+            vertex_count: (meshes.vertices.len() / Vertex::BYTES) as u32,
         })
     }
 
@@ -186,11 +195,23 @@ pub struct Visibility {
     now: usize,
     /// Leave out what is hidden.
     pub occlusion: bool,
+    materials: Vec<Material>,
     /// An instance whose radius shows as fewer pixels than this is drawn with its coarse mesh.
     pub coarse_below: f32,
 }
 
 impl Visibility {
+    /// The materials of the instances last drawn, each once, in the order the card knows them by.
+    ///
+    /// ```no_run
+    /// # fn count(visibility: &valkyrie_render::Visibility) {
+    /// println!("{} materials in view", visibility.materials().len());
+    /// # }
+    /// ```
+    pub fn materials(&self) -> &[Material] {
+        &self.materials
+    }
+
     /// The folder of the engine's shaders.
     pub const SHADERS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/shaders");
 
@@ -232,6 +253,7 @@ impl Visibility {
             before: None,
             now: 0,
             occlusion: true,
+            materials: Vec::new(),
             coarse_below: 120.0,
         })
     }
@@ -347,6 +369,9 @@ impl Visibility {
         }
 
         let mut placed = Vec::with_capacity(instances.len() * Placed::BYTES);
+        // Each material once, however many things are made of it.
+        self.materials.clear();
+        let mut known = BTreeMap::new();
         // Which instances to draw, and whether both sides of their triangles are seen.
         let mut draws: Vec<(u32, u32, bool)> = Vec::new();
         for (number, instance) in instances.iter().enumerate() {
@@ -388,6 +413,16 @@ impl Visibility {
             let size = instance.scale;
             let mirrored = size.x * size.y * size.z < 0.0;
             let even = size.min_element() > 0.0 && size.max_element() - size.min_element() <= 1e-3 * largest;
+            let material = match known.get(&instance.material.key()) {
+                Some(&at) => at,
+                None => {
+                    instance.material.check()?;
+                    let at = self.materials.len() as u32;
+                    self.materials.push(instance.material);
+                    known.insert(instance.material.key(), at);
+                    at
+                }
+            };
             Placed {
                 rows: now,
                 previous: rows(instance.previous_position, instance.previous_rotation),
@@ -395,6 +430,8 @@ impl Visibility {
                 cluster_count: mesh.cluster_count,
                 largest_scale: largest,
                 flags: u32::from(!even),
+                material,
+                variation: instance.variation,
             }
             .put(&mut placed);
             // Wholly outside the view: no need to ask cluster by cluster.

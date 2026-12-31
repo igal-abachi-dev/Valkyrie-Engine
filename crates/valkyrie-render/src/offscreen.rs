@@ -1,14 +1,18 @@
 //! Drawing the engine's shapes: into pictures that are read back, or onto a window. Both go
 //! through the same passes, so that they cannot differ.
 
-use crate::{
-    Camera, Capture, Executor, Geometry, Graph, Image, Look, Meshes, Paint, Painter, Picture, Shapes, Visibility,
-};
+use crate::rays::Rays;
+use crate::shading::{Lit, Shading};
+use crate::{Camera, Capture, Executor, Geometry, Graph, Image, Look, Meshes, Paint, Painter, Picture, Shape};
+use crate::{Material, Shapes, TextureId, TextureKind, Visibility, overlay};
 use valkyrie_core::{Error, Result};
 use valkyrie_gpu::{Gpu, Settings, State, Surface, Texture};
 
 /// The largest a picture may be along either side.
 const LARGEST: u32 = 8192;
+/// How often a still lit picture is drawn over itself, so that the noise of its single shadow
+/// rays averages out.
+const STILL_FRAMES: u32 = 32;
 
 /// The card and all that drawing keeps from frame to frame.
 struct Drawer {
@@ -17,6 +21,8 @@ struct Drawer {
     geometry: Geometry,
     visibility: Visibility,
     painter: Painter,
+    shading: Shading,
+    rays: Rays,
     executor: Executor,
 }
 
@@ -28,20 +34,42 @@ impl Drawer {
         let geometry = Geometry::upload(&mut gpu, &meshes)?;
         let visibility = Visibility::new(&mut gpu, Visibility::SHADERS)?;
         let painter = Painter::new(&mut gpu, Visibility::SHADERS)?;
-        Ok(Drawer { gpu, shapes, geometry, visibility, painter, executor: Executor::new() })
+        let shading = Shading::new(&mut gpu, Visibility::SHADERS)?;
+        Ok(Drawer { gpu, shapes, geometry, visibility, painter, shading, rays: Rays::new(), executor: Executor::new() })
     }
 
     /// Records the drawing of `picture` into the open frame, and gives the painted texture.
     fn record(&mut self, picture: &Picture, camera: &Camera, size: [u32; 2], look: Look) -> Result<Texture> {
-        let paints: Vec<Paint> = (picture.colours.iter().zip(&picture.ids))
-            .map(|(&colour, &id)| Paint { colour, key: (id ^ (id >> 32)) as u32 })
+        let mut paints: Vec<Paint> = (picture.colours.iter().zip(&picture.ids))
+            .map(|(&colour, &id)| Paint { colour, key: (id ^ (id >> 32)) as u32, flat: false })
             .collect();
+        // Lines and words come after the things: what a pixel of theirs stands for is nothing.
+        let cube = self.shapes.mesh(Shape::Box);
+        let mut instances = picture.instances.clone();
+        for (instance, colour) in overlay::boxes(&picture.lines, &picture.notes, camera, size, cube) {
+            let mut instance = instance;
+            // A drawn colour is what the screen is to show, so the light for it is worked back.
+            let colour_light = colour.map(|c| crate::material::light_of(c.clamp(0.0, 1.0)));
+            instance.material = Material { colour: colour_light, unlit: true, ..Material::default() };
+            instances.push(instance);
+            paints.push(Paint { colour, key: 0, flat: true });
+        }
         let mut graph = Graph::new();
         let gpu = &mut self.gpu;
-        let seen = self.visibility.draw(gpu, &mut graph, &self.geometry, camera, size, &picture.instances)?;
-        self.painter.paint(gpu, &mut graph, seen, &paints, size, look)?;
-        self.executor.run(gpu, graph)?;
-        Ok(self.painter.picture().expect("painted above"))
+        let seen = self.visibility.draw(gpu, &mut graph, &self.geometry, camera, size, &instances)?;
+        // The picture as it is seen is lit from the materials; the others are drawn to be read.
+        if look == Look::Lit {
+            let coarse_below = self.visibility.coarse_below;
+            let traced = self.rays.update(gpu, &mut graph, &self.geometry, camera, size, coarse_below, &instances)?;
+            let lit = Lit { sun: picture.sun, lamps: &picture.lamps, eye: camera.position };
+            self.shading.draw(gpu, &mut graph, seen, self.visibility.materials(), traced, &lit, size)?;
+            self.executor.run(gpu, graph)?;
+            Ok(self.shading.picture().expect("drawn above"))
+        } else {
+            self.painter.paint(gpu, &mut graph, seen, &paints, size, look)?;
+            self.executor.run(gpu, graph)?;
+            Ok(self.painter.picture().expect("painted above"))
+        }
     }
 
     fn messages(&mut self) -> Result<Vec<String>> {
@@ -87,6 +115,22 @@ impl Offscreen {
         &self.0.shapes
     }
 
+    /// Adds a texture that materials of later pictures may name: `texels` are 4 bytes each, row
+    /// by row, with sides of 1 to [`TEXTURE_LARGEST`](crate::TEXTURE_LARGEST).
+    ///
+    /// ```no_run
+    /// use valkyrie_render::{Material, Offscreen, TextureKind};
+    ///
+    /// let mut offscreen = Offscreen::open(&Default::default())?;
+    /// let checker = [255, 255, 255, 255, 40, 40, 40, 255, 40, 40, 40, 255, 255, 255, 255, 255];
+    /// let map = offscreen.add_texture(TextureKind::Colour, 2, 2, &checker)?;
+    /// let tiles = Material { colour_map: Some(map), tile: 1.0, ..Material::default() };
+    /// # Ok::<(), valkyrie_core::Error>(())
+    /// ```
+    pub fn add_texture(&mut self, kind: TextureKind, width: u32, height: u32, texels: &[u8]) -> Result<TextureId> {
+        self.0.shading.add_texture(&mut self.0.gpu, kind, width, height, texels)
+    }
+
     /// What the card's debug layer has said, if it was opened with one.
     ///
     /// ```no_run
@@ -115,6 +159,20 @@ impl Offscreen {
         }
         // Nothing of the frame before: what was drawn last has no say in this picture.
         self.0.visibility.reset_history();
+        self.0.shading.forget();
+        // A still: nothing in it moves while it is drawn.
+        let mut still = picture.clone();
+        for instance in &mut still.instances {
+            (instance.previous_position, instance.previous_rotation) = (instance.position, instance.rotation);
+        }
+        let picture = &still;
+        let frames = if look == Look::Lit { STILL_FRAMES } else { 1 };
+        for _ in 1..frames {
+            self.0.gpu.begin_frame()?;
+            let drawn = self.0.record(picture, camera, size, look);
+            self.0.gpu.end_frame()?;
+            drawn?;
+        }
         self.0.gpu.begin_frame()?;
         let tickets = self.0.record(picture, camera, size, look).and_then(|painted| {
             let seen = self.0.visibility.pictures().expect("drawn above");
@@ -130,7 +188,9 @@ impl Offscreen {
             let (all, _) = bytes.as_chunks::<4>();
             all.iter().map(|&n| u32::from_le_bytes(n)).collect::<Vec<u32>>()
         };
-        let ids = numbers(self.0.gpu.take(ids)?).into_iter().step_by(2).collect();
+        let things = picture.instances.len() as u32;
+        let ids = numbers(self.0.gpu.take(ids)?).into_iter().step_by(2).map(|id| if id > things { 0 } else { id });
+        let ids = ids.collect();
         let near = camera.near;
         let distance = numbers(self.0.gpu.take(depth)?)
             .into_iter()
@@ -186,6 +246,19 @@ impl Screen {
         &self.drawer.shapes
     }
 
+    /// Adds a texture that materials of later frames may name, as
+    /// [`Offscreen::add_texture`] does.
+    ///
+    /// ```no_run
+    /// # fn add(screen: &mut valkyrie_render::Screen) -> valkyrie_core::Result<()> {
+    /// let map = screen.add_texture(valkyrie_render::TextureKind::Surface, 1, 1, &[255, 128, 0, 0])?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn add_texture(&mut self, kind: TextureKind, width: u32, height: u32, texels: &[u8]) -> Result<TextureId> {
+        self.drawer.shading.add_texture(&mut self.drawer.gpu, kind, width, height, texels)
+    }
+
     /// Width and height of the pictures in pixels.
     ///
     /// ```no_run
@@ -207,10 +280,10 @@ impl Screen {
     /// # }
     /// ```
     pub fn resize(&mut self, size: [u32; 2]) -> Result<()> {
+        let size = size.map(|s| s.min(LARGEST));
         if size.contains(&0) || size == self.surface.size() {
             return Ok(());
         }
-        let size = size.map(|s| s.min(LARGEST));
         self.drawer.gpu.resize_surface(&mut self.surface, size)
     }
 

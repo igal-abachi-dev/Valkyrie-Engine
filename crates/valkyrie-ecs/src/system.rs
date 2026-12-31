@@ -1,6 +1,7 @@
 //! A system is a function whose parameters say what it reads and writes.
 
 use crate::commands::{CommandBuffer, Commands};
+use crate::draw::DrawBuffer;
 use crate::log::LogBuffer;
 use crate::query::{PageView, Query, QueryData, QueryFilter, QueryPlan};
 use crate::resource::{AnyResource, Events, Resource};
@@ -39,11 +40,12 @@ pub struct Setup<'a> {
     pub(crate) access: Vec<Access>,
     commands: bool,
     log: bool,
+    draw: bool,
 }
 
 impl<'a> Setup<'a> {
     pub(crate) fn new(world: &'a mut World, name: &'a str) -> Self {
-        Setup { world, name, access: Vec::new(), commands: false, log: false }
+        Setup { world, name, access: Vec::new(), commands: false, log: false, draw: false }
     }
 
     /// Adds a query, unless it clashes with another of this system: two queries of one system
@@ -80,6 +82,14 @@ impl<'a> Setup<'a> {
         self.log = true;
         Ok(())
     }
+
+    pub(crate) fn take_draw(&mut self) -> Result<()> {
+        if self.draw {
+            return Err(Error::new("ecs.two_draws", "a system draws through one `Draw`", "take Draw once"));
+        }
+        self.draw = true;
+        Ok(())
+    }
 }
 
 /// What one system was given for one tick.
@@ -87,6 +97,7 @@ pub struct Given<'w> {
     grants: std::vec::IntoIter<Grant<'w>>,
     commands: Option<&'w mut CommandBuffer>,
     log: Option<&'w mut LogBuffer>,
+    draw: Option<&'w mut DrawBuffer>,
     entities: &'w Entities,
     pool: &'w ThreadPool,
     pub(crate) time: Time,
@@ -98,12 +109,14 @@ impl<'w> Given<'w> {
         grants: Vec<Grant<'w>>,
         commands: &'w mut CommandBuffer,
         log: &'w mut LogBuffer,
+        draw: &'w mut DrawBuffer,
         entities: &'w Entities,
         pool: &'w ThreadPool,
         time: Time,
         stamp: u64,
     ) -> Self {
-        Given { grants: grants.into_iter(), commands: Some(commands), log: Some(log), entities, pool, time, stamp }
+        let (commands, log, draw) = (Some(commands), Some(log), Some(draw));
+        Given { grants: grants.into_iter(), commands, log, draw, entities, pool, time, stamp }
     }
 
     pub(crate) fn commands(&mut self) -> Commands<'w> {
@@ -112,6 +125,10 @@ impl<'w> Given<'w> {
 
     pub(crate) fn log(&mut self) -> &'w mut LogBuffer {
         self.log.take().expect("taken once, as setup checked")
+    }
+
+    pub(crate) fn draw(&mut self) -> &'w mut DrawBuffer {
+        self.draw.take().expect("taken once, as setup checked")
     }
 
     pub(crate) fn grant(&mut self) -> Grant<'w> {

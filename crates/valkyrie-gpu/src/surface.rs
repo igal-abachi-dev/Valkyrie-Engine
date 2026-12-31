@@ -18,7 +18,8 @@ use windows::core::{BOOL, Interface};
 /// Buffers the screen takes turns with.
 const BUFFERS: u32 = 3;
 
-/// A window's pictures. Made by [`Gpu::create_surface`].
+/// A window's pictures. Made by [`Gpu::create_surface`] and given back with
+/// [`Gpu::destroy_surface`]; one that is only dropped keeps its buffers until the card closes.
 ///
 /// ```no_run
 /// # fn show(gpu: &mut valkyrie_gpu::Gpu, window: isize, picture: valkyrie_gpu::Texture) -> valkyrie_core::Result<()> {
@@ -169,6 +170,15 @@ impl Gpu {
         Ok(Surface { chain, buffers, size, ready, tearing })
     }
 
+    /// A card that stopped is often noticed first when its picture is shown.
+    fn screen_failed(&self, what: &str, error: windows::core::Error) -> Error {
+        // SAFETY: a plain query.
+        match unsafe { self.device.GetDeviceRemovedReason() } {
+            Ok(()) => failed(what, error),
+            Err(why) => self.lost(why),
+        }
+    }
+
     /// Lets go of the buffers. The card must be idle.
     fn release(&mut self, surface: &mut Surface) -> Result<()> {
         for buffer in surface.buffers.drain(..) {
@@ -194,7 +204,7 @@ impl Gpu {
         let kept = DXGI_SWAP_CHAIN_FLAG(flags(surface.tearing).0);
         // SAFETY: every reference to the old buffers was dropped above.
         unsafe { surface.chain.ResizeBuffers(BUFFERS, size[0], size[1], DXGI_FORMAT_R8G8B8A8_UNORM, kept) }
-            .map_err(|e| failed("resizing the screen", e))?;
+            .map_err(|e| self.screen_failed("resizing the screen", e))?;
         surface.buffers = self.adopt(&surface.chain, size)?;
         surface.size = size;
         Ok(())
@@ -224,7 +234,9 @@ impl Gpu {
         let (interval, flags) = if wait_for_screen { (1, DXGI_PRESENT(0)) } else { (0, DXGI_PRESENT(0)) };
         let flags = if tear { DXGI_PRESENT_ALLOW_TEARING } else { flags };
         // SAFETY: the buffer is in the present state and the queue has all its work.
-        unsafe { surface.chain.Present(interval, flags) }.ok().map_err(|e| failed("showing the picture", e))?;
+        unsafe { surface.chain.Present(interval, flags) }
+            .ok()
+            .map_err(|e| self.screen_failed("showing the picture", e))?;
         // Showing is work on the queue too: waiting for the card must cover it, or a buffer
         // could be let go of while it is still on its way to the screen.
         self.signal().map(drop)

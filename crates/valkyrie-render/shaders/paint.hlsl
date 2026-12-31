@@ -69,7 +69,10 @@ void paint(uint3 id : SV_DispatchThreadID)
     float light = 0.25 + 0.75 * saturate(dot(normal, normalize(SUN)));
 
     float3 colour;
-    if (c.look == 0)
+    // A drawn line: its own colour, whatever the look.
+    if (paint_of.r < 0)
+        colour = -1 - paint_of.rgb;
+    else if (c.look == 0)
         colour = encode(paint_of.rgb * light);
     else if (c.look == 1)
     {

@@ -29,7 +29,10 @@ mod camera;
 mod compare;
 mod deflate;
 mod image;
+mod lights;
+mod material;
 mod mesh;
+mod overlay;
 mod plan;
 mod shapes;
 mod shared;
@@ -43,14 +46,21 @@ mod offscreen;
 #[cfg(windows)]
 mod painter;
 #[cfg(windows)]
+mod rays;
+#[cfg(windows)]
 mod reload;
+#[cfg(windows)]
+mod shading;
 #[cfg(windows)]
 mod visibility;
 
 pub use camera::{Camera, Instance};
 pub use compare::{Comparison, Tolerance, compare};
 pub use image::Image;
+pub use lights::{Lamp, Sun};
+pub use material::{Material, TEXTURE_LARGEST, TextureId, TextureKind};
 pub use mesh::{CLUSTER_TRIANGLES, CLUSTER_VERTICES, Cluster, MeshId, MeshRange, Meshes, Vertex};
+pub use overlay::{Line, Note};
 pub use shapes::{Shape, Shapes};
 pub use shared::{ShaderField, ShaderStruct, header};
 pub use shot::{Capture, Look};

@@ -86,7 +86,7 @@ handle!(
 /// let mut gpu = valkyrie_gpu::Gpu::open(&Default::default())?;
 /// let points = gpu.create_buffer(&BufferDesc::new("points", 36, 12))?;
 /// let indices = gpu.create_buffer(&BufferDesc::new("indices", 12, 4))?;
-/// let triangle = Triangles { vertices: points, vertex_count: 3, stride: 12, indices, index_count: 3 };
+/// let triangle = Triangles { vertices: points, vertex_count: 3, stride: 12, indices, index_count: 3, first_index: 0 };
 /// let shape = gpu.create_triangles_accel("triangle", &triangle)?;
 /// # Ok::<(), valkyrie_core::Error>(())
 /// ```
@@ -100,8 +100,10 @@ pub struct Triangles {
     pub stride: u32,
     /// The index buffer.
     pub indices: Buffer,
-    /// Indices in it: three a triangle.
+    /// Indices of this structure: three a triangle.
     pub index_count: u32,
+    /// Where its first index is, so that several structures can share one index buffer.
+    pub first_index: u32,
 }
 
 /// One placed copy of a structure of triangles.
@@ -386,6 +388,7 @@ pub(crate) fn format(format: crate::desc::Format) -> DXGI_FORMAT {
     use crate::desc::Format;
     match format {
         Format::Rgba8 => DXGI_FORMAT_R8G8B8A8_UNORM,
+        Format::Rgba8Srgb => DXGI_FORMAT_R8G8B8A8_UNORM_SRGB,
         Format::Rgba16Float => DXGI_FORMAT_R16G16B16A16_FLOAT,
         Format::R32Float => DXGI_FORMAT_R32_FLOAT,
         Format::R32Uint => DXGI_FORMAT_R32_UINT,
@@ -417,6 +420,17 @@ fn texture_desc(desc: &TextureDesc) -> Result<D3D12_RESOURCE_DESC> {
     if desc.storage {
         flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     }
+    let most = desc.width.max(desc.height).ilog2() + 1;
+    let only_read = !desc.target && !desc.storage;
+    if desc.mips == 0 || desc.mips > most || (desc.mips > 1 && !only_read) {
+        let message = format!("`{}` has {} sizes", desc.name, desc.mips);
+        let fix = "a texture that is only read may have up to one size for each halving, down to one texel";
+        return Err(Error::new("gpu.bad_texture", message, fix));
+    }
+    if desc.format == crate::desc::Format::Rgba8Srgb && !only_read {
+        let message = format!("`{}` is an sRGB texture that is written", desc.name);
+        return Err(Error::new("gpu.bad_texture", message, "use Rgba8 and encode in the shader"));
+    }
     // A depth buffer is made without a type, so that it can also be read as a float.
     let stored = if desc.format.is_depth() { DXGI_FORMAT_R32_TYPELESS } else { format(desc.format) };
     Ok(D3D12_RESOURCE_DESC {
@@ -424,7 +438,7 @@ fn texture_desc(desc: &TextureDesc) -> Result<D3D12_RESOURCE_DESC> {
         Width: u64::from(desc.width),
         Height: desc.height,
         DepthOrArraySize: 1,
-        MipLevels: 1,
+        MipLevels: desc.mips as u16,
         Format: stored,
         SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
         Flags: flags,
@@ -616,7 +630,7 @@ impl Gpu {
             ViewDimension: D3D12_SRV_DIMENSION_TEXTURE2D,
             Shader4ComponentMapping: D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING,
             Anonymous: D3D12_SHADER_RESOURCE_VIEW_DESC_0 {
-                Texture2D: D3D12_TEX2D_SRV { MipLevels: 1, ..Default::default() },
+                Texture2D: D3D12_TEX2D_SRV { MipLevels: desc.mips, ..Default::default() },
             },
         };
         // SAFETY: each view fits the texture's format and use.
@@ -792,7 +806,7 @@ impl Gpu {
     /// let mut gpu = valkyrie_gpu::Gpu::open(&Default::default())?;
     /// let vertices = gpu.create_buffer(&BufferDesc::new("v", 36, 12))?;
     /// let indices = gpu.create_buffer(&BufferDesc::new("i", 12, 4))?;
-    /// let shape = Triangles { vertices, vertex_count: 3, stride: 12, indices, index_count: 3 };
+    /// let shape = Triangles { vertices, vertex_count: 3, stride: 12, indices, index_count: 3, first_index: 0 };
     /// let accel = gpu.create_triangles_accel("triangle", &shape)?;
     /// # Ok::<(), valkyrie_core::Error>(())
     /// ```
@@ -826,7 +840,7 @@ impl Gpu {
         let indices = self.resources.buffer(triangles.indices)?;
         let wanted = u64::from(triangles.vertex_count) * u64::from(triangles.stride);
         if wanted > vertices.desc.bytes.next_multiple_of(16)
-            || u64::from(triangles.index_count) * 4 > indices.desc.bytes
+            || u64::from(triangles.first_index + triangles.index_count) * 4 > indices.desc.bytes
         {
             let message = "the triangles reach past the end of their buffers";
             return Err(Error::new("gpu.bad_triangles", message, "check the counts and the stride"));
@@ -844,7 +858,7 @@ impl Gpu {
                     VertexFormat: DXGI_FORMAT_R32G32B32_FLOAT,
                     IndexCount: triangles.index_count,
                     VertexCount: triangles.vertex_count,
-                    IndexBuffer: index_start,
+                    IndexBuffer: index_start + u64::from(triangles.first_index) * 4,
                     VertexBuffer: D3D12_GPU_VIRTUAL_ADDRESS_AND_STRIDE {
                         StartAddress: vertex_start,
                         StrideInBytes: u64::from(triangles.stride),

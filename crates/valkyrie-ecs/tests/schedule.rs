@@ -7,8 +7,8 @@ use common::*;
 use std::sync::Arc;
 use valkyrie_core::{Hasher64, ThreadPool};
 use valkyrie_ecs::{
-    Changed, Commands, Entity, EventReader, EventWriter, Events, Query, Random, Res, ResMut, Resource, Schedule, Time,
-    With, Without, World,
+    Changed, Commands, Draw, Entity, EventReader, EventWriter, Events, Query, Random, Res, ResMut, Resource, Schedule,
+    Time, With, Without, World,
 };
 
 #[derive(Clone, Default)]
@@ -323,4 +323,65 @@ fn a_schedule_moved_to_another_world_is_built_again() {
     schedule.run(&mut second).unwrap();
     assert_eq!(first.get::<Position>(a), second.get::<Position>(b));
     assert_eq!(first.state_hash(), second.state_hash());
+}
+
+#[test]
+fn drawings_stay_as_long_as_asked_in_schedule_order_and_are_no_part_of_the_state() {
+    let mut world = World::new(1);
+    let mut schedule = Schedule::new();
+    schedule.add("first", |mut draw: Draw| draw.text([0.0; 3], "first", [1.0; 3]));
+    schedule.add("second", |mut draw: Draw, time: Time| {
+        if time.tick.0 == 0 {
+            draw.lasting(3).text([0.0; 3], "second", [1.0; 3]);
+        }
+    });
+    let said = |world: &World| {
+        let words = world.drawings().items().iter().map(|d| match &d.mark {
+            valkyrie_core::Mark::Text { text, .. } => text.clone(),
+            other => format!("{other:?}"),
+        });
+        words.collect::<Vec<_>>()
+    };
+    let mut hashes = Vec::new();
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        schedule.run(&mut world).unwrap();
+        seen.push(said(&world));
+        hashes.push(world.state_hash());
+    }
+    assert_eq!(seen[0], ["first", "second"]);
+    // What stayed comes before what is newly drawn.
+    assert_eq!(seen[2], ["second", "first"]);
+    assert_eq!(seen[3], ["first"]);
+    let mut quiet = World::new(1);
+    let mut nothing = Schedule::new();
+    nothing.add("first", || {});
+    for hash in hashes {
+        nothing.run(&mut quiet).unwrap();
+        assert_eq!(quiet.state_hash(), hash);
+    }
+    let mut twice = Schedule::new();
+    twice.add("twice", |_: Draw, _: Draw| {});
+    assert_eq!(twice.run(&mut World::new(1)).unwrap_err().code(), "ecs.two_draws");
+}
+
+#[test]
+fn drawings_past_the_limit_are_counted_for_their_tick_and_words_are_cut() {
+    let mut world = World::new(1);
+    let mut schedule = Schedule::new();
+    schedule.add("much", |mut draw: Draw, time: Time| {
+        if time.tick.0 == 0 {
+            draw.text([0.0; 3], "é".repeat(1 << 20), [1.0; 3]);
+            for _ in 0..valkyrie_ecs::DRAWINGS + 6 {
+                draw.line([0.0; 3], [1.0; 3], [1.0; 3]);
+            }
+        }
+    });
+    schedule.run(&mut world).unwrap();
+    assert_eq!((world.drawings().items().len(), world.drawings().dropped()), (valkyrie_ecs::DRAWINGS, 7));
+    let valkyrie_core::Mark::Text { text, .. } = &world.drawings().items()[0].mark else { panic!("words") };
+    assert_eq!(text.chars().count(), 80);
+    // The next tick drew nothing, so none of it was left out.
+    schedule.run(&mut world).unwrap();
+    assert_eq!(world.drawings().dropped(), 0);
 }

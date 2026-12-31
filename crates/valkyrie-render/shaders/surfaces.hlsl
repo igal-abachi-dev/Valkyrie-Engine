@@ -1,0 +1,186 @@
+// Turns the visibility buffer into surfaces: for each pixel, what the thing there is made of and
+// the way it faces. Which mip of a texture to read is worked out from where the rays of the next
+// pixels meet the same triangle, as a compute shader has no screen derivatives.
+
+#include "common.hlsli"
+#include "surface.hlsli"
+
+struct Constants
+{
+    uint frame;
+    uint instances;
+    uint vertices;
+    uint indices;
+    uint ids;
+    uint materials;
+    uint colour;
+    uint normal;
+    uint extra;
+    uint glow;
+    uint distance;
+};
+ConstantBuffer<Constants> c : register(b0);
+SamplerState repeating : register(s0);
+
+static const uint NONE = 0xffffffff;
+
+uint hash(uint v)
+{
+    v = v * 747796405u + 2891336453u;
+    v = ((v >> ((v >> 28) + 4)) ^ v) * 277803737u;
+    return (v >> 22) ^ v;
+}
+
+// 0 to 1.
+float share(uint key)
+{
+    return float(hash(key) & 0xffffff) / 16777215.0;
+}
+
+// The object's own axes and where it is, measured from the eye: textures laid flat against a
+// face are measured along these, so they move with the thing and not with the eye.
+struct Placing
+{
+    float3 origin, x, y, z;
+};
+
+// Where on its texture a point of a face lies. `side` is the object's axis the face looks along.
+float2 uv_of(Placing p, float3 at, float2 mesh_uv, uint side, float tile)
+{
+    if (tile == 0)
+        return mesh_uv;
+    float3 d = at - p.origin;
+    float3 local = float3(dot(d, p.x), dot(d, p.y), dot(d, p.z)) / tile;
+    // On a wall the texture stands upright; on a floor it lies along x and z.
+    return side == 1 ? local.xz : side == 0 ? float2(-local.z, -local.y) : float2(local.x, -local.y);
+}
+
+[numthreads(8, 8, 1)]
+void surfaces(uint3 id : SV_DispatchThreadID)
+{
+    StructuredBuffer<Frame> frames = ResourceDescriptorHeap[c.frame];
+    Frame f = frames[0];
+    if (id.x >= f.width || id.y >= f.height)
+        return;
+    Texture2D<uint2> ids = ResourceDescriptorHeap[c.ids];
+    RWTexture2D<unorm float4> out_colour = ResourceDescriptorHeap[c.colour];
+    RWTexture2D<uint> out_normal = ResourceDescriptorHeap[c.normal];
+    RWTexture2D<unorm float4> out_extra = ResourceDescriptorHeap[c.extra];
+    RWTexture2D<float4> out_glow = ResourceDescriptorHeap[c.glow];
+    RWTexture2D<float> out_distance = ResourceDescriptorHeap[c.distance];
+    uint2 seen = ids[id.xy];
+    if (seen.x == 0)
+    {
+        out_colour[id.xy] = 0;
+        out_normal[id.xy] = 0;
+        out_extra[id.xy] = 0;
+        out_glow[id.xy] = 0;
+        out_distance[id.xy] = 0;
+        return;
+    }
+    StructuredBuffer<Placed> instances = ResourceDescriptorHeap[c.instances];
+    StructuredBuffer<Vertex> vertices = ResourceDescriptorHeap[c.vertices];
+    StructuredBuffer<uint> indices = ResourceDescriptorHeap[c.indices];
+    StructuredBuffer<MaterialRow> materials = ResourceDescriptorHeap[c.materials];
+    Placed instance = instances[seen.x - 1];
+    MaterialRow m = materials[instance.material];
+
+    float3 corner[3];
+    float2 corner_uv[3];
+    for (uint k = 0; k < 3; k++)
+    {
+        Vertex v = vertices[indices[seen.y * 3 + k]];
+        corner[k] = place(instance.rows, v.position);
+        corner_uv[k] = v.uv;
+    }
+    float3 e1 = corner[1] - corner[0], e2 = corner[2] - corner[0];
+    float3 across = cross(e1, e2);
+    float3 ray = ray_through(f.view, id.xy, uint2(f.width, f.height));
+    float3 face = normalize(across);
+    // Towards the eye, whichever way the triangle is wound.
+    if (dot(face, ray) > 0)
+        face = -face;
+
+    Placing p;
+    float3 column[3];
+    for (uint k = 0; k < 3; k++)
+        column[k] = float3(instance.rows[0][k], instance.rows[1][k], instance.rows[2][k]);
+    p.x = normalize(column[0]);
+    p.y = normalize(column[1]);
+    p.z = normalize(column[2]);
+    p.origin = float3(instance.rows[0].w, instance.rows[1].w, instance.rows[2].w);
+    float3 leaning = abs(float3(dot(face, p.x), dot(face, p.y), dot(face, p.z)));
+    uint side = leaning.y >= max(leaning.x, leaning.z) ? 1 : leaning.x >= leaning.z ? 0 : 2;
+
+    // Where this pixel's ray and the next ones' meet the triangle's plane, as shares of its
+    // two edges from the first corner.
+    float2 uv[3];
+    float3 at[3];
+    static const uint2 NEXT[3] = { uint2(0, 0), uint2(1, 0), uint2(0, 1) };
+    float inverse = 1 / dot(across, across);
+    float seen_at = 0; // how far along the view this pixel's surface is
+    for (uint k = 0; k < 3; k++)
+    {
+        float3 r = ray_through(f.view, id.xy + NEXT[k], uint2(f.width, f.height));
+        float along = dot(r, across);
+        float away = dot(corner[0] - f.view.eye.xyz, across) / (abs(along) < 1e-12 ? 1e-12 : along);
+        at[k] = f.view.eye.xyz + r * away;
+        if (k == 0)
+            seen_at = away;
+        float3 from = at[k] - corner[0];
+        float u = dot(cross(from, e2), across) * inverse;
+        float v = dot(cross(e1, from), across) * inverse;
+        float2 mesh_uv = corner_uv[0] + u * (corner_uv[1] - corner_uv[0]) + v * (corner_uv[2] - corner_uv[0]);
+        uv[k] = uv_of(p, at[k], mesh_uv, side, m.tile);
+    }
+    float2 dx = uv[1] - uv[0], dy = uv[2] - uv[0];
+
+    float3 colour = m.colour;
+    float roughness = m.roughness, metal = m.metal, open_sky = 1;
+    float3 normal = face;
+    if (m.colour_map != NONE)
+    {
+        Texture2D<float4> map = ResourceDescriptorHeap[NonUniformResourceIndex(m.colour_map)];
+        colour *= map.SampleGrad(repeating, uv[0], dx, dy).rgb;
+    }
+    if (m.surface_map != NONE)
+    {
+        Texture2D<float4> map = ResourceDescriptorHeap[NonUniformResourceIndex(m.surface_map)];
+        float3 v = map.SampleGrad(repeating, uv[0], dx, dy).rgb;
+        open_sky = v.r;
+        roughness *= v.g;
+        metal *= v.b;
+    }
+    if (m.normal_map != NONE)
+    {
+        Texture2D<float4> map = ResourceDescriptorHeap[NonUniformResourceIndex(m.normal_map)];
+        float3 n = map.SampleGrad(repeating, uv[0], dx, dy).xyz * 2 - 1;
+        // The directions in the world in which the texture's two coordinates grow.
+        float3 dpdx = at[1] - at[0], dpdy = at[2] - at[0];
+        float det = dx.x * dy.y - dx.y * dy.x;
+        if (abs(det) > 1e-20)
+        {
+            float3 tangent = (dpdx * dy.y - dpdy * dx.y) / det;
+            float3 down = (dpdy * dx.x - dpdx * dy.x) / det;
+            tangent -= face * dot(face, tangent);
+            down -= face * dot(face, down);
+            if (dot(tangent, tangent) > 0 && dot(down, down) > 0)
+                normal = normalize(normalize(tangent) * n.x + normalize(down) * n.y + face * max(n.z, 0.05));
+        }
+    }
+
+    float3 glow = m.glow;
+    if (m.vary > 0)
+    {
+        uint key = instance.variation;
+        colour *= 1 + m.vary * (share(key) * 2 - 1);
+        float warm = share(key + 2) * 2 - 1;
+        glow *= (1 + m.vary * (share(key + 1) * 2 - 1)) * (1 + m.vary * warm * float3(0.25, 0, -0.25));
+    }
+
+    out_colour[id.xy] = float4(sqrt(saturate(colour)), saturate(roughness));
+    out_normal[id.xy] = pack_normal(normal);
+    out_extra[id.xy] = float4(saturate(metal), saturate(open_sky), m.unlit, 0);
+    out_glow[id.xy] = float4(glow, 0);
+    out_distance[id.xy] = seen_at;
+}

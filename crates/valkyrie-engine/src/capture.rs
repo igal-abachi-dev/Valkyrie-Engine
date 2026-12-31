@@ -12,7 +12,7 @@ use valkyrie_render::{Camera, Capture, Look, Snapshot};
 /// let shot = valkyrie_engine::Shot::default();
 /// assert_eq!((shot.size, shot.camera), ([640, 360], None));
 /// ```
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Shot {
     /// Where to look from. None: the game's [`Viewpoint`](crate::Viewpoint), and without one a
     /// view from the south and above that takes in everything.
@@ -21,11 +21,14 @@ pub struct Shot {
     pub size: [u32; 2],
     /// What to show.
     pub look: Look,
+    /// Views to draw over it, by name, such as `collision`; a later one over an earlier one.
+    /// See `World::view_names`.
+    pub show: Vec<String>,
 }
 
 impl Default for Shot {
     fn default() -> Self {
-        Shot { camera: None, size: [640, 360], look: Look::Lit }
+        Shot { camera: None, size: [640, 360], look: Look::Lit, show: Vec::new() }
     }
 }
 
@@ -48,6 +51,8 @@ pub struct Photo {
     pub tick: u64,
     /// The entity and place of each instance the capture's numbers stand for.
     pub things: Vec<(StableId, [f64; 3])>,
+    /// Lines and words of views and drawings that were left out, when there were too many.
+    pub left_out: u64,
 }
 
 /// A camera for a game that has none: from the south and above, far enough to see everything.
@@ -155,12 +160,28 @@ impl Engine {
     /// # Ok::<(), valkyrie_core::Error>(())
     /// ```
     pub fn capture(&mut self, shot: &Shot) -> Result<Photo> {
-        let snapshot = crate::snapshot(self.world_mut())?;
+        let (mut snapshot, mut left_out) = crate::view::snapshot_and_left_out(self.world_mut())?;
         let camera = shot.camera.or(snapshot.camera).unwrap_or_else(|| framing(&snapshot));
+        let mut show: Vec<&str> = Vec::new();
+        if shot.look == Look::Collision {
+            // What collides instead of what is seen.
+            snapshot.things.clear();
+            show.push("collision");
+        }
+        for name in shot.show.iter().map(String::as_str) {
+            if !show.contains(&name) {
+                show.push(name);
+            }
+        }
+        let mut drawings = Vec::new();
+        for name in show {
+            self.world_mut().view(name, &mut drawings)?;
+        }
+        left_out += crate::view::add_drawings(&mut snapshot, &drawings);
         let tick = snapshot.tick;
         let things = snapshot.things.iter().map(|t| (StableId::new(t.id), t.position)).collect();
         let capture = self.take(snapshot, camera, shot.size, shot.look)?;
-        Ok(Photo { capture, camera, tick, things })
+        Ok(Photo { capture, camera, tick, things, left_out })
     }
 
     #[cfg(windows)]

@@ -771,6 +771,7 @@ pub struct DynRun<'a, 'w> {
     records: Vec<(&'w dyn AnyResource, Published, &'a [usize])>,
     commands: Option<crate::commands::Commands<'w>>,
     log: &'w mut crate::log::LogBuffer,
+    draw: &'w mut crate::draw::DrawBuffer,
 }
 
 impl<'w> DynRun<'_, 'w> {
@@ -799,6 +800,16 @@ impl<'w> DynRun<'_, 'w> {
         text: String,
     ) {
         self.log.push((level, entity, code, text));
+    }
+
+    /// Draws into pictures of the World, as [`Draw`](crate::Draw) does.
+    pub fn draw(&mut self, drawing: valkyrie_core::Drawing) {
+        self.draw.push(drawing);
+    }
+
+    /// Counts drawings that were not kept, as those past [`DRAWINGS`](crate::DRAWINGS).
+    pub fn left_undrawn(&mut self, count: u64) {
+        self.draw.dropped += count;
     }
 }
 
@@ -841,6 +852,7 @@ impl System for DynNode {
         self.queries.clear();
         self.records.clear();
         setup.take_log()?;
+        setup.take_draw()?;
         for (name, fields) in &self.access.records {
             let published = setup.world.find_published(name)?;
             let known: Vec<&str> = published.fields.iter().map(|f| f.0).collect();
@@ -932,8 +944,8 @@ impl System for DynNode {
         });
         let commands = Some(given.commands());
         let time = given.time;
-        let log = given.log();
-        self.system.run(&mut DynRun { time, queries, random, memory, records, commands, log });
+        let (log, draw) = (given.log(), given.draw());
+        self.system.run(&mut DynRun { time, queries, random, memory, records, commands, log, draw });
     }
 }
 

@@ -7,7 +7,7 @@ use valkyrie_gpu::{Buffer, BufferDesc, Format, Gpu, Pipeline, State, Texture, Te
 /// How one instance is coloured.
 ///
 /// ```
-/// let red = valkyrie_render::Paint { colour: [0.8, 0.1, 0.1], key: 7 };
+/// let red = valkyrie_render::Paint { colour: [0.8, 0.1, 0.1], key: 7, flat: false };
 /// ```
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Paint {
@@ -15,6 +15,8 @@ pub struct Paint {
     pub colour: [f32; 3],
     /// Chooses its colour in [`Look::Object`]: give the same thing the same key.
     pub key: u32,
+    /// Show `colour` as it is in every look, with no light or depth on it: for drawn lines.
+    pub flat: bool,
 }
 
 /// Paints what a [`Visibility`](crate::Visibility) saw.
@@ -113,6 +115,8 @@ impl Painter {
         let mut bytes = Vec::with_capacity(paints.len() * 16);
         for paint in paints {
             for part in paint.colour {
+                // Below zero means flat; `paint.hlsl` turns it back.
+                let part = if paint.flat { -1.0 - part } else { part };
                 bytes.extend(part.to_le_bytes());
             }
             bytes.extend(paint.key.to_le_bytes());
@@ -135,7 +139,10 @@ impl Painter {
                 *slot = pass.read_index(read)?;
             }
             constants[7] = pass.storage_index(into)?;
-            constants[8] = look as u32;
+            constants[8] = match look {
+                Look::Collision => Look::Lit as u32,
+                other => other as u32,
+            };
             pass.commands.dispatch(pipeline, &constants, [size[0].div_ceil(8), size[1].div_ceil(8), 1])
         });
         Ok(into)

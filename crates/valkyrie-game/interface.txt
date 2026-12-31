@@ -36,15 +36,25 @@ impl Commands<'_>: fn spawn(&mut self, bundle: impl Bundle)
 impl Data for StableId
 impl Deref for Random<'_>
 impl DerefMut for Random<'_>
+impl Draw<'_>: fn cuboid(&mut self, centre: [f64; 3], half: [f32; 3], turn: [f32; 4], colour: [f32; 3])
+impl Draw<'_>: fn lasting(&mut self, ticks: u32) -> Lasting<'_>
+impl Draw<'_>: fn line(&mut self, from: [f64; 3], to: [f64; 3], colour: [f32; 3])
+impl Draw<'_>: fn sphere(&mut self, centre: [f64; 3], radius: f32, colour: [f32; 3])
+impl Draw<'_>: fn text(&mut self, at: [f64; 3], text: impl Into<String>, colour: [f32; 3])
 impl Field for StableId
 impl Field for bool
 impl Filter for ()
 impl Game: fn manifest(&self) -> abi::Manifest
+impl Lasting<'_>: fn cuboid(&mut self, centre: [f64; 3], half: [f32; 3], turn: [f32; 4], colour: [f32; 3])
+impl Lasting<'_>: fn line(&mut self, from: [f64; 3], to: [f64; 3], colour: [f32; 3])
+impl Lasting<'_>: fn sphere(&mut self, centre: [f64; 3], radius: f32, colour: [f32; 3])
+impl Lasting<'_>: fn text(&mut self, at: [f64; 3], text: impl Into<String>, colour: [f32; 3])
 impl Log<'_>: fn error(&mut self, entity: Option<StableId>, message: impl AsRef<str>)
 impl Log<'_>: fn info(&mut self, entity: Option<StableId>, message: impl AsRef<str>)
 impl Log<'_>: fn warn(&mut self, entity: Option<StableId>, message: impl AsRef<str>)
 impl Param for Actions<'_>
 impl Param for Commands<'_>
+impl Param for Draw<'_>
 impl Param for Log<'_>
 impl Param for Random<'_>
 impl Param for Time
@@ -86,8 +96,10 @@ struct query::Without<C>(..)
 struct run::Action { action: u64, value: f32, pressed: bool, released: bool }
 struct run::Actions<'a>(..)
 struct run::Commands<'a>(..)
+struct run::Draw<'a>(..)
 struct run::Events<'a, E: Component>(..)
 struct run::Input<'a> { .. }
+struct run::Lasting<'a> { .. }
 struct run::Log<'a>(..)
 struct run::Output { .. } derives(Default)
 struct run::Queue { .. } derives(Default)
@@ -138,6 +150,6 @@ trait run::Param::type State
 type Id = StableId
 use : field::{ Field, Single }
 use : query::{ Data, Filter, Query, With, Without }
-use : run::{ Actions, Bundle, Commands, Events, GameSystem, IntoRun, Log, Param, Random, Time, Tuning, describe, export, run, }
+use : run::{ Actions, Bundle, Commands, Draw, Events, GameSystem, IntoRun, Lasting, Log, Param, Random, Time, Tuning, describe, export, run, }
 use : valkyrie_core::{ Error, Result, Rng, StableId, abi }
 use : valkyrie_game_derive::{ component, system }

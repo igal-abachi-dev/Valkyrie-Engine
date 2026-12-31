@@ -1,8 +1,10 @@
 //! What goes into a call and what may come out of it. Everything a module sends is checked
 //! before any of it is applied, so that a call either counts as a whole or not at all.
 
+use valkyrie_core::Drawing;
 use valkyrie_core::abi::{Kind, Reader, Scalar, SystemDef, Writer};
 use valkyrie_core::{Error, Result, Rng, StableId};
+use valkyrie_ecs::DRAWINGS;
 use valkyrie_ecs::{DynPages, DynRun, FieldKind, Level, Named, Value};
 
 /// The most entities one call may create or change by command, and the most lines it may log.
@@ -54,6 +56,9 @@ pub(crate) struct Output {
     writes: Vec<(usize, usize, usize, Vec<u8>)>,
     commands: Vec<Command>,
     lines: Vec<(Level, Option<StableId>, String)>,
+    drawings: Vec<Drawing>,
+    /// Marks past what the World holds: read, and only counted.
+    undrawn: u64,
 }
 
 fn wrong(message: String, fix: &str) -> Error {
@@ -150,8 +155,23 @@ impl Output {
                 lines.push((level, entity, said));
             }
         }
+        let count = reader.u32()? as usize;
+        // Drawing is only for show: too much of it must not change what the call does.
+        let mut drawings = Vec::new();
+        let mut undrawn = 0;
+        for _ in 0..count {
+            let drawing = Drawing::decode(&mut reader)?;
+            // A place that is not a number would spoil the whole picture.
+            if drawing.finite() {
+                if drawings.len() < DRAWINGS {
+                    drawings.push(drawing);
+                } else {
+                    undrawn += 1;
+                }
+            }
+        }
         reader.end()?;
-        Ok(Output { random, writes, commands, lines })
+        Ok(Output { random, writes, commands, lines, drawings, undrawn })
     }
 
     /// Stores what the call did. Nothing here can fail: all of it was checked.
@@ -174,5 +194,7 @@ impl Output {
         for (level, entity, message) in self.lines {
             run.log(level, entity, None, message);
         }
+        self.drawings.into_iter().for_each(|d| run.draw(d));
+        run.left_undrawn(self.undrawn);
     }
 }

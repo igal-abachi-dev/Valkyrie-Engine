@@ -43,6 +43,7 @@ extern crate self as valkyrie_ecs;
 
 mod commands;
 mod component;
+mod draw;
 mod dynamic;
 mod field;
 mod inspect;
@@ -59,6 +60,7 @@ mod world;
 
 pub use commands::{Commands, Named};
 pub use component::{Component, ComponentId, ComponentInfo, FieldInfo, Registry, nearest};
+pub use draw::{DRAWINGS, DRAWN_LINES, Draw, Drawings, View};
 pub use dynamic::{
     ComponentSpec, DynAccess, DynColumnAsk, DynPages, DynQuery, DynRun, DynSystem, FieldSpec, Record, Records,
 };

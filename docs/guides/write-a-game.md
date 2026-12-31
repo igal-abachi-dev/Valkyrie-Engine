@@ -101,6 +101,7 @@ marker `Trigger`. Without `Trigger` the shape is solid; without `RigidBody` it n
 | `Actions` | `value`, `down`, `pressed`, `released` of a named control |
 | `Tuning` | `get("name")` from `tuning.json` |
 | `Time`, `Random`, `Log` | The tick, chance that replays, and the log |
+| `Draw` | `line`, `cuboid`, `sphere`, `text` into pictures; `lasting(ticks)` to keep them |
 
 A system keeps nothing between ticks: put it in a component. There is no clock but `Time` and no
 chance but `Random`. To ask what is ahead, give an entity a `RayProbe` and read its `distance`.

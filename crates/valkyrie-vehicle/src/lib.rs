@@ -25,6 +25,7 @@ mod design;
 mod drive;
 mod model;
 mod presets;
+mod views;
 
 pub use components::{
     AntiRollBars, Differentials, Gearbox, LeanControl, Tracks, Vehicle, VehicleEngine, VehicleInput, VehicleState,
@@ -45,6 +46,7 @@ use valkyrie_ecs::World;
 /// # Ok::<(), valkyrie_core::Error>(())
 /// ```
 pub fn register(world: &mut World) -> Result<()> {
+    world.add_view("wheels", views::wheels);
     world.register::<Vehicle>()?;
     world.register::<VehicleEngine>()?;
     world.register::<Gearbox>()?;

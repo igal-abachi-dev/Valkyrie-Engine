@@ -21,7 +21,7 @@ fn room(edit: impl Fn(String) -> String) -> Engine {
 /// Every accepted picture: its name, where it is looked from and what it shows.
 fn shots() -> [(&'static str, Shot); 3] {
     let camera = Camera::looking_at([1.0, 4.0, 7.5], [0.0, 0.8, -1.0], 65.0);
-    let of = |look| Shot { camera: Some(camera), size: [480, 270], look };
+    let of = |look| Shot { camera: Some(camera), size: [480, 270], look, show: Vec::new() };
     [("room-lit", of(Look::Lit)), ("room-normal", of(Look::Normal)), ("room-depth", of(Look::Depth))]
 }
 
@@ -49,7 +49,7 @@ fn the_pictures_are_as_accepted() {
     let mut wrong = Vec::new();
     for (name, shot) in shots() {
         let found = draw(&mut engine, &shot);
-        if std::env::var_os("VALKYRIE_ACCEPT_PICTURES").is_some() {
+        if std::env::var("VALKYRIE_ACCEPT_PICTURES").is_ok_and(|v| v == "1") {
             std::fs::write(images().join(format!("{name}.png")), found.to_png()).unwrap();
         }
         let result = against_reference(name, &found);
@@ -69,7 +69,7 @@ fn the_pictures_are_as_accepted() {
 
 #[test]
 fn a_moved_wall_is_noticed_and_two_equal_runs_are_not() {
-    let shot = shots()[0].1;
+    let [(_, shot), ..] = shots();
     let first = draw(&mut room(|text| text), &shot);
     let again = draw(&mut room(|text| text), &shot);
     let noise = compare(&first, &again, Tolerance::default()).unwrap();

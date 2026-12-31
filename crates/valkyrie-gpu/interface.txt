@@ -5,7 +5,7 @@ call resource::handle!(#[doc = " A two-dimensional texture."] #[doc = ""] #[doc 
 call resource::handle!(#[doc = " Memory that textures can be placed in, so that textures never alive at the same time"] #[doc = " share it."] #[doc = ""] #[doc = " ```no_run"] #[doc = " let mut gpu = valkyrie_gpu::Gpu::open(&Default::default())?;"] #[doc = " let heap = gpu.create_heap(1 <<20)?;"] #[doc = " gpu.destroy_heap(heap)?;"] #[doc = " # Ok::<(), valkyrie_core::Error>(())"] #[doc = " ```"] Heap)
 enum desc::Category { Geometry, Texture, Target, Accel, Other } derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)
 enum desc::Cull { None, Back } derives(Clone, Copy, PartialEq, Eq, Debug, Default)
-enum desc::Format { Rgba8, Rgba16Float, R32Float, R32Uint, Rg32Uint, Rg16Float, Depth32 } derives(Clone, Copy, PartialEq, Eq, Debug)
+enum desc::Format { Rgba8, Rgba8Srgb, Rgba16Float, R32Float, R32Uint, Rg32Uint, Rg16Float, Depth32 } derives(Clone, Copy, PartialEq, Eq, Debug)
 enum desc::State { Common, ShaderRead, Storage, Target, DepthWrite, CopySource, CopyDest, Indirect, Present } derives(Clone, Copy, PartialEq, Eq, Debug)
 enum resource::Res { Buffer(Buffer), Texture(Texture), Accel(Accel) } derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)
 enum shader::Profile { Compute, Amplify, Mesh, Pixel } derives(Clone, Copy, PartialEq, Eq, Debug)
@@ -67,6 +67,7 @@ impl Gpu: fn upload(&mut self, buffer: Buffer, offset: u64, data: &[u8]) -> Resu
 impl Gpu: fn wait_idle(&mut self) -> Result<()>
 impl Gpu: fn write_buffer(&mut self, buffer: Buffer, offset: u64, data: &[u8]) -> Result<()>
 impl Gpu: fn write_texture(&mut self, texture: Texture, data: &[u8]) -> Result<()>
+impl Gpu: fn write_texture_mip(&mut self, texture: Texture, mip: u32, data: &[u8]) -> Result<()>
 impl Profile: fn name(self) -> &'static str
 impl Shaders: fn check(&self, file: &str, entry: &str, profile: Profile) -> Vec<ShaderError>
 impl Shaders: fn compile(&self, file: &str, entry: &str, profile: Profile) -> Result<Vec<u8>>
@@ -76,6 +77,7 @@ impl Shaders: fn new(folder: impl Into<PathBuf>) -> Result<Shaders>
 impl Surface: fn back_buffer(&self) -> Result<Texture>
 impl Surface: fn size(&self) -> [u32; 2]
 impl Surface: fn wait(&self)
+impl TextureDesc: fn mips(mut self, count: u32) -> Self
 impl TextureDesc: fn new(name: impl Into<String>, width: u32, height: u32, format: Format) -> Self
 impl TextureDesc: fn storage(mut self) -> Self
 impl TextureDesc: fn target(mut self) -> Self
@@ -85,7 +87,7 @@ struct commands::Commands<'a> { .. }
 struct commands::RasterPass { targets: Vec<Texture>, depth: Option<Texture>, clear: bool } derives(Clone, Debug, Default)
 struct desc::BufferDesc { name: String, bytes: u64, stride: u32, category: Category } derives(Clone, Debug)
 struct desc::MeshPipelineDesc { name: String, amplify: Option<Vec<u8>>, mesh: Vec<u8>, pixel: Option<Vec<u8>>, targets: Vec<Format>, depth: Option<Format>, wireframe: bool, cull: Cull } derives(Clone, Debug, Default)
-struct desc::TextureDesc { name: String, width: u32, height: u32, format: Format, target: bool, storage: bool, category: Category } derives(Clone, PartialEq, Debug)
+struct desc::TextureDesc { name: String, width: u32, height: u32, format: Format, target: bool, storage: bool, category: Category, mips: u32 } derives(Clone, PartialEq, Debug)
 struct device::Adapter { name: String, memory_bytes: u64, driver: [u16; 4] } derives(Clone, Debug)
 struct device::Gpu { .. }
 struct device::MemoryUse { by_category: Vec<(Category, u64)>, budget: u64, used_by_process: u64 } derives(Clone, Debug, Default)

@@ -366,7 +366,15 @@ fn merge(args: &Args) -> Result<End, Problem> {
 /// Plays in a window until it is closed. With `--journal` what was pressed is kept, and
 /// `valk replay` runs it again without any keyboard.
 fn play(args: &Args, ticks: Option<u64>) -> Result<End, Problem> {
-    let begin = start(args)?;
+    if args.get("connect").is_some() {
+        return Err("play runs a session of its own; leave --connect out".to_string().into());
+    }
+    let mut begin = start(args)?;
+    // Playing changes the World and runs it, as `edit` and `step` do.
+    if !(begin.rights.write && begin.rights.execute) {
+        let error = valkyrie_core::Error::new("api.not_allowed", "playing needs write and execute", "allow both");
+        return Err(vec![valkyrie_control::error_json(&error)].into());
+    }
     let mut options = Play { ticks, ..Play::default() };
     if let Some(size) = args.get("size") {
         let both = size.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]));
@@ -375,26 +383,37 @@ fn play(args: &Args, ticks: Option<u64>) -> Result<End, Problem> {
     options.full_screen = args.flag("full-screen");
     options.wait_for_screen = !args.flag("no-vsync");
     options.hidden = args.flag("hidden");
-    let mut local = Local::new(&begin, "player")?;
     if let Some(game) = &begin.game {
-        options.title = game
-            .canonicalize()
-            .ok()
-            .and_then(|g| Some(g.file_name()?.to_string_lossy().into_owned()))
-            .unwrap_or(options.title);
+        let name = game.canonicalize().ok().and_then(|g| Some(g.file_name()?.to_string_lossy().into_owned()));
+        options.title = name.unwrap_or(options.title);
     }
-    let played =
-        valkyrie_engine::play(&mut local.session, &options).map_err(|e| vec![valkyrie_control::error_json(&e)])?;
+    let mut journal = None;
+    if let Some(path) = args.get("journal") {
+        let (with_folder, name) = file_in(args, path)?;
+        begin.folder = with_folder.folder;
+        journal = Some((path, name));
+    }
+    let mut local = Local::new(&begin, "player")?;
+    // Written now and again at the end: what cannot be kept is refused before anyone has played.
+    let keep = |local: &mut Local| match &journal {
+        Some((_, name)) => local.call("journal_save", &json!({ "path": name }), &mut progress).map(Some),
+        None => Ok(None),
+    };
+    keep(&mut local)?;
+    let played = valkyrie_engine::play(&mut local.session, &options);
+    // A play that failed is the one most worth running again.
+    let saved = keep(&mut local)?;
+    let played = played.map_err(|e| {
+        if let Some((path, _)) = &journal {
+            eprintln!("what was played until then is in {path}");
+        }
+        vec![valkyrie_control::error_json(&e)]
+    })?;
     let mut said = json!({"ticks": played.ticks, "frames": played.frames,
         "slowest_frame_ms": (played.slowest_frame.as_secs_f64() * 1e4).round() / 10.0,
         "dropped_ms": (played.dropped.as_secs_f64() * 1e4).round() / 10.0});
-    if let Some(path) = args.get("journal") {
-        let (_, name) = file_in(args, path)?;
-        local.folder = PathBuf::from(path)
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .map_or_else(|| ".".into(), PathBuf::from);
-        said["journal"] = local.call("journal_save", &json!({ "path": name }), &mut progress)?;
+    if let Some(saved) = saved {
+        said["journal"] = saved;
     }
     show(args, &said);
     Ok(End::Done)

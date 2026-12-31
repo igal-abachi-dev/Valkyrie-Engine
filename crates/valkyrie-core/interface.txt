@@ -2,8 +2,9 @@
 call math::vec::common!(Vec2, 2, x, y)
 call math::vec::common!(Vec3, 3, x, y, z)
 call math::vec::common!(Vec4, 4, x, y, z, w)
-const abi::VERSION: u32 = 1
+const abi::VERSION: u32 = 2
 enum abi::Scalar { Bool, U8, U16, U32, U64, I8, I16, I32, I64, F32, F64, Id } derives(Clone, Copy, PartialEq, Eq, Debug)
+enum draw::Mark { Line { from: [f64; 3], to: [f64; 3] }, Box { centre: [f64; 3], half: [f32; 3], turn: [f32; 4] }, Sphere { centre: [f64; 3], radius: f32 }, Text { at: [f64; 3], text: String } } derives(Clone, PartialEq, Debug)
 enum math::quat::EulerRot { YXZ, XYZ, XZY, YZX, ZXY, ZYX } derives(Clone, Copy, PartialEq, Eq, Default, Debug)
 hash::fn canonical_f32(value: f32) -> u32
 hash::fn canonical_f64(value: f64) -> u64
@@ -30,6 +31,9 @@ impl Default for Affine3
 impl Default for Clock
 impl Default for Hasher64
 impl Default for Quat
+impl Drawing: fn decode(from: &mut Reader<'_>) -> Result<Drawing>
+impl Drawing: fn encode(&self, into: &mut Writer)
+impl Drawing: fn finite(&self) -> bool
 impl Error: fn at(mut self, file: impl Into<String>, line: u32) -> Self
 impl Error: fn code(&self) -> &'static str
 impl Error: fn entity(&self) -> Option<StableId>
@@ -253,6 +257,7 @@ struct abi::Writer(Vec<u8>) derives(Default)
 struct clock::CatchUp { steps: u32, dropped: Duration } derives(Clone, Copy, PartialEq, Eq, Debug)
 struct clock::Clock { .. } derives(Clone, Copy, PartialEq, Eq, Debug)
 struct clock::Tick(u64) derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)
+struct draw::Drawing { mark: Mark, colour: [f32; 3], ticks: u32 } derives(Clone, PartialEq, Debug)
 struct error::Error { .. } derives(Debug, Clone, PartialEq, Eq)
 struct hash::Hasher64 { .. } derives(Clone, Copy, Debug)
 struct id::IdSource { .. } derives(Clone, Copy, PartialEq, Eq, Debug)
@@ -271,6 +276,7 @@ struct rng::Rng { .. } derives(Clone, Copy, PartialEq, Eq, Debug)
 struct rng::SplitMix64(u64) derives(Clone, Copy, Debug)
 type error::Result<T =()> = std::result::Result<T, Error>
 use : clock::{ CatchUp, Clock, Tick }
+use : draw::{ Drawing, Mark }
 use : error::{ Error, Result }
 use : hash::{ Hasher64, canonical_f32, canonical_f64, hash_str }
 use : id::{ IdSource, StableId }

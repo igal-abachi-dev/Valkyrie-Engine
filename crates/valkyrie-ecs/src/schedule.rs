@@ -2,6 +2,7 @@
 //! an error before the first tick, never a matter of chance.
 
 use crate::commands::CommandBuffer;
+use crate::draw::DrawBuffer;
 use crate::dynamic::{DynNode, DynSystem};
 use crate::log::{LogBuffer, LogLine, Logs};
 use crate::query::{QueryPlan, Request, distribute};
@@ -20,6 +21,7 @@ struct Node {
     access: Vec<Access>,
     commands: CommandBuffer,
     log: LogBuffer,
+    draw: DrawBuffer,
     took: Duration,
     last_run: u64,
     /// Set for a system that gets the whole World; `system` then does nothing.
@@ -125,6 +127,7 @@ impl Schedule {
             access: Vec::new(),
             commands: CommandBuffer::default(),
             log: Vec::new(),
+            draw: DrawBuffer::default(),
             took: Duration::ZERO,
             last_run: 0,
             exclusive: None,
@@ -371,6 +374,7 @@ impl Schedule {
                 let last = world.stamp;
                 self.history.push_back(Written { first, last, node: i, commands: true, tick: time.tick });
             }
+            world.take_drawings(std::mem::take(&mut self.nodes[i].draw));
             for (level, entity, code, message) in std::mem::take(&mut self.nodes[i].log) {
                 if world.resource::<Logs>().is_none() {
                     world.insert_resource(Logs::default());
@@ -623,7 +627,8 @@ fn run_group(nodes: &mut [Node], group: &[usize], world: &mut World, time: Time)
         .map(|(s, (node, grants))| {
             let stamp = first_stamp + s as u64;
             let grants = grants.into_iter().map(|g| g.expect("every access was granted")).collect();
-            let given = Given::new(grants, &mut node.commands, &mut node.log, entities, pool, time, stamp);
+            let given =
+                Given::new(grants, &mut node.commands, &mut node.log, &mut node.draw, entities, pool, time, stamp);
             node.last_run = stamp;
             (&mut node.system, given, &mut node.took)
         })

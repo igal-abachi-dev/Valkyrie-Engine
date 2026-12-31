@@ -568,6 +568,8 @@ mod tests {
     struct Noting {
         engine: Engine,
         pressed: Vec<(String, f32)>,
+        /// Set by the first tick: from then on the window's loop reads what is pressed.
+        started: std::sync::Arc<std::sync::atomic::AtomicBool>,
     }
 
     impl Playable for Noting {
@@ -585,6 +587,7 @@ mod tests {
         }
 
         fn tick(&mut self) -> Result<()> {
+            self.started.store(true, std::sync::atomic::Ordering::Release);
             self.engine.tick()
         }
 
@@ -598,7 +601,8 @@ mod tests {
         let input = r#"{"go": {"keys": ["W"]}, "restart": {"keys": ["Enter"]}, "help": {"keys": ["F1", "F11"]}}"#;
         let settings = Settings { input: Some(input.into()), ..Settings::default() };
         let engine = Engine::start(settings, std::sync::Arc::new(crate::Empty)).unwrap();
-        let mut game = Noting { engine, pressed: Vec::new() };
+        let started = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut game = Noting { engine, pressed: Vec::new(), started: started.clone() };
         let play = Play { title: "keys_reach_the_game".into(), ..hidden([320, 200]) };
         let title = wide(&play.title);
         let player = std::thread::spawn(move || {
@@ -610,6 +614,13 @@ mod tests {
                 (!found.is_null()).then_some(found)
             });
             let window = window.expect("the window of this test");
+            // While the card is being set up, a driver may take messages off the queue itself.
+            for _ in 0..300 {
+                if started.load(std::sync::atomic::Ordering::Acquire) {
+                    break;
+                }
+                pause();
+            }
             let post = |message, key: usize| {
                 // SAFETY: posts a plain message; the window lives until it is closed below.
                 unsafe { PostMessageW(window, message, key, 0) };
@@ -689,7 +700,8 @@ entity 0000000000000002
                 screen.resize(window.size()).unwrap();
             }
             assert_eq!(screen.size(), size);
-            let photo = engine.capture(&Shot { camera: Some(camera), size, look: Look::Lit }).unwrap();
+            let photo =
+                engine.capture(&Shot { camera: Some(camera), size, look: Look::Lit, show: Vec::new() }).unwrap();
             let snapshot = crate::snapshot(engine.world_mut()).unwrap();
             let picture = Blender::default().picture(screen.shapes(), &snapshot, &snapshot, 1.0);
             // Twice, so that the second goes into another of the screen's buffers.
@@ -717,7 +729,7 @@ entity 0000000000000002
         let engine = town();
         let play = Play { ticks: Some(30), ..hidden([320, 200]) };
         let started = Instant::now();
-        let mut game = Noting { engine, pressed: Vec::new() };
+        let mut game = Noting { engine, pressed: Vec::new(), started: Default::default() };
         let played = run(&mut game, &play).unwrap();
         let took = started.elapsed();
         assert_eq!((played.ticks, game.engine.world().clock().tick().0), (30, 30));

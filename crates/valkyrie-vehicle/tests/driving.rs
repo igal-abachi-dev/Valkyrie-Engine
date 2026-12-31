@@ -558,3 +558,15 @@ fn a_road_that_rises_and_falls_keeps_the_wheels_on_it() {
         assert!(bump < 0.6 && lifted == 0 && strayed < 0.5, "{ground:?}: {bump} m/s, {lifted} ticks, {strayed} m");
     }
 }
+
+#[test]
+fn the_wheels_view_shows_each_wheel_where_it_touches() {
+    let mut rig = settled(0.0, &Design::car(), 0.6);
+    let hash = rig.world().state_hash();
+    let mut drawn = Vec::new();
+    rig.world().view("wheels", &mut drawn).unwrap();
+    // Each of four: two circles of 24 with a spoke each, the spring and where it touches.
+    assert_eq!(drawn.len(), 4 * 52);
+    assert!(drawn.iter().all(valkyrie_core::Drawing::finite));
+    assert_eq!(rig.world().state_hash(), hash);
+}

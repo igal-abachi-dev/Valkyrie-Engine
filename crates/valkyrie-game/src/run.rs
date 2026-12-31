@@ -6,6 +6,7 @@ use crate::{Component, Game};
 use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
 use valkyrie_core::abi::{ColumnDef, QueryDef, Reader, RecordDef, SystemDef, Writer};
+use valkyrie_core::{Drawing, Mark};
 use valkyrie_core::{Result, Rng, StableId, hash_str};
 
 /// What arrived for one call: the parts, not yet turned into values.
@@ -27,6 +28,8 @@ pub struct Output {
     command_count: u32,
     log: Writer,
     log_count: u32,
+    draw: Writer,
+    draw_count: u32,
 }
 
 fn row_size(columns: &[ColumnDef]) -> usize {
@@ -73,12 +76,14 @@ impl Output {
         writer.raw(&self.commands.0);
         writer.u32(self.log_count);
         writer.raw(&self.log.0);
+        writer.u32(self.draw_count);
+        writer.raw(&self.draw.0);
         writer.0
     }
 }
 
 /// A type a system function may take: [`Query`], [`Commands`], [`Events`], [`Actions`], [`Tuning`],
-/// [`Random`], [`Time`] or [`Log`].
+/// [`Random`], [`Time`], [`Log`] or [`Draw`].
 pub trait Param {
     #[doc(hidden)]
     type Item<'a>;
@@ -502,6 +507,92 @@ impl Param for Log<'_> {
     fn encode(state: Queue, output: &mut Output) {
         output.log_count += state.count;
         output.log.raw(&state.bytes.0);
+    }
+}
+
+/// Draws lines and words into pictures and the window, to show what a system is thinking. Only
+/// for show: nothing can read a drawing back. It is seen after the tick it was made in, until
+/// the next one has run, or for longer with [`lasting`](Draw::lasting). Places are in m, colours
+/// red, green and blue of 0 to 1.
+pub struct Draw<'a>(&'a mut Queue);
+
+impl Draw<'_> {
+    fn mark(&mut self, mark: Mark, colour: [f32; 3], ticks: u32) {
+        self.0.count += 1;
+        Drawing { mark, colour, ticks }.encode(&mut self.0.bytes);
+    }
+
+    /// The same, for drawings that stay for this many ticks.
+    pub fn lasting(&mut self, ticks: u32) -> Lasting<'_> {
+        Lasting { draw: Draw(self.0), ticks }
+    }
+
+    /// A straight line between two places.
+    pub fn line(&mut self, from: [f64; 3], to: [f64; 3], colour: [f32; 3]) {
+        self.mark(Mark::Line { from, to }, colour, 1);
+    }
+
+    /// The edges of a box: its middle, half its size and its turn as a quaternion.
+    pub fn cuboid(&mut self, centre: [f64; 3], half: [f32; 3], turn: [f32; 4], colour: [f32; 3]) {
+        self.mark(Mark::Box { centre, half, turn }, colour, 1);
+    }
+
+    /// A ball of this radius in m.
+    pub fn sphere(&mut self, centre: [f64; 3], radius: f32, colour: [f32; 3]) {
+        self.mark(Mark::Sphere { centre, radius }, colour, 1);
+    }
+
+    /// Words standing at a place.
+    pub fn text(&mut self, at: [f64; 3], text: impl Into<String>, colour: [f32; 3]) {
+        self.mark(Mark::Text { at, text: text.into() }, colour, 1);
+    }
+}
+
+/// Drawings that stay: what [`Draw::lasting`] gives.
+pub struct Lasting<'a> {
+    draw: Draw<'a>,
+    ticks: u32,
+}
+
+impl Lasting<'_> {
+    /// As [`Draw::line`].
+    pub fn line(&mut self, from: [f64; 3], to: [f64; 3], colour: [f32; 3]) {
+        self.draw.mark(Mark::Line { from, to }, colour, self.ticks);
+    }
+
+    /// As [`Draw::cuboid`].
+    pub fn cuboid(&mut self, centre: [f64; 3], half: [f32; 3], turn: [f32; 4], colour: [f32; 3]) {
+        self.draw.mark(Mark::Box { centre, half, turn }, colour, self.ticks);
+    }
+
+    /// As [`Draw::sphere`].
+    pub fn sphere(&mut self, centre: [f64; 3], radius: f32, colour: [f32; 3]) {
+        self.draw.mark(Mark::Sphere { centre, radius }, colour, self.ticks);
+    }
+
+    /// As [`Draw::text`].
+    pub fn text(&mut self, at: [f64; 3], text: impl Into<String>, colour: [f32; 3]) {
+        self.draw.mark(Mark::Text { at, text: text.into() }, colour, self.ticks);
+    }
+}
+
+impl Param for Draw<'_> {
+    type Item<'a> = Draw<'a>;
+    type State = Queue;
+
+    fn describe(_: &mut SystemDef) {}
+
+    fn decode(_: &mut Input<'_>) -> Result<Queue> {
+        Ok(Queue::default())
+    }
+
+    fn make(state: &mut Queue) -> Draw<'_> {
+        Draw(state)
+    }
+
+    fn encode(state: Queue, output: &mut Output) {
+        output.draw_count += state.count;
+        output.draw.raw(&state.bytes.0);
     }
 }
 

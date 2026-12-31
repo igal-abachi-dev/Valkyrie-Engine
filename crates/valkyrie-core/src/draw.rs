@@ -1,0 +1,134 @@
+//! Lines and words drawn into pictures to find out what is going on. They are only for show:
+//! nothing here is part of the World's hash, and nothing in a simulation may read them back.
+
+use crate::abi::{Reader, Writer};
+use crate::{Error, Result};
+
+/// What to draw, at places of the World in metres.
+///
+/// ```
+/// let up = valkyrie_core::Mark::Line { from: [0.0; 3], to: [0.0, 1.0, 0.0] };
+/// assert_ne!(up, valkyrie_core::Mark::Sphere { centre: [0.0; 3], radius: 1.0 });
+/// ```
+#[derive(Clone, PartialEq, Debug)]
+pub enum Mark {
+    /// A straight line.
+    Line {
+        /// One end, in m.
+        from: [f64; 3],
+        /// The other, in m.
+        to: [f64; 3],
+    },
+    /// The twelve edges of a box.
+    Box {
+        /// Its middle, in m.
+        centre: [f64; 3],
+        /// Half its size along its own axes, in m.
+        half: [f32; 3],
+        /// How it is turned: x, y, z and w of a unit quaternion.
+        turn: [f32; 4],
+    },
+    /// Three circles around a ball.
+    Sphere {
+        /// Its middle, in m.
+        centre: [f64; 3],
+        /// Its radius, in m.
+        radius: f32,
+    },
+    /// Words facing the eye, ten pixels high.
+    Text {
+        /// Where its lower left corner is, in m.
+        at: [f64; 3],
+        /// One line, of which the first 80 letters are drawn.
+        text: String,
+    },
+}
+
+/// A mark with its colour and how long it stays.
+///
+/// ```
+/// let mark = valkyrie_core::Mark::Sphere { centre: [0.0; 3], radius: 1.0 };
+/// let drawing = valkyrie_core::Drawing { mark, colour: [1.0, 0.0, 0.0], ticks: 60 };
+/// assert_eq!(drawing.ticks, 60);
+/// ```
+#[derive(Clone, PartialEq, Debug)]
+pub struct Drawing {
+    /// What.
+    pub mark: Mark,
+    /// Red, green and blue as seen, each 0 to 1.
+    pub colour: [f32; 3],
+    /// For how many ticks it is seen, counting the one it was drawn in; 0 is taken as 1.
+    pub ticks: u32,
+}
+
+impl Drawing {
+    /// Whether every number of it is one: a drawing with a number that is not is left out.
+    pub fn finite(&self) -> bool {
+        let points = |p: &[f64; 3]| p.iter().all(|v| v.is_finite());
+        let numbers = |n: &[f32]| n.iter().all(|v| v.is_finite());
+        numbers(&self.colour)
+            && match &self.mark {
+                Mark::Line { from, to } => points(from) && points(to),
+                Mark::Box { centre, half, turn } => points(centre) && numbers(half) && numbers(turn),
+                Mark::Sphere { centre, radius } => points(centre) && radius.is_finite(),
+                Mark::Text { at, .. } => points(at),
+            }
+    }
+
+    /// Writes it as it crosses from game code to the engine.
+    pub fn encode(&self, into: &mut Writer) {
+        let points = |w: &mut Writer, at: &[f64; 3]| at.iter().for_each(|&v| w.f64(v));
+        match &self.mark {
+            Mark::Line { from, to } => {
+                into.u8(0);
+                points(into, from);
+                points(into, to);
+            }
+            Mark::Box { centre, half, turn } => {
+                into.u8(1);
+                points(into, centre);
+                half.iter().chain(turn).for_each(|&v| into.f32(v));
+            }
+            Mark::Sphere { centre, radius } => {
+                into.u8(2);
+                points(into, centre);
+                into.f32(*radius);
+            }
+            Mark::Text { at, text } => {
+                into.u8(3);
+                points(into, at);
+                into.str(text);
+            }
+        }
+        self.colour.iter().for_each(|&v| into.f32(v));
+        into.u32(self.ticks);
+    }
+
+    /// Reads what [`encode`](Drawing::encode) wrote.
+    pub fn decode(from: &mut Reader<'_>) -> Result<Drawing> {
+        fn point(r: &mut Reader<'_>) -> Result<[f64; 3]> {
+            Ok([r.f64()?, r.f64()?, r.f64()?])
+        }
+        fn three(r: &mut Reader<'_>) -> Result<[f32; 3]> {
+            Ok([r.f32()?, r.f32()?, r.f32()?])
+        }
+        let mark = match from.u8()? {
+            0 => Mark::Line { from: point(from)?, to: point(from)? },
+            1 => {
+                let (centre, half) = (point(from)?, three(from)?);
+                Mark::Box { centre, half, turn: [from.f32()?, from.f32()?, from.f32()?, from.f32()?] }
+            }
+            2 => Mark::Sphere { centre: point(from)?, radius: from.f32()? },
+            3 => Mark::Text { at: point(from)?, text: from.str()? },
+            other => {
+                let message = format!("game code drew a mark of kind {other}");
+                return Err(Error::new(
+                    "script.bad_bytes",
+                    message,
+                    "build the module with this engine's `valkyrie-game`",
+                ));
+            }
+        };
+        Ok(Drawing { mark, colour: three(from)?, ticks: from.u32()? })
+    }
+}

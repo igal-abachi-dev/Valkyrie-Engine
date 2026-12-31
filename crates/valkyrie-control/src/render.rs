@@ -3,7 +3,8 @@
 use crate::session::Session;
 use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
-use valkyrie_core::{Error, Result};
+use valkyrie_core::{Error, Result, StableId};
+use valkyrie_ecs::{Value, World};
 use valkyrie_engine::{Camera, Image, Look, Model, Photo, Shot};
 
 /// The sizes a picture may have, and those given when none is asked for.
@@ -64,18 +65,40 @@ fn look(args: &Json) -> Result<Look> {
         "normal" => Look::Normal,
         "object" => Look::Object,
         "wireframe" => Look::Wireframe,
-        other => return Err(bad(format!("there is no look `{other}`"), "lit, depth, normal, object or wireframe")),
+        "collision" => Look::Collision,
+        other => {
+            let fix = "lit, depth, normal, object, wireframe or collision";
+            return Err(bad(format!("there is no look `{other}`"), fix));
+        }
     })
 }
 
 fn shot(args: &Json) -> Result<Shot> {
     let size = [number(args, "width", WIDTHS)?, number(args, "height", HEIGHTS)?];
-    Ok(Shot { camera: camera(args)?, size, look: look(args)? })
+    let names = args["show"].as_array().into_iter().flatten().map(|name| name.as_str().map(str::to_string));
+    let show = names.collect::<Option<Vec<_>>>().ok_or_else(|| bad("`show` lists names of views", "give text"))?;
+    Ok(Shot { camera: camera(args)?, size, look: look(args)?, show })
+}
+
+/// The tick a picture is asked of, if not the present.
+fn tick_of(args: &Json) -> Result<Option<u64>> {
+    match &args["tick"] {
+        Json::Null => Ok(None),
+        value => value.as_u64().map(Some).ok_or_else(|| bad("`tick` is a tick that has run", "give 0 or more")),
+    }
+}
+
+/// What an entity is called, where its game names it with `Name.name`.
+fn name_of(world: &World, id: StableId) -> Option<String> {
+    let entity = world.entity(id)?;
+    match world.field(entity, "Name", "name") {
+        Ok(Value::Text(name)) if !name.is_empty() => Some(name),
+        _ => None,
+    }
 }
 
 /// What an entity is, in a few words: the components that tell it apart, or its shape.
-fn kind(session: &Session, photo: &Photo, instance: usize) -> String {
-    let world = session.world();
+fn kind(world: &World, photo: &Photo, instance: usize) -> String {
     let Some(entity) = world.entity(photo.things[instance].0) else { return String::new() };
     let plain = ["Transform", "GlobalTransform", "Model", "Viewpoint", "Parent"];
     let names: Vec<&str> = world.components_of(entity).into_iter().filter(|n| !plain.contains(n)).collect();
@@ -119,7 +142,7 @@ fn covered(photo: &Photo) -> BTreeMap<usize, (u32, [u32; 2])> {
 }
 
 /// Numbers the nearest entities in the picture and lists what the numbers stand for.
-fn label(session: &Session, photo: &Photo, image: &mut Image, most: usize) -> (usize, Vec<Json>) {
+fn label(world: &World, photo: &Photo, image: &mut Image, most: usize) -> (usize, Vec<Json>) {
     let width = photo.capture.image.width;
     let covered = covered(photo);
     let mut seen: Vec<(f32, usize, [u32; 2])> = covered
@@ -136,10 +159,14 @@ fn label(session: &Session, photo: &Photo, image: &mut Image, most: usize) -> (u
         .map(|((distance, instance, at), n)| {
             image.mark(at[0], at[1], n);
             let (id, position) = photo.things[instance];
-            json!({
-                "n": n, "id": id.to_string(), "kind": kind(session, photo, instance), "pixel": at,
+            let mut label = json!({
+                "n": n, "id": id.to_string(), "kind": kind(world, photo, instance), "pixel": at,
                 "position": rounded(position), "distance": (f64::from(distance) * 1000.0).round() / 1000.0,
-            })
+            });
+            if let Some(name) = name_of(world, id) {
+                label["name"] = json!(name);
+            }
+            label
         })
         .collect();
     (total, labels)
@@ -148,17 +175,22 @@ fn label(session: &Session, photo: &Photo, image: &mut Image, most: usize) -> (u
 /// The picture and the answer about it, without the picture's bytes.
 pub(crate) fn capture(session: &mut Session, args: &Json) -> Result<(Json, Image)> {
     let base = shot(args)?;
+    let tick = tick_of(args)?;
     let views = args["views"].as_array();
     let Some(views) = views else {
-        let photo = session.capture(&base)?;
-        let mut image = photo.capture.image.clone();
         let most = number(args, "labels", (0, LABELS.0, LABELS.1))? as usize;
-        let (seen, labels) = label(session, &photo, &mut image, most);
-        let out = json!({
-            "tick": photo.tick, "width": image.width, "height": image.height,
-            "camera": camera_json(&photo.camera), "seen": seen, "labels": labels,
+        return session.photograph(tick, &base, |world, photo| {
+            let mut image = photo.capture.image.clone();
+            let (seen, labels) = label(world, &photo, &mut image, most);
+            let mut out = json!({
+                "tick": photo.tick, "width": image.width, "height": image.height,
+                "camera": camera_json(&photo.camera), "seen": seen, "labels": labels,
+            });
+            if photo.left_out > 0 {
+                out["drawings_left_out"] = json!(photo.left_out);
+            }
+            (out, image)
         });
-        return Ok((out, image));
     };
     if views.is_empty() || views.len() > VIEWS || base.camera.is_some() {
         let message = format!("`views` holds 1 to {VIEWS} views, each with its own `from` and `to`");
@@ -169,9 +201,10 @@ pub(crate) fn capture(session: &mut Session, args: &Json) -> Result<(Json, Image
     let [w, h] = base.size;
     // A light line between the views.
     let mut sheet = Image::filled(columns * (w + 2) - 2, rows * (h + 2) - 2, [230, 230, 230, 255]);
-    let (mut tick, mut cameras) = (0, Vec::new());
+    let (mut ticks, mut cameras, mut left_out) = (Vec::new(), Vec::new(), 0);
     for (view, n) in views.iter().zip(0_u32..) {
-        let photo = session.capture(&Shot { camera: camera(view)?, ..base })?;
+        let shot = Shot { camera: camera(view)?, ..base.clone() };
+        let photo = session.photograph(tick_of(view)?.or(tick), &shot, |_, photo| photo)?;
         let (left, top) = (n % columns * (w + 2), n / columns * (h + 2));
         for y in 0..h {
             let from = (y * w * 4) as usize;
@@ -180,10 +213,14 @@ pub(crate) fn capture(session: &mut Session, args: &Json) -> Result<(Json, Image
             sheet.pixels[into..into + row].copy_from_slice(&photo.capture.image.pixels[from..from + row]);
         }
         sheet.mark(left + 12, top + 10, n + 1);
-        tick = photo.tick;
+        left_out += photo.left_out;
+        ticks.push(photo.tick);
         cameras.push(camera_json(&photo.camera));
     }
-    let out = json!({"tick": tick, "width": sheet.width, "height": sheet.height, "views": cameras});
+    let mut out = json!({"ticks": ticks, "width": sheet.width, "height": sheet.height, "views": cameras});
+    if left_out > 0 {
+        out["drawings_left_out"] = json!(left_out);
+    }
     Ok((out, sheet))
 }
 
@@ -197,17 +234,22 @@ pub(crate) fn pick(session: &mut Session, args: &Json) -> Result<Json> {
         return Err(bad(message, "give it from the left and top of the picture"));
     }
     let pixel = [pixel[0] as u32, pixel[1] as u32];
-    let photo = session.capture(&shot)?;
-    let Some((instance, distance)) = photo.capture.at(pixel[0], pixel[1]) else {
-        return Ok(json!({"id": null, "tick": photo.tick}));
-    };
-    let (id, position) = photo.things[instance];
-    let point = photo.camera.point(shot.size, pixel, distance);
-    Ok(json!({
-        "id": id.to_string(), "kind": kind(session, &photo, instance), "tick": photo.tick,
-        "point": rounded(point), "position": rounded(position),
-        "distance": (f64::from(distance) * 1000.0).round() / 1000.0,
-    }))
+    session.photograph(tick_of(args)?, &shot, |world, photo| {
+        let Some((instance, distance)) = photo.capture.at(pixel[0], pixel[1]) else {
+            return json!({"id": null, "tick": photo.tick});
+        };
+        let (id, position) = photo.things[instance];
+        let point = photo.camera.point(shot.size, pixel, distance);
+        let mut out = json!({
+            "id": id.to_string(), "kind": kind(world, &photo, instance), "tick": photo.tick,
+            "point": rounded(point), "position": rounded(position),
+            "distance": (f64::from(distance) * 1000.0).round() / 1000.0,
+        });
+        if let Some(name) = name_of(world, id) {
+            out["name"] = json!(name);
+        }
+        out
+    })
 }
 
 /// Base64, as a picture travels in text.

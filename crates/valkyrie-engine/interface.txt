@@ -3,6 +3,7 @@ call window::thread_local!(#[doc = " Messages for the loop, in the order Windows
 enum Mode { Null, Offscreen, Window } derives(Clone, Copy, PartialEq, Eq, Debug, Default)
 enum Stage { Prepare, Game, PrePhysics, Physics, PostPhysics, Animation } derives(Clone, Copy, PartialEq, Eq, Debug)
 fn play(game: &mut dyn Playable, options: &Play) -> valkyrie_core::Result<Played>
+impl Default for Material
 impl Default for Model
 impl Default for Play
 impl Default for Settings
@@ -38,7 +39,6 @@ impl Input: fn set(&mut self, name: &str, value: f32) -> Result<()>
 impl Input: fn value(&self, name: &str) -> f32
 impl Listener: fn accept(&mut self) -> Result<File>
 impl Listener: fn bind(name: &str) -> Result<Self>
-impl Playable for Engine
 impl Reader: fn latest(&self) -> Arc<Published>
 impl Record for ActionState
 impl Record for TunedValue
@@ -70,8 +70,8 @@ struct Published { tick: u64, world: World }
 struct Reader(..) derives(Clone)
 struct SceneSource { name: String, text: String, prefabs: BTreeMap<String, String> } derives(Clone, PartialEq, Eq, Debug, Default)
 struct Settings { mode: Mode, tick_rate: u32, threads: usize, seed: u64, scene: Option<SceneSource>, input: Option<String>, tuning: Option<String> } derives(Clone, Debug)
-struct capture::Photo { capture: Capture, camera: Camera, tick: u64, things: Vec<(StableId, [f64; 3])> } derives(Clone, Debug)
-struct capture::Shot { camera: Option<Camera>, size: [u32; 2], look: Look } derives(Clone, Copy, PartialEq, Debug)
+struct capture::Photo { capture: Capture, camera: Camera, tick: u64, things: Vec<(StableId, [f64; 3])>, left_out: u64 } derives(Clone, Debug)
+struct capture::Shot { camera: Option<Camera>, size: [u32; 2], look: Look, show: Vec<String> } derives(Clone, PartialEq, Debug)
 struct input::ActionState { .. } derives(Clone, Copy, PartialEq, Debug)
 struct input::Binding { name: String, docs: String, keys: Vec<String>, negative: Vec<String>, pad: Vec<String> } derives(Clone, PartialEq, Debug)
 struct input::Input { .. } derives(Clone, Default)
@@ -83,6 +83,7 @@ struct play::Played { ticks: u64, frames: u64, slowest_frame: Duration, dropped:
 struct tuning::Tunable { name: String, value: f64, min: f64, max: f64, units: String, docs: String } derives(Clone, PartialEq, Debug)
 struct tuning::TunedValue { .. } derives(Clone, Copy, PartialEq, Debug)
 struct tuning::Tuning { .. } derives(Clone, Default)
+struct view::Material { roughness: f32, metal: f32, glow: [f32; 3], vary: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::Model { shape: u32, size: [f32; 3], colour: [f32; 3] } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::Viewpoint { fov_degrees: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
 trait Game: Send + Sync
@@ -108,5 +109,5 @@ use : live::{ Live, Pace, Ticking }
 use : play::{ Play, Playable, Played }
 use : tuning::{ Tunable, TunedValue, Tuning }
 use : valkyrie_render::{ Camera, Capture, Image, Look, Snapshot }
-use : view::{ Model, Viewpoint, snapshot }
+use : view::{ Material, Model, Viewpoint, snapshot }
 view::fn snapshot(world: &mut World) -> Result<Snapshot>

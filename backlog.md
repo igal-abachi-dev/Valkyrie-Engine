@@ -1209,7 +1209,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | M4-07.3 | Send actions from tools and tests exactly as if a person had pressed them. | High | M4-07.1 | Done |
 | M4-07.4 | Read keyboard, mouse and controllers from Windows, in `window` mode only. Handle a controller being unplugged. | Medium | M4-07.1 | Done |
 
-**Result:** M4-07.4 came with the window of M5-08. The way from held keys and controller to actions is tested without devices, and a session played through it replays with the same hash. **Not tested:** a real keyboard or controller, and unplugging one.
+**Result:** M4-07.4 came with the window of M5-08. Tested without devices: what keys and a controller hold becomes actions; keys posted to a hidden window reach the game as presses, and the window's own keys (F1, F11, Alt+Enter) do not; presses in a session are recorded and replay with the same hash. **Not tested:** a real keyboard or controller, and unplugging one.
 
 **Done when:**
 
@@ -1451,7 +1451,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 - An agent finds and moves an object using only a labelled screenshot.
 
-**Result so far:** The tools are `render_capture` (tool names cannot hold a dot) and `render_pick`, over MCP and `valk`. A test checks that every label names what is really at its pixel. The collision picture named in M5-09.1 is not there: it needs the debug drawing of M5-11. A contact sheet takes several views, not several ticks. No agent has tried it yet: that needs a fresh agent run, and your yes.
+**Result so far:** The tools are `render_capture` (tool names cannot hold a dot) and `render_pick`, over MCP and `valk`. A test checks that every label names what is really at its pixel. The collision picture shows the collision shapes instead of the models. Labels carry the entity's `Name.name` where it has one. A picture can be of any tick that has run, and a contact sheet takes several views or ticks. No agent has tried it yet: that needs a fresh agent run, and your yes.
 
 ### M5-10 Picture comparison
 
@@ -1480,18 +1480,20 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Medium | To do | S | `valkyrie-render` | M5-07 | Automatic | - |
+| Story | Medium | In review | S | `valkyrie-render` | M5-07 | Automatic | Claude |
 
 **What:** As an agent, I can see collision shapes, joints, rays, paths and centres of mass in the picture.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-11.1 | Lines, boxes, spheres and text, for one tick or longer, from engine and game code. | Medium | - | To do |
-| M5-11.2 | Views for collision shapes, sleeping bodies, joints, areas and vehicle wheels. | Medium | M5-11.1 | To do |
+| M5-11.1 | Lines, boxes, spheres and text, for one tick or longer, from engine and game code. | Medium | - | Done |
+| M5-11.2 | Views for collision shapes, sleeping bodies, joints, areas and vehicle wheels. | Medium | M5-11.1 | Done |
 
 **Done when:**
 
 - A missing collision shape is visible in one screenshot.
+
+**Result so far:** `Draw` in engine systems and in game code draws lines, boxes, balls and words for one tick or longer; none of it is in the World's hash. `render_capture` takes `show` with the views `collision`, `sleep`, `joints`, `areas` and `wheels`, and `look: "collision"` shows only what collides. A test draws two boxes that look alike, one without a shape, and finds an outline round one only. Lines are thin boxes, so what is in front hides them; words are drawn in front of everything. A picture draws at most 20,000 lines and 4,000 letters and says how many it left out. When the shapes of a view need more than that, the largest show as the box around them, so that none goes missing. Rays and paths are drawn by whoever knows them, with `Draw`. Not done: switching views on in the window of `valk play`. A hull of more than 32 points shows as the box around it. A test scene with 127 by 127 points of ground and 300 balls still shows every shape.
 
 ## M6. Full picture
 
@@ -1501,7 +1503,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `valkyrie-render` | M5-07 | Automatic | - |
+| Enabler | Critical | In review | M | `valkyrie-render` | M5-07 | Automatic | Claude |
 
 **What:** One set of fixed shaders. A material is a row of numbers and textures.
 
@@ -1509,14 +1511,16 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-01.1 | Material table: colour, roughness, metal, normal, glow, textures by index, with ranges and docs. | Critical | - | To do |
-| M6-01.2 | Turn the visibility buffer into surfaces: position, normal, material, motion. | Critical | M6-01.1 | To do |
-| M6-01.3 | Correct texture detail without screen derivatives. | High | M6-01.2 | To do |
-| M6-01.4 | Variation per object, such as window light colour and brightness. | Medium | M6-01.1 | To do |
+| M6-01.1 | Material table: colour, roughness, metal, normal, glow, textures by index, with ranges and docs. | Critical | - | Done |
+| M6-01.2 | Turn the visibility buffer into surfaces: position, normal, material, motion. | Critical | M6-01.1 | Done |
+| M6-01.3 | Correct texture detail without screen derivatives. | High | M6-01.2 | Done |
+| M6-01.4 | Variation per object, such as window light colour and brightness. | Medium | M6-01.1 | Done |
 
 **Done when:**
 
 - A new material needs no new shader.
+
+**Result:** A material is a value: colour, roughness, metal, glow, three textures, tile size, variation and whether it is lit. In the World it is the `Material` component beside `Model` (roughness, metal, glow, vary); textures come from files in M7. Two compute passes replace the old lit look: `surfaces` writes what each pixel is made of, picking the mip from where the next pixels' rays meet the triangle, and `light` lights it with one sun until M6-03. Tests on the card cover a checker texture that blends far away, a normal map, glow, unlit, variation, and a material out of range; the debug layer says nothing. Textures are at most 2048 a side and are uploaded between frames.
 
 ### M6-02 Ray tracing scene
 

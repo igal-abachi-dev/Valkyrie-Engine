@@ -541,7 +541,30 @@ impl Gpu {
     /// # Ok::<(), valkyrie_core::Error>(())
     /// ```
     pub fn write_texture(&mut self, texture: Texture, data: &[u8]) -> Result<()> {
-        let (footprint, rows, row_bytes) = self.footprint(texture)?;
+        self.write_texture_mip(texture, 0, data)
+    }
+
+    /// Writes one of a texture's sizes: 0 is the full one, each next half as wide and high,
+    /// never less than one texel. Every texel is given, row by row.
+    ///
+    /// ```no_run
+    /// use valkyrie_gpu::{Format, TextureDesc};
+    ///
+    /// let mut gpu = valkyrie_gpu::Gpu::open(&Default::default())?;
+    /// let texture = gpu.create_texture(&TextureDesc::new("t", 2, 2, Format::Rgba8).mips(2))?;
+    /// gpu.begin_frame()?;
+    /// gpu.write_texture_mip(texture, 0, &[255; 16])?;
+    /// gpu.write_texture_mip(texture, 1, &[255; 4])?;
+    /// gpu.end_frame()?;
+    /// # Ok::<(), valkyrie_core::Error>(())
+    /// ```
+    pub fn write_texture_mip(&mut self, texture: Texture, mip: u32, data: &[u8]) -> Result<()> {
+        let mips = self.resources.texture(texture)?.desc.mips;
+        if mip >= mips {
+            let message = format!("size {mip} of a texture with {mips}");
+            return Err(Error::new("gpu.out_of_range", message, "write sizes 0 to one less than it has"));
+        }
+        let (footprint, rows, row_bytes) = self.footprint(texture, mip)?;
         if data.len() as u64 != row_bytes * u64::from(rows) {
             let message = format!("{} bytes were given for a texture of {}", data.len(), row_bytes * u64::from(rows));
             return Err(Error::new("gpu.out_of_range", message, "give every texel once, row by row"));
@@ -568,23 +591,23 @@ impl Gpu {
         let into = D3D12_TEXTURE_COPY_LOCATION {
             pResource: borrowed(&target),
             Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX,
-            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 },
+            Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: mip },
         };
         // SAFETY: both resources are alive and the footprint is the texture's own.
         unsafe { self.list.CopyTextureRegion(&into, 0, 0, 0, &from, None) };
         Ok(())
     }
 
-    fn footprint(&self, texture: Texture) -> Result<(D3D12_PLACED_SUBRESOURCE_FOOTPRINT, u32, u64)> {
+    fn footprint(&self, texture: Texture, mip: u32) -> Result<(D3D12_PLACED_SUBRESOURCE_FOOTPRINT, u32, u64)> {
         let resource = &self.resources.texture(texture)?.resource;
         let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
         let (mut rows, mut row_bytes) = (0, 0);
-        // SAFETY: asks about the one subresource of a live texture.
+        // SAFETY: asks about one subresource, which the texture has, of a live texture.
         unsafe {
             let desc = resource.GetDesc();
             self.device.GetCopyableFootprints(
                 &desc,
-                0,
+                mip,
                 1,
                 0,
                 Some(&mut footprint),
@@ -659,7 +682,7 @@ impl Gpu {
     /// ```
     pub fn read_texture(&mut self, texture: Texture) -> Result<Ticket> {
         self.slot()?;
-        let (footprint, rows, row_bytes) = self.footprint(texture)?;
+        let (footprint, rows, row_bytes) = self.footprint(texture, 0)?;
         let pitch = u64::from(footprint.Footprint.RowPitch);
         let into = self.readback(pitch * u64::from(rows))?;
         self.transition(texture, State::CopySource)?;

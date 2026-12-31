@@ -145,18 +145,20 @@ const TOOLS: &[Def] = &[
         purpose: "Run until something is true." },
     Def { name: "render_capture", right: Right::Read, core: true, paged: false,
         args: &[
-            arg("look", Kind::Text, "lit (default), depth, normal, object or wireframe"),
+            arg("look", Kind::Text, "lit (default), depth, normal, object, wireframe, or collision: what collides"),
+            arg("show", Kind::List, "views to draw over it, such as collision, sleep, joints, areas, wheels"),
             arg("from", Kind::List, "where to look from, [x, y, z] in m; default the game's eye, or all from above"),
             arg("to", Kind::List, "what to look at, [x, y, z] in m; given with `from`"),
             arg("fov", Kind::Number, "angle across in degrees, default 74; with `from` and `to`"),
             arg("width", Kind::Int, "pixels, 16 to 1920, default 640"),
             arg("height", Kind::Int, "pixels, 16 to 1080, default 360"),
             arg("labels", Kind::Int, "how many of the nearest entities to number, 0 to 100, default 20"),
-            arg("views", Kind::List, "1 to 9 of {from, to, fov?}: one sheet, each view width by height, no labels"),
+            arg("views", Kind::List, "1 to 9 of {from, to, fov?, tick?}: one sheet, each view width by height"),
+            arg("tick", Kind::Int, "a tick that has run, to see the World as it was; default now"),
             arg("path", Kind::Text, "write a .png in the session folder instead of answering with the picture"),
         ],
-        purpose: "A picture of the World now. Numbered labels say which entity is where: id, kind, pixel, position \
-                  and distance. x is east, y up, z south." },
+        purpose: "A picture of the World. Numbered labels say which entity is where: id, name, kind, pixel, \
+                  position and distance. x is east, y up, z south." },
     Def { name: "render_pick", right: Right::Read, core: false, paged: false,
         args: &[
             need("pixel", Kind::List, "[x, y] from the left and top"),
@@ -165,6 +167,7 @@ const TOOLS: &[Def] = &[
             arg("fov", Kind::Number, "as in render_capture"),
             arg("width", Kind::Int, "as in render_capture"),
             arg("height", Kind::Int, "as in render_capture"),
+            arg("tick", Kind::Int, "as in render_capture"),
         ],
         purpose: "The entity at a pixel of a picture, and the point of the World seen there." },
     Def { name: "rules", right: Right::Read, core: true, paged: true, args: &[],

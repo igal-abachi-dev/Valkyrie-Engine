@@ -328,9 +328,22 @@ impl Session {
         self.core.engine.world()
     }
 
-    /// A picture of the state. Looking changes nothing that a replay or a hash sees.
-    pub(crate) fn capture(&mut self, shot: &valkyrie_engine::Shot) -> Result<valkyrie_engine::Photo> {
-        self.core.engine.capture(shot)
+    /// A picture of the state, now or as it was at a tick that has run, and the World it is of.
+    /// Looking changes nothing that a replay or a hash sees.
+    pub(crate) fn photograph<T>(
+        &mut self,
+        tick: Option<u64>,
+        shot: &valkyrie_engine::Shot,
+        read: impl FnOnce(&World, valkyrie_engine::Photo) -> T,
+    ) -> Result<T> {
+        if let Some(tick) = tick.filter(|&t| t != self.tick()) {
+            // A copy rolled forward from a checkpoint; the running World is not touched.
+            let (mut then, _) = self.rolled(tick)?;
+            let photo = then.engine.capture(shot)?;
+            return Ok(read(then.engine.world(), photo));
+        }
+        let photo = self.core.engine.capture(shot)?;
+        Ok(read(self.core.engine.world(), photo))
     }
 
     /// What there is to draw, for a window. Looking changes nothing that a replay or a hash sees.

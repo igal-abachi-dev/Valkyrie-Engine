@@ -80,6 +80,9 @@ impl BufferDesc {
 pub enum Format {
     /// Four bytes from 0 to 1.
     Rgba8,
+    /// Four bytes holding colour as screens show it, read by shaders as light: red, green and
+    /// blue are decoded, the fourth is not. Only for textures that are read.
+    Rgba8Srgb,
     /// Four 16-bit floats.
     Rgba16Float,
     /// One 32-bit float.
@@ -102,7 +105,12 @@ impl Format {
     /// ```
     pub fn bytes(self) -> u32 {
         match self {
-            Format::Rgba8 | Format::R32Float | Format::R32Uint | Format::Rg16Float | Format::Depth32 => 4,
+            Format::Rgba8
+            | Format::Rgba8Srgb
+            | Format::R32Float
+            | Format::R32Uint
+            | Format::Rg16Float
+            | Format::Depth32 => 4,
             Format::Rgba16Float | Format::Rg32Uint => 8,
         }
     }
@@ -141,6 +149,9 @@ pub struct TextureDesc {
     pub storage: bool,
     /// What it is counted as.
     pub category: Category,
+    /// Sizes it holds, each half the one before; 1 is the full size alone. More than 1 only for
+    /// textures that are read.
+    pub mips: u32,
 }
 
 impl TextureDesc {
@@ -153,7 +164,8 @@ impl TextureDesc {
     /// ```
     pub fn new(name: impl Into<String>, width: u32, height: u32, format: Format) -> Self {
         let name = name.into();
-        TextureDesc { name, width, height, format, target: false, storage: false, category: Category::Target }
+        let (target, storage, category) = (false, false, Category::Target);
+        TextureDesc { name, width, height, format, target, storage, category, mips: 1 }
     }
 
     /// The same, drawn into.
@@ -179,6 +191,19 @@ impl TextureDesc {
     #[must_use]
     pub fn storage(mut self) -> Self {
         self.storage = true;
+        self
+    }
+
+    /// The same, with smaller versions of itself for reading from afar.
+    ///
+    /// ```
+    /// use valkyrie_gpu::{Format, TextureDesc};
+    ///
+    /// assert_eq!(TextureDesc::new("bricks", 256, 64, Format::Rgba8Srgb).mips(9).mips, 9);
+    /// ```
+    #[must_use]
+    pub fn mips(mut self, count: u32) -> Self {
+        self.mips = count;
         self
     }
 }

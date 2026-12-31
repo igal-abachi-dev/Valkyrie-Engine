@@ -50,7 +50,8 @@ mod run;
 pub use field::{Field, Single};
 pub use query::{Data, Filter, Query, With, Without};
 pub use run::{
-    Actions, Bundle, Commands, Events, GameSystem, IntoRun, Log, Param, Random, Time, Tuning, describe, export, run,
+    Actions, Bundle, Commands, Draw, Events, GameSystem, IntoRun, Lasting, Log, Param, Random, Time, Tuning, describe,
+    export, run,
 };
 pub use valkyrie_core::{Error, Result, Rng, StableId, abi};
 pub use valkyrie_game_derive::{component, system};

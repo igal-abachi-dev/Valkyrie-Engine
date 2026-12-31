@@ -113,7 +113,7 @@ fn a_ray_tracing_pass_hits_what_was_placed() {
     let indices = gpu.create_buffer(&BufferDesc::new("indices", 12, 4)).unwrap();
     gpu.upload(vertices, 0, &bytes(&corners)).unwrap();
     gpu.upload(indices, 0, &[0u32, 1, 2].map(u32::to_le_bytes).concat()).unwrap();
-    let triangle = Triangles { vertices, vertex_count: 3, stride: 12, indices, index_count: 3 };
+    let triangle = Triangles { vertices, vertex_count: 3, stride: 12, indices, index_count: 3, first_index: 0 };
     let shape = gpu.create_triangles_accel("triangle", &triangle).unwrap();
     let scene = gpu.create_instances_accel("scene", 8).unwrap();
     let hits = gpu.create_buffer(&BufferDesc::new("hits", 32, 4)).unwrap();
@@ -328,7 +328,7 @@ fn a_scene_built_twice_in_one_frame_keeps_each_build() {
     let indices = gpu.create_buffer(&BufferDesc::new("indices", 12, 4)).unwrap();
     gpu.upload(vertices, 0, &bytes(&corners)).unwrap();
     gpu.upload(indices, 0, &[0u32, 1, 2].map(u32::to_le_bytes).concat()).unwrap();
-    let triangle = Triangles { vertices, vertex_count: 3, stride: 12, indices, index_count: 3 };
+    let triangle = Triangles { vertices, vertex_count: 3, stride: 12, indices, index_count: 3, first_index: 0 };
     let shape = gpu.create_triangles_accel("triangle", &triangle).unwrap();
     let scene = gpu.create_instances_accel("scene", 8).unwrap();
     let hits = [0; 2].map(|_| gpu.create_buffer(&BufferDesc::new("hits", 32, 4)).unwrap());
@@ -385,7 +385,7 @@ fn a_scene_is_not_read_before_it_is_built_or_after_a_shape_of_it_is_gone() {
     let indices = gpu.create_buffer(&BufferDesc::new("indices", 12, 4)).unwrap();
     gpu.upload(vertices, 0, &bytes(&[[-0.4f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.4, 0.0, 0.0]])).unwrap();
     gpu.upload(indices, 0, &[0u32, 1, 2].map(u32::to_le_bytes).concat()).unwrap();
-    let triangle = Triangles { vertices, vertex_count: 3, stride: 12, indices, index_count: 3 };
+    let triangle = Triangles { vertices, vertex_count: 3, stride: 12, indices, index_count: 3, first_index: 0 };
     let shape = gpu.create_triangles_accel("triangle", &triangle).unwrap();
     let scene = gpu.create_instances_accel("scene", 1).unwrap();
     assert_eq!(gpu.read_index(scene).unwrap_err().code(), "gpu.not_readable");

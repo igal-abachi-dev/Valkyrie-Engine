@@ -21,6 +21,9 @@ pub enum Look {
     Object,
     /// Lit, with the edges of the triangles drawn dark.
     Wireframe,
+    /// What collides instead of what is seen. The renderer lights it as [`Look::Lit`]; the
+    /// engine chooses what is in it.
+    Collision,
 }
 
 /// A finished picture, with what each of its pixels shows.

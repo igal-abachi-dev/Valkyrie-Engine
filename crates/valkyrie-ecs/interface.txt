@@ -34,6 +34,8 @@ call world::bundle!(A, B, C, D, E, F)
 call world::bundle!(A, B, C, D, E, F, G)
 call world::bundle!(A, B, C, D, E, F, G, H)
 component::fn nearest<'a>(wanted: &str, known: impl Iterator<Item = &'a str>) -> Option<&'a str>
+const draw::DRAWINGS: usize = 20_000
+const draw::DRAWN_LINES: usize = 20_000
 const log::LOG_LINES: usize = 10_000
 const table::PAGE_ROWS: usize = 1024
 enum field::FieldKind { Bool, U8, U16, U32, U64, I8, I16, I32, I64, F32, F64, Id, Text, Array(&'static FieldKind, usize), List(&'static FieldKind) } derives(Clone, Copy, PartialEq, Eq, Debug)
@@ -47,6 +49,8 @@ impl ComponentInfo: fn default_value(&self, index: usize, stores: &mut Stores) -
 impl ComponentInfo: fn field_index(&self, field: &str) -> Result<usize>
 impl Deref for Random<'_>
 impl DerefMut for Random<'_>
+impl Drawings: fn dropped(&self) -> u64
+impl Drawings: fn items(&self) -> &[Drawing]
 impl DynNode: fn new(system: Box<dyn DynSystem>) -> Self
 impl DynPages<'_, '_>: fn ids(&self, out: &mut Vec<StableId>)
 impl DynPages<'_, '_>: fn is_empty(&self) -> bool
@@ -89,8 +93,10 @@ impl Registry: fn named(&self, name: &str) -> Result<ComponentId>
 impl Registry: fn register<C: Component>(&mut self) -> Result<ComponentId>
 impl Registry: fn register_dynamic(&mut self, spec: &ComponentSpec) -> Result<ComponentId>
 impl Registry: fn schema(&self) -> String
+impl Resource for Drawings
 impl Resource for Logs
 impl Resource for Stores
+impl Resource for Views
 impl Schedule: fn add<Marker>(&mut self, name: &str, system: impl IntoSystem<Marker>) -> SystemConfig<'_>
 impl Schedule: fn add_dynamic(&mut self, name: &str, system: impl DynSystem) -> SystemConfig<'_>
 impl Schedule: fn add_exclusive(&mut self, name: &str, system: impl FnMut(&mut World) -> Result<()> + Send + 'static,) -> SystemConfig<'_>
@@ -116,6 +122,7 @@ impl System for DynNode
 impl SystemConfig<'_>: fn after(self, name: &str) -> Self
 impl SystemConfig<'_>: fn before(self, name: &str) -> Self
 impl SystemParam for Commands<'_>
+impl SystemParam for Draw<'_>
 impl SystemParam for Log<'_>
 impl SystemParam for Random<'_>
 impl SystemParam for Time
@@ -124,6 +131,7 @@ impl Table: fn push<'a>(&mut self, registry: &Registry, entity: Entity, id: Stab
 impl Table: fn remove(&mut self, page: u32, row: u32, stamp: u64) -> Option<Entity>
 impl Value: fn as_f64(&self) -> Option<f64>
 impl World: fn add_named(&mut self, entity: Entity, component: &str) -> Result<bool>
+impl World: fn add_view(&mut self, name: &'static str, view: View)
 impl World: fn change_component(&mut self, spec: &ComponentSpec) -> Result<Vec<String>>
 impl World: fn change_stamp(&self) -> u64
 impl World: fn clock(&self) -> &Clock
@@ -132,6 +140,8 @@ impl World: fn collect_garbage(&mut self) -> usize
 impl World: fn column_values(&self, component: &str, field: &str) -> Result<Vec<(StableId, Value)>>
 impl World: fn components_of(&self, entity: Entity) -> Vec<&'static str>
 impl World: fn despawn(&mut self, entity: Entity) -> bool
+impl World: fn draw(&mut self, drawing: Drawing)
+impl World: fn drawings(&self) -> &Drawings
 impl World: fn drop_caches(&mut self) -> bool
 impl World: fn entity(&self, id: StableId) -> Option<Entity>
 impl World: fn field(&self, entity: Entity, component: &str, field: &str) -> Result<Value>
@@ -179,6 +189,8 @@ impl World: fn stores_mut(&mut self) -> &mut Stores
 impl World: fn stream(&mut self, name: &str) -> &mut Rng
 impl World: fn system_memory(&self, system: &str) -> u64
 impl World: fn use_pool(&mut self, pool: Arc<ThreadPool>)
+impl World: fn view(&mut self, name: &str, out: &mut Vec<Drawing>) -> Result<()>
+impl World: fn view_names(&self) -> Vec<&'static str>
 impl World: fn write_log(&mut self, level: Level, system: &str, entity: Option<StableId>, message: impl Into<String>)
 impl fmt::Display for Difference
 impl fmt::Display for Value
@@ -197,7 +209,15 @@ impl<'w> Commands<'w>: fn remove_named(&mut self, id: StableId, component: Strin
 impl<'w> Commands<'w>: fn spawn(&mut self, bundle: impl Bundle)
 impl<'w> Commands<'w>: fn spawn_named(&mut self, components: Vec<Named>)
 impl<'w> Commands<'w>: fn spawn_with_id(&mut self, id: StableId, bundle: impl Bundle)
+impl<'w> Draw<'w>: fn cuboid(&mut self, centre: [f64; 3], half: [f32; 3], turn: [f32; 4], colour: [f32; 3])
+impl<'w> Draw<'w>: fn lasting(&mut self, ticks: u32) -> Draw<'_>
+impl<'w> Draw<'w>: fn line(&mut self, from: [f64; 3], to: [f64; 3], colour: [f32; 3])
+impl<'w> Draw<'w>: fn mark(&mut self, mark: Mark, colour: [f32; 3])
+impl<'w> Draw<'w>: fn sphere(&mut self, centre: [f64; 3], radius: f32, colour: [f32; 3])
+impl<'w> Draw<'w>: fn text(&mut self, at: [f64; 3], text: impl Into<String>, colour: [f32; 3])
 impl<'w> DynRun<'_, 'w>: fn commands(&mut self) -> &mut crate::commands::Commands<'w>
+impl<'w> DynRun<'_, 'w>: fn draw(&mut self, drawing: valkyrie_core::Drawing)
+impl<'w> DynRun<'_, 'w>: fn left_undrawn(&mut self, count: u64)
 impl<'w> DynRun<'_, 'w>: fn log(&mut self, level: crate::log::Level, entity: Option<StableId>, code: Option<&'static str>, text: String,)
 impl<'w> DynRun<'_, 'w>: fn records(&self, which: usize, out: &mut Vec<u8>) -> usize
 impl<'w> Log<'w>: fn error(&mut self, error: &Error)
@@ -244,6 +264,8 @@ struct component::ComponentId(..) derives(Clone, Copy, PartialEq, Eq, PartialOrd
 struct component::ComponentInfo { name: &'static str, version: u32, docs: &'static str, fields: &'static [FieldInfo], size: usize, .. } derives(Clone)
 struct component::FieldInfo { name: &'static str, docs: &'static str, kind: FieldKind, units: &'static str, min: Option<f64>, max: Option<f64> } derives(Clone, Copy, Debug)
 struct component::Registry { .. } derives(Default, Clone)
+struct draw::Draw<'w> { .. }
+struct draw::Drawings { .. } derives(Clone, Default)
 struct dynamic::ComponentSpec { name: String, version: u32, docs: String, fields: Vec<FieldSpec> } derives(Clone, PartialEq, Debug)
 struct dynamic::DynAccess { queries: Vec<DynQuery>, records: Vec<(String, Vec<(String, FieldKind)>)>, random: bool, memory: bool } derives(Clone, Default, Debug)
 struct dynamic::DynColumnAsk { component: String, fields: Vec<(String, FieldKind)>, write: bool } derives(Clone, Debug)
@@ -339,8 +361,10 @@ trait system::SystemParam::fn take<'w>(given: &mut Given<'w>) -> Self::Item<'w>
 trait system::SystemParam::type Item
 trait world::Bundle
 trait world::Bundle::fn parts(self, out: &mut BundleParts)
+type draw::View = fn(&mut World, &mut Vec<Drawing>) -> Result<()>
 use : commands::{ Commands, Named }
 use : component::{ Component, ComponentId, ComponentInfo, FieldInfo, Registry, nearest }
+use : draw::{ DRAWINGS, DRAWN_LINES, Draw, Drawings, View }
 use : dynamic::{ ComponentSpec, DynAccess, DynColumnAsk, DynPages, DynQuery, DynRun, DynSystem, FieldSpec, Record, Records, }
 use : field::column_bytes
 use : field::{ Field, FieldKind, Item, Value }

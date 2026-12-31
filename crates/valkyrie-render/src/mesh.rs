@@ -78,6 +78,10 @@ pub struct MeshRange {
     pub radius: f32,
     /// Both faces of its triangles are seen.
     pub two_sided: bool,
+    /// Its first index in the list of all meshes' indices: three a triangle, in the order given.
+    pub index_first: u32,
+    /// How many indices it has.
+    pub index_count: u32,
 }
 
 /// Meshes being gathered into the few shared lists that the card reads them from.
@@ -253,6 +257,7 @@ impl Meshes {
         close(self, &mut own, &mut packed)?;
 
         self.vertices.extend_from_slice(vertices);
+        let index_first = self.indices.len() as u32;
         self.indices.extend(indices.iter().map(|&i| base + i));
         let centre = (low + high) * 0.5;
         self.ranges.push(MeshRange {
@@ -261,6 +266,8 @@ impl Meshes {
             centre: centre.to_array(),
             radius: (high - centre).length(),
             two_sided,
+            index_first,
+            index_count: indices.len() as u32,
         });
         Ok(MeshId(self.ranges.len() as u32 - 1))
     }

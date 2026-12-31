@@ -2,12 +2,16 @@
 
 1. **Reproduce it** with a rule that describes what is wrong (see
    [run-and-check.md](run-and-check.md)). `step` stops at the first tick that breaks it.
-2. **Look at the entity:** `get`, then `history` with its ID for the changes made from outside, and
+2. **Look at it:** `render_capture` with `look: "collision"` shows what collides instead of what is
+   seen, so a missing shape is a hole. `show` draws views over a picture: `collision`, `sleep`,
+   `joints`, `areas` and, with vehicles, `wheels`. A system can draw its own lines and words with
+   `Draw`.
+3. **Look at the entity:** `get`, then `history` with its ID for the changes made from outside, and
    `writer` for the system or caller that last wrote a component. `logs` with `level: "error"` or
    `entity` shows what systems said.
-3. **Try fixes side by side:** `branch` with `from` set to a tick before the trouble and one list of
+4. **Try fixes side by side:** `branch` with `from` set to a tick before the trouble and one list of
    commands per idea. The session itself does not change.
-4. **Apply the one that works** with `edit`, run on, and `verify` that the session replays.
+5. **Apply the one that works** with `edit`, run on, and `verify` that the session replays.
 
 A run can be recorded and replayed elsewhere. A replay names the first tick and the part of the
 state that differs:
