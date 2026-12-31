@@ -14,6 +14,8 @@ pub(crate) enum Access {
     Query(QueryPlan),
     Resource { index: usize, write: bool },
     Stream(String),
+    /// The whole World, for an exclusive system.
+    Everything,
 }
 
 /// What [`Access`] turns into when the system runs.

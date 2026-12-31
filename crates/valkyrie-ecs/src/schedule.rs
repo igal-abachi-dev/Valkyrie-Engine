@@ -21,7 +21,11 @@ struct Node {
     log: LogBuffer,
     took: Duration,
     last_run: u64,
+    /// Set for a system that gets the whole World; `system` then does nothing.
+    exclusive: Option<Exclusive>,
 }
+
+type Exclusive = Box<dyn FnMut(&mut World) -> Result<()> + Send>;
 
 /// The stamps one system's writes carry, for [`Schedule::wrote`].
 struct Written {
@@ -122,8 +126,36 @@ impl Schedule {
             log: Vec::new(),
             took: Duration::ZERO,
             last_run: 0,
+            exclusive: None,
         });
         SystemConfig(self.nodes.last_mut().expect("just added"))
+    }
+
+    /// Adds a system that gets the whole World, for work that cannot be told apart into
+    /// queries, such as a physics step. It runs alone, and like any two systems that share
+    /// data, it and every other system that reads or writes something need a stated order.
+    /// An error from it is returned by [`Schedule::run`] once the tick has finished.
+    ///
+    /// ```
+    /// use valkyrie_ecs::{Schedule, World};
+    ///
+    /// let mut schedule = Schedule::new();
+    /// schedule.add_exclusive("count", |world| {
+    ///     let entities = world.len();
+    ///     assert_eq!(entities, 0);
+    ///     Ok(())
+    /// });
+    /// schedule.run(&mut World::new(1))?;
+    /// # Ok::<(), valkyrie_core::Error>(())
+    /// ```
+    pub fn add_exclusive(
+        &mut self,
+        name: &str,
+        system: impl FnMut(&mut World) -> Result<()> + Send + 'static,
+    ) -> SystemConfig<'_> {
+        let config = self.add(name, || {});
+        config.0.exclusive = Some(Box::new(system));
+        config
     }
 
     /// Checks names, cycles and unclear order, and works out the groups. [`Schedule::run`]
@@ -144,6 +176,9 @@ impl Schedule {
             let mut setup = Setup::new(world, &node.name);
             node.system.setup(&mut setup)?;
             node.access = setup.access;
+            if node.exclusive.is_some() {
+                node.access.push(Access::Everything);
+            }
             node.last_run = 0;
         }
 
@@ -280,15 +315,32 @@ impl Schedule {
         }
         world.state.resources.iter_mut().for_each(|r| r.start_tick());
         let time = Time { tick: world.state.clock.tick(), step_seconds: world.state.clock.step_seconds() };
+        let mut result = Ok(());
         for group in &self.groups {
+            // A system with the whole World shares its group only with systems that use
+            // nothing, so it can go after them.
+            let (alone, beside): (Vec<usize>, Vec<usize>) =
+                group.iter().partition(|&&i| self.nodes[i].exclusive.is_some());
             let first = world.stamp + 1;
-            run_group(&mut self.nodes, group, world, time);
-            for (s, &node) in group.iter().enumerate() {
+            run_group(&mut self.nodes, &beside, world, time);
+            for (s, &node) in beside.iter().enumerate() {
                 let stamp = first + s as u64;
                 self.history.push_back(Written { first: stamp, last: stamp, node, commands: false, tick: time.tick });
             }
+            for node in alone {
+                world.stamp += 1;
+                let first = world.stamp;
+                let one = &mut self.nodes[node];
+                // Measured for reports; nothing is decided by it.
+                let start = Instant::now();
+                if let Some(system) = &mut one.exclusive {
+                    result = result.and(system(world));
+                }
+                one.took = start.elapsed();
+                one.last_run = first;
+                self.history.push_back(Written { first, last: world.stamp, node, commands: false, tick: time.tick });
+            }
         }
-        let mut result = Ok(());
         for &i in self.groups.iter().flatten() {
             let first = world.stamp + 1;
             let applied = self.nodes[i].commands.apply(world);
@@ -415,6 +467,9 @@ fn names(access: &[Access], world: &World) -> (Vec<String>, Vec<String>) {
             Access::Stream(name) => {
                 writes.insert(format!("random:{name}"));
             }
+            Access::Everything => {
+                writes.insert("everything".into());
+            }
         }
     }
     (reads.into_iter().collect(), writes.into_iter().collect())
@@ -431,6 +486,7 @@ fn shared(a: &[Access], b: &[Access], world: &World) -> Option<String> {
     for x in a {
         for y in b {
             match (x, y) {
+                (Access::Everything, _) | (_, Access::Everything) => return Some("the whole World".into()),
                 (Access::Query(x), Access::Query(y)) => {
                     if let Some(c) = component(x, y) {
                         return Some(format!("the component `{}`", world.registry.info(c).name));

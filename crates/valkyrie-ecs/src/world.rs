@@ -625,6 +625,19 @@ impl World {
         self.state.resources[self.resource_index::<R>()?].as_any().downcast_ref()
     }
 
+    /// Makes every resource drop what it can build again from the World, so that this World
+    /// goes on exactly as a copy of it would. Returns whether anything was dropped. Taking a
+    /// checkpoint of a running World starts with this.
+    ///
+    /// ```
+    /// use valkyrie_ecs::World;
+    ///
+    /// assert!(!World::new(1).drop_caches());
+    /// ```
+    pub fn drop_caches(&mut self) -> bool {
+        self.state.resources.iter_mut().fold(false, |any, resource| resource.drop_cache() | any)
+    }
+
     /// The single value of a type, to change.
     pub fn resource_mut<R: Resource>(&mut self) -> Option<&mut R> {
         let index = self.resource_index::<R>()?;

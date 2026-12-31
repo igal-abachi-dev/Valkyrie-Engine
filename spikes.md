@@ -591,6 +591,33 @@ answered with "put text in quotes"; a wrong field on `Name` was answered "`Name`
 success rate; the same model family wrote the engine, its guides and the tasks; nothing is compared
 with another engine. Tasks 01 to 06 ran before the fixes of the M2 review, 07 to 10 after.
 
+## Rebuilding PhysX at a checkpoint (`spikes/19-rebuild`, M3-01)
+
+2,001 bodies and 568 joints: 40 stacks of 20, 20 hanging chains, two welded walls hit by a ball,
+500 sleeping boxes, falling debris and a car on four rays. At tick 300 (925 bodies asleep, 24 welds
+broken) the scene was read into plain data: pose, speeds, asleep, time left until sleep, and which
+joints are broken. PhysX 5.9.1 release library, TGS 8 and 1, enhanced determinism, 8 workers.
+
+| Question | Result |
+|---|---|
+| 20 scenes rebuilt from one checkpoint, on 1 and 8 threads, 600 ticks | all identical at every tick |
+| The same program run five times | identical, except timing |
+| Rebuild; reading the state (medians of 20, five runs; PC not otherwise idle) | 4.5 ms; 0.1 ms |
+| Rebuilt run against the run that went on | 1 mm after 1 tick, 7 mm after 10, 15 cm after 60, 4.2 m after 600 |
+| The running scene rebuilds every 60 or every 300 ticks, then is replayed from its tick-600 checkpoint | identical for 1,200 ticks, also 8 threads against 1 |
+| 40 stacks and welded walls after 1,800 ticks with 0, 5 or 29 rebuilds | top boxes within 2 mm in height; 91, 111 and 104 welds broken |
+
+- **The design holds.** Branches from a checkpoint match each other, and a run that rebuilds at
+  its checkpoints can be replayed from them exactly.
+- **A rebuild is a change to the run, not a neutral reading of it.** Contacts and solver history
+  are gone, so from there the run takes another course: nothing visible at first, metres later in
+  a falling pile. So a replay must rebuild at the same ticks: a rebuild is recorded like any other
+  change. Weld counts differ between the runs for the same reason.
+- Rebuilding often delays sleep: at tick 1,800, 1,552 bodies slept with a rebuild every second,
+  against 1,746 without.
+- Not tested: character controllers (they keep state of their own), moving platforms, several
+  areas, and the vehicle module of spike 14.
+
 ## What this changes in `idea.md`
 
 - **Drop Vulkan, Linux, SteamOS and io_uring.** Windows 11 only.

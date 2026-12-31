@@ -150,9 +150,11 @@ PhysX cannot save a running simulation. This shapes the main feature, so it need
 | Two worlds newly built from the same saved state | Yes, in a small test |
 | Continue a running world from a snapshot, compared with the original | **No:** bodies ended up to 32 m apart |
 
-**Proposed design:** a checkpoint is a copy of the World, and PhysX is rebuilt from it. Branches from one checkpoint then match each other, which is what trying several fixes side by side needs. Loading a save works the same way. The original run matches only if it rebuilds at the checkpoint too.
+**Design, measured (`spikes.md`, M3-01):** a checkpoint is a copy of the World, and PhysX is rebuilt from it. Branches from one checkpoint then match each other, which is what trying several fixes side by side needs. Loading a save works the same way. With 2,000 bodies, 20 rebuilds matched each other on 1 and 8 threads, and a rebuild took 4.5 ms.
 
-So everything PhysX needs must live in components (speeds, asleep or awake, broken joints), and bodies must be created in a fixed order. **Not tested in a running game;** it is the first experiment of milestone 3.
+**Taking a checkpoint rebuilds the running scene too,** so that the run can be replayed from it exactly. A rebuild changes what happens next (1 mm after one tick, metres after ten seconds in a falling pile), so it is part of the run: recorded in the journal, and done again by replay at the same tick.
+
+So everything PhysX needs lives in components (pose, speeds, asleep or awake and time until sleep, broken joints), and bodies are created in `StableId` order. Character controllers keep state of their own and are still to be tested (M3-11).
 
 ### 4.6 Physics
 

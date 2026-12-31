@@ -33,6 +33,13 @@ pub trait Resource: Clone + Send + Sync + 'static {
     /// affects what is shown adds nothing. Never walk a `HashMap` here.
     fn hash(&self, hasher: &mut Hasher64);
 
+    /// Drops what this value holds that can be built again from the World, such as a physics
+    /// scene, and says whether there was anything. A copy of the World does not carry such a
+    /// cache over, so cloning the value must leave it out too.
+    fn drop_cache(&mut self) -> bool {
+        false
+    }
+
     /// Called when a tick starts. Only [`Events`] need it.
     #[doc(hidden)]
     fn start_tick(&mut self) {}
@@ -102,6 +109,7 @@ pub(crate) trait AnyResource: Send + Sync {
     fn hash_into(&self, hasher: &mut Hasher64);
     fn start_tick(&mut self);
     fn lasts_one_tick(&self) -> bool;
+    fn drop_cache(&mut self) -> bool;
 }
 
 impl<R: Resource> AnyResource for R {
@@ -131,6 +139,10 @@ impl<R: Resource> AnyResource for R {
 
     fn lasts_one_tick(&self) -> bool {
         Resource::lasts_one_tick(self)
+    }
+
+    fn drop_cache(&mut self) -> bool {
+        Resource::drop_cache(self)
     }
 }
 

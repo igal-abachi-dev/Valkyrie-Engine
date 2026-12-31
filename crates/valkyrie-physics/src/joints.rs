@@ -1,0 +1,109 @@
+//! Joints. A [`Joint`] on an entity of its own holds two bodies together; with no other joint
+//! component it holds them rigidly, and one of the others lets them move in one way.
+//!
+//! The anchors are places on each body, measured from that body's position before it is
+//! turned, so that a scene built again has the same joint however the bodies have moved.
+
+use valkyrie_core::StableId;
+use valkyrie_ecs::Component;
+
+/// Holds two bodies together.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub struct Joint {
+    /// The first body.
+    pub first: StableId,
+    /// The second body; none fixes the first to the world.
+    pub second: StableId,
+    /// Where the joint is on the first body.
+    #[field(units = "m")]
+    pub anchor_first: [f32; 3],
+    /// Where it is on the second body, or in the world when there is none.
+    #[field(units = "m")]
+    pub anchor_second: [f64; 3],
+    /// How the second body is turned against the first when the joint is at rest.
+    #[field(units = "1", min = -1.0, max = 1.0)]
+    pub rest_turn: [f32; 4],
+    /// The axis of a hinge or a slider, on the first body.
+    #[field(units = "1")]
+    pub axis: [f32; 3],
+    /// Pull that breaks it; 0 never breaks.
+    #[field(units = "N", min = 0.0)]
+    pub break_force: f32,
+    /// Twist that breaks it; 0 never breaks.
+    #[field(units = "N*m", min = 0.0)]
+    pub break_torque: f32,
+    /// The two bodies pass through each other. They touch unless this is set.
+    pub no_contact: bool,
+    /// Set by physics when it has broken. Clear it to mend it.
+    pub broken: bool,
+}
+
+impl Default for Joint {
+    fn default() -> Self {
+        Joint {
+            first: StableId::default(),
+            second: StableId::default(),
+            anchor_first: [0.0; 3],
+            anchor_second: [0.0; 3],
+            rest_turn: [0.0, 0.0, 0.0, 1.0],
+            axis: [1.0, 0.0, 0.0],
+            break_force: 0.0,
+            break_torque: 0.0,
+            no_contact: false,
+            broken: false,
+        }
+    }
+}
+
+/// The joint turns around its axis, like a door or a wheel.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct HingeJoint {
+    /// Smallest angle. Equal to or above `upper`, the hinge turns freely.
+    #[field(units = "rad")]
+    pub lower: f32,
+    /// Largest angle.
+    #[field(units = "rad")]
+    pub upper: f32,
+    /// Speed a motor drives it at.
+    #[field(units = "rad/s")]
+    pub motor_speed: f32,
+    /// Strength of the motor; 0 for no motor.
+    #[field(units = "N*m", min = 0.0)]
+    pub motor_torque: f32,
+}
+
+/// The joint slides along its axis.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct SliderJoint {
+    /// Smallest way along the axis. Equal to or above `upper`, it slides freely.
+    #[field(units = "m")]
+    pub lower: f32,
+    /// Largest way along the axis.
+    #[field(units = "m")]
+    pub upper: f32,
+    /// Speed a motor drives it at.
+    #[field(units = "m/s")]
+    pub motor_speed: f32,
+    /// Strength of the motor; 0 for no motor.
+    #[field(units = "N", min = 0.0)]
+    pub motor_force: f32,
+}
+
+/// The joint turns every way, like a shoulder or a rope link.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct BallJoint {
+    /// How far the second body may swing from the axis; 0 swings freely.
+    #[field(units = "rad", min = 0.0, max = 3.14)]
+    pub cone: f32,
+}
+
+/// The two anchors stay within a distance of each other, like a chain that may hang slack.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct DistanceJoint {
+    /// Smallest distance.
+    #[field(units = "m", min = 0.0)]
+    pub min: f32,
+    /// Largest distance.
+    #[field(units = "m", min = 0.0)]
+    pub max: f32,
+}

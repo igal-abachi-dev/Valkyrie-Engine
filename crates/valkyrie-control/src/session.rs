@@ -661,13 +661,22 @@ impl Session {
             self.marks.push(Mark { hash: world.state_hash(), parts: world.state_parts() });
             let tick = self.tick();
             if tick.is_multiple_of(self.every) {
+                // A copy starts without caches, so the running World drops its own too:
+                // otherwise replaying from the copy would not repeat it.
+                if self.core.engine.world_mut().drop_caches() {
+                    self.ops.push((tick, Op::Rebuild));
+                }
                 self.keep(tick, self.core.fork()?, self.ops.len());
             }
             if !failures.is_empty() {
                 // The state from which one more tick shows the failure again.
                 let before = tick - 1;
-                let (core, next) = self.rolled(before)?;
-                self.keep(before, core, next);
+                let (mut core, next) = self.rolled(before)?;
+                // With a cache the run did not drop at that tick, a checkpoint there could
+                // not repeat it; the earlier one is replayed from instead.
+                if !core.engine.world_mut().drop_caches() {
+                    self.keep(before, core, next);
+                }
                 self.failed += failures.len() as u64;
                 self.failures.extend(failures.clone());
                 self.failures.drain(..self.failures.len().saturating_sub(FAILURES));

@@ -39,8 +39,8 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 |---|---|---|---|---|---|---|
 | **M0** Workspace and checks | One command builds and checks everything from a clean copy. | Critical | none | 6 | 29 | In review |
 | **M1** Headless core | A World that loads a scene, runs, and gives the same result every time. | Critical | M0 | 10 | 51 | In review |
-| **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | In progress |
-| **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 13 | 61 | To do |
+| **M2** Agent interface | An agent that has never seen the engine can inspect, change, run and check a world. | Critical | M1 | 12 | 52 | In review |
+| **M3** Physics and movement | Things fall, crash, drive and walk, with the same result every time. | Critical | M2 | 13 | 61 | In progress |
 | **M4** Game code | Agents write a small game that runs without graphics. | Critical | M3 | 8 | 36 | To do |
 | **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 47 | To do |
 | **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 11 | 43 | To do |
@@ -713,7 +713,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | experiment | M2-05, M0-03 | You | - |
+| Enabler | Critical | In review | M | experiment | M2-05, M0-03 | You | Claude |
 
 **What:** PhysX cannot save a running simulation. Find out whether rebuilding it from the World gives branches that match each other in a busy scene.
 
@@ -723,11 +723,11 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-01.1 | Scene with 2,000 bodies: stacks, joints, a vehicle, sleeping bodies, broken welds. Save everything PhysX needs as plain data. | Critical | - | To do |
-| M3-01.2 | Destroy and rebuild in `StableId` order, 20 times from one checkpoint. Compare hashes for 600 ticks, on 1 and 8 threads. | Critical | M3-01.1 | To do |
-| M3-01.3 | Measure the rebuild time and how big the visible jump is when a running game rebuilds. | High | M3-01.2 | To do |
-| M3-01.4 | Let the original run rebuild at every checkpoint too, and check that it then matches. | High | M3-01.2 | To do |
-| M3-01.5 | Write down the result and decide with you: keep the design, or replay from the start of short scenarios. | Critical | M3-01.2, M3-01.3, M3-01.4 | To do |
+| M3-01.1 | Scene with 2,000 bodies: stacks, joints, a vehicle, sleeping bodies, broken welds. Save everything PhysX needs as plain data. | Critical | - | Done |
+| M3-01.2 | Destroy and rebuild in `StableId` order, 20 times from one checkpoint. Compare hashes for 600 ticks, on 1 and 8 threads. | Critical | M3-01.1 | Done |
+| M3-01.3 | Measure the rebuild time and how big the visible jump is when a running game rebuilds. | High | M3-01.2 | Done |
+| M3-01.4 | Let the original run rebuild at every checkpoint too, and check that it then matches. | High | M3-01.2 | Done |
+| M3-01.5 | Write down the result and decide with you: keep the design, or replay from the start of short scenarios. | Critical | M3-01.2, M3-01.3, M3-01.4 | Done |
 
 **Done when:**
 
@@ -737,7 +737,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | experiment | M1-02, M0-03 | Automatic | - |
+| Enabler | Critical | In progress | M | experiment | M1-02, M0-03 | Automatic | Claude |
 
 **What:** Replace PhysX's own worker threads with ours, through `PxCpuDispatcher`.
 
@@ -745,7 +745,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M3-02.1 | Implement `submitTask` and `getWorkerCount` on the shared pool. | Critical | - | To do |
+| M3-02.1 | Implement `submitTask` and `getWorkerCount` on the shared pool. | Critical | - | In progress |
 | M3-02.2 | Time 5,000 bodies on 8 and 16 threads: typical and slowest 1%, and how many cores stay busy. | High | M3-02.1 | To do |
 | M3-02.3 | Repeat with other game work running at the same time, as in `spikes/09-combined/physics-compare.sh`. | High | M3-02.1 | To do |
 | M3-02.4 | Check that results are identical to PhysX's own workers. | Critical | M3-02.1 | To do |

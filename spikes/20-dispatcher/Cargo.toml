@@ -1,0 +1,14 @@
+# M3-02: PhysX on the engine's thread pool. Not part of the workspace.
+[package]
+name = "dispatcher"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rayon = "1"
+
+[workspace]
+
+[profile.release]
+debug = 0

@@ -1,0 +1,26 @@
+spikes/19-rebuild, 2026-12-31, PhysX 110.3-omni-and-physx-5.9.1 release library of cargo xtask setup, 8 workers.
+Five processes gave the same output except the timing line.
+
+bodies 2001, joints 568
+at the checkpoint (tick 300): asleep 925, welds broken 24, lowest stack top 19.487 m
+original, never rebuilt: welds broken at the end 91
+rebuilt against gone on,   1 ticks later: worst 0.001 m, 99% 0.001 m
+rebuilt against gone on,  10 ticks later: worst 0.007 m, 99% 0.004 m
+rebuilt against gone on,  60 ticks later: worst 0.146 m, 99% 0.043 m
+rebuilt against gone on, 600 ticks later: worst 4.160 m, 99% 1.916 m
+rebuilt run: welds broken at the end 108, last hash b50f6a7778bb44b9
+20 rebuilds on 1 and 8 threads, 600 ticks each: 0 differ
+rebuild: median 4.45 ms, slowest 5.24 ms; reading the state: median 0.10 ms
+rebuild every   0 ticks ( 0 times), 1800 ticks: lowest stack top 19.486 m, worst top moved 0.178 m, welds broken 91, asleep 1746
+rebuild every  60 ticks (29 times), 1800 ticks: lowest stack top 19.485 m, worst top moved 0.206 m, welds broken 104, asleep 1552
+  replay of the run from its checkpoint at tick 600: the same for ticks 1200
+rebuild every 300 ticks ( 5 times), 1800 ticks: lowest stack top 19.485 m, worst top moved 0.161 m, welds broken 111, asleep 1751
+  replay of the run from its checkpoint at tick 600: the same for ticks 1200
+PhysX errors: 0
+
+Timing lines of the five runs:
+rebuild: median 4.45 ms, slowest 5.24 ms; reading the state: median 0.10 ms
+rebuild: median 4.54 ms, slowest 5.76 ms; reading the state: median 0.13 ms
+rebuild: median 4.47 ms, slowest 6.04 ms; reading the state: median 0.13 ms
+rebuild: median 4.47 ms, slowest 5.71 ms; reading the state: median 0.12 ms
+rebuild: median 4.51 ms, slowest 5.87 ms; reading the state: median 0.13 ms

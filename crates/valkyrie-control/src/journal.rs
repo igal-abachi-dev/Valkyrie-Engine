@@ -35,6 +35,9 @@ pub(crate) enum Op {
     Ids(u64),
     Rule(Rule),
     Unrule(String),
+    /// A checkpoint of the running World: what can be built again from it, such as the
+    /// physics scene, was dropped. It changes what happens next, so a replay does it too.
+    Rebuild,
 }
 
 /// The state after one tick.
@@ -104,6 +107,7 @@ impl Journal {
                 Op::Ids(count) => json!([tick, {"ids": count}]),
                 Op::Rule(rule) => json!([tick, {"rule": rule.to_json()}]),
                 Op::Unrule(name) => json!([tick, {"unrule": name}]),
+                Op::Rebuild => json!([tick, {"rebuild": true}]),
             })
             .collect();
         let ticks: Vec<Json> = self
@@ -162,6 +166,8 @@ impl Journal {
                 Op::Redo { by: by.into() }
             } else if let Some(count) = op["ids"].as_u64() {
                 Op::Ids(count)
+            } else if op["rebuild"] == true {
+                Op::Rebuild
             } else if let Some(name) = op["unrule"].as_str() {
                 Op::Unrule(name.into())
             } else if !op["rule"].is_null() {

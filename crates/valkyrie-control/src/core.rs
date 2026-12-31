@@ -160,6 +160,10 @@ impl Core {
                 }
                 Ok(nothing())
             }
+            Op::Rebuild => {
+                self.engine.world_mut().drop_caches();
+                Ok(nothing())
+            }
             Op::Rule(rule) => {
                 self.memory.forget(&rule.name);
                 self.rules.retain(|r| r.name != rule.name);
