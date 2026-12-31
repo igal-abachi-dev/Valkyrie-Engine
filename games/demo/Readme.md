@@ -3,6 +3,7 @@
 | W / S | Drive; S brakes, then reverses |
 | A / D, Space | Steer, handbrake |
 | C | Drive the next car: hatch, coupe, electric saloon |
+| V | See from the driver's seat, or from behind |
 | T | Anti-lock brakes, traction and stability control off and on |
 | 1 / 2 / 3 | Midday, sunset, night |
 | 4 | Rain: wet streets, puddles and less grip |

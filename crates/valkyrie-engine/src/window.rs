@@ -462,7 +462,9 @@ pub(crate) fn run(game: &mut dyn Playable, play: &Play) -> Result<Played> {
             played.ticks += 1;
             owed_ticks = owed_ticks.wrapping_add(1);
             let due = step * owed_ticks + played.dropped;
-            timeline.push(Arc::new(game.snapshot()?), due, started.elapsed());
+            // Every tick due runs here, before the picture is drawn, so none is ever waited for.
+            // Telling the timeline what this one cost would only draw further behind.
+            timeline.push(Arc::new(game.snapshot()?), due, due);
         }
         if play.ticks.is_some_and(|most| played.ticks >= most) {
             break;
@@ -472,7 +474,9 @@ pub(crate) fn run(game: &mut dyn Playable, play: &Play) -> Result<Played> {
             shown = None;
             continue;
         }
-        let Some(blend) = timeline.at(started.elapsed()) else { continue };
+        // The time the ticks above were counted at: one tick behind it, both sides are there.
+        let Some(blend) = timeline.at(now) else { continue };
+        eprintln!("BEHIND {:.3}", (now.saturating_sub(blend.shown)).as_secs_f64() * 1000.0);
         let picture = blender.picture(screen.shapes(), &blend.older, &blend.newer, blend.alpha);
         let camera = fly.map(|f| f.camera).or(picture.camera).unwrap_or_else(|| framing(&blend.newer));
         screen.show(&picture, &camera, play.look, play.wait_for_screen)?;

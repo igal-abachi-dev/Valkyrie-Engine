@@ -93,7 +93,7 @@ struct view::FogVolume { half: [f32; 3], round: bool, density: f32, colour: [f32
 struct view::Grade { lift: [f32; 3], gamma: [f32; 3], gain: [f32; 3], tint: [f32; 3], saturation: f32, contrast: f32, vignette: f32, grain: f32, fringe: f32, reach: f32, soft: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::Lens { exposure: f32, motion_blur: f32, bloom: f32, focus: f32, defocus: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::Light { colour: [f32; 3], strength: f32, reach: f32, size: f32, cone: f32, soft: f32, flicker: f32, pulse: f32, sweep: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
-struct view::Material { roughness: f32, metal: f32, glow: [f32; 3], vary: f32, waves: f32, wet: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
+struct view::Material { roughness: f32, metal: f32, glow: [f32; 3], vary: f32, waves: f32, wet: f32, opacity: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::Model { shape: u32, size: [f32; 3], colour: [f32; 3] } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::Viewpoint { fov_degrees: f32, priority: i32 } derives(Component, Clone, Copy, PartialEq, Debug)
 trait Game: Send + Sync

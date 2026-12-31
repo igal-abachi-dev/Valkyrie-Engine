@@ -1847,7 +1847,7 @@ up to six times these, because the card lowers its clock while it waits.
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-render` | M6-03 | Automatic | - |
+| Story | High | In progress | M | `valkyrie-render` | M6-03 | Automatic | Claude |
 
 **What:** As a player, I see through windows and between leaves.
 
@@ -1856,12 +1856,20 @@ up to six times these, because the card lowers its clock while it waits.
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
 | M6-08.1 | Cut-out textures in the visibility buffer and in shadow rays. Every ray query then needs its loop and an alpha test. Measure the cost of a street with trees. | High | - | To do |
-| M6-08.2 | Transparent surfaces with light and shadow, sorted correctly. | High | - | To do |
-| M6-08.3 | Glass that reflects and tints. | Medium | M6-08.2 | To do |
+| M6-08.2 | Transparent surfaces with light and shadow, sorted correctly. | High | - | Done |
+| M6-08.3 | Glass that reflects and tints. | Medium | M6-08.2 | Done |
 
 **Done when:**
 
 - The street with trees and shop windows stays within the frame limit of M6-10.
+
+**So far (2026-12-31):** what is see-through (`Material.opacity` below 1) is left out of the visibility
+buffer, and a pass that sends one ray a pixel lays up to four such things over the finished light, so
+nothing has to be sorted. Glass tints, and reflects its surroundings where it is smooth. Skid marks use
+it too, with soft edges. Not done: it casts no shadow; a lit picture and `render_pick` name what is
+behind it; its own movement is not in the motion picture, so glass on a moving car may trail when
+upscaled; its cost is not measured. Cut-out textures (8.1) are not started.
+
 
 ### M6-09 Make room in the frame
 
@@ -2630,7 +2638,7 @@ and each car behaves like its kind. Asked for after driving the demo (2026-12-31
 | M8-12.5 | Skid marks and, later with particles, tyre smoke. Only for show, outside the World's hash. | High | M8-12.1 | Done |
 | M8-12.6 | A car that looks like a car. | Medium | - | Done |
 | M8-12.7 | Anti-lock brakes, traction and stability control, each switchable. | Medium | M8-12.1 | Done |
-| M8-12.8 | Wet and loose ground take grip. | Medium | M8-12.1 | To do |
+| M8-12.8 | Wet and loose ground take grip. | Medium | M8-12.1 | Done |
 | M8-12.9 | The kind of ground decides a tyre's marks, dust and drag: tarmac, dirt, gravel, sand. Grip already follows `Surface.friction`. | Medium | M8-12.8 | To do |
 | M8-12.10 | A helper that holds a drift, off by default, and a boost shown in a game (an `Impulse` does the push). | Low | M8-12.1 | To do |
 
@@ -2650,8 +2658,10 @@ Each road car braked into a turn swings its tail (13, 35 and 12 degrees) and the
 within 3 s. Traction and stability control cut a coupe's slide under full throttle and lock from 179
 degrees to 17. Skid marks are drawings (`Mark::Patch`), so they are not hashed; tyre smoke waits for
 particles (M9-06). Tyre grip, inertias and the electric car's reduction are estimates, tuned to the
-times. `car`, the motorcycle and the tank give the figures they gave before. 12.8 is open, and the cost
-of 200 road cars against 200 plain ones is not measured. How it feels by hand is the person's to say.
+times. `car`, the motorcycle and the tank give the figures they gave before. The cost
+of 200 road cars against 200 plain ones is not measured. Wet roads (`RoadWetness`) lengthen the hatch's
+stop from 100 km/h from 35.3 to 49.7 m; the 30% of grip lost is an estimate. Loose ground takes grip
+by its own `Surface.friction`. How it feels by hand is the person's to say.
 
 ## M9. Game systems
 

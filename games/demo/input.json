@@ -4,6 +4,7 @@
   "steer": { "docs": "Right is positive.", "keys": ["D", "Right"], "negative": ["A", "Left"], "pad": ["LeftStickX"] },
   "handbrake": { "docs": "The handbrake.", "keys": ["Space"], "pad": ["A"] },
   "next_car": { "docs": "Drive the next car.", "keys": ["C"], "pad": ["B"] },
+  "view": { "docs": "From behind the car, or from the driver's seat.", "keys": ["V"], "pad": ["LB"] },
   "helps": { "docs": "Anti-lock brakes, traction and stability control off and on.", "keys": ["T"], "pad": ["X"] },
   "put_back": { "docs": "Put the car back where it started.", "keys": ["R"], "pad": ["Y"] },
   "midday": { "docs": "Midday.", "keys": ["1"] },

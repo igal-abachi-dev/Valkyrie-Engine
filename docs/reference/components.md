@@ -415,6 +415,7 @@ What a [`Model`] is made of, beside its colour. Without one it is a plain matt s
 | `vary` | F32 | 1 | 0.0 to 1.0 | How much colour and glow differ from one such thing to the next: windows of a street, each with `vary` 0.5, are up to half as bright again or half as dim. |
 | `waves` | F32 | m | 0.0 to 2.0 | Water: how high its waves are. 0 is not water. The model's colour is that of the deep; where something lies close below the surface, it foams. |
 | `wet` | F32 | 1 | 0.0 to 1.0 | How wet it is, roof or no roof: darker and smoother, under a clear film. |
+| `opacity` | F32 | 1 | 0.0 to 1.0 | How much of what is behind it hides: 1 is solid; a car window is about 0.3. Below 1 the thing tints and reflects, casts no shadow, and a lit picture names what is behind it. |
 
 ## MeshShape
 

@@ -45,6 +45,20 @@ struct Roads {
 #[component(engine = "FollowCamera")]
 struct Follow {
     target: Id,
+    distance: f32,
+    height: f32,
+    pitch: f32,
+    turn_with: f32,
+    follow: f32,
+    widening: f32,
+    first_person: bool,
+}
+
+/// Whether the camera sits in the driver's seat.
+#[component]
+struct Eye {
+    /// From the driver's seat, not from behind the car.
+    inside: bool,
 }
 
 /// The part of the engine's `Light` this game sets.
@@ -74,6 +88,8 @@ struct Helps {
 struct Driven {
     /// The car's own ID, for the camera to follow.
     me: Id,
+    /// The point where its driver's eyes are.
+    seat: Id,
     /// Its place in the row, from 0.
     #[field(units = "1")]
     number: u32,
@@ -131,21 +147,31 @@ fn drive(cars: Query<(&mut Controls, &mut Place, &mut Speed, &mut Driven)>, acti
     }
 }
 
-/// C moves to the next car, and the camera with it.
+/// C moves to the next car and V between behind it and the driver's seat; the camera follows.
 #[system]
-fn swap(cars: Query<&mut Driven>, cameras: Query<&mut Follow>, actions: Actions) {
-    if !actions.pressed("next_car") {
+fn swap(cars: Query<&mut Driven>, cameras: Query<(&mut Follow, &mut Eye)>, actions: Actions) {
+    let (next_car, other_view) = (actions.pressed("next_car"), actions.pressed("view"));
+    if !next_car && !other_view {
         return;
     }
     let mut all: Vec<&mut Driven> = cars.into_iter().collect();
     all.sort_by_key(|car| car.number);
-    let Some(now) = all.iter().position(|car| car.active) else { return };
-    let next = (now + 1) % all.len();
-    all[now].active = false;
-    all[next].active = true;
-    let target = all[next].me;
-    for camera in cameras {
-        camera.target = target;
+    let Some(mut now) = all.iter().position(|car| car.active) else { return };
+    if next_car {
+        all[now].active = false;
+        now = (now + 1) % all.len();
+        all[now].active = true;
+    }
+    let (body, seat) = (all[now].me, all[now].seat);
+    for (camera, eye) in cameras {
+        eye.inside ^= other_view;
+        // From the seat the view is fixed to the car; from behind it trails and widens with speed.
+        camera.target = if eye.inside { seat } else { body };
+        camera.first_person = eye.inside;
+        (camera.distance, camera.height, camera.pitch) =
+            if eye.inside { (0.0, 0.0, 0.07) } else { (7.2, 1.2, 0.2) };
+        (camera.turn_with, camera.follow, camera.widening) =
+            if eye.inside { (60.0, 0.0, 0.0) } else { (2.5, 12.0, 0.004) };
     }
 }
 
@@ -194,6 +220,6 @@ fn headlamps(days: Query<&Day>, lamps: Query<(&mut Beam, &Headlight)>) {
 }
 
 game! {
-    components: [Driven, Headlight],
+    components: [Driven, Headlight, Eye],
     systems: [swap, drive, helps, hours, headlamps],
 }

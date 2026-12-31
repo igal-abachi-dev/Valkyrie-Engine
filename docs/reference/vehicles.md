@@ -25,7 +25,7 @@ you can change it: braking
 and cornering share the tyre's grip (`combined`), a loaded tyre grips less for its load
 (`load_sensitivity`), air and road slow it (`drag_area`, `rolling`), air presses it down
 (`downforce_area`), the wheels turn less at speed (`steer_fade`) and follow a slide (`self_steer`), the
-gearbox listens to the pedal (`by_pedal`), and sliding tyres leave marks (`skid_marks`).
+gearbox listens to the pedal (`by_pedal`), and sliding tyres leave marks (`skid_marks`), darker the harder they slide.
 
 The driving helps are in it too, each switchable at any time: `abs`, `traction` (0 to 1) and `stability`
 (0 to 1; the handbrake switches it off). The handling is meant to sit between an arcade racer and a

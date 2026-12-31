@@ -321,3 +321,22 @@ fn wet_roads_take_grip() {
     // By hand: 0.7 of the grip, so 1.43 times the metres, less what the air and road give.
     assert!(wet / dry > 1.3 && wet / dry < 1.5, "{wet} against {dry} m");
 }
+
+#[test]
+fn loose_ground_takes_grip_by_its_friction() {
+    let stops = |friction: f32| {
+        let mut r = settled(0.0, &Design::hot_hatch(), 0.62);
+        // A road of this surface, a hair over the floor.
+        r.fixed(
+            [50.0, 0.5, 2000.0],
+            valkyrie_core::Vec3::new(0.0, -0.499, 0.0),
+            valkyrie_core::Quat::IDENTITY,
+            friction,
+        );
+        r.accelerate(20.0).expect("it gets there");
+        r.stop().0
+    };
+    let (tarmac, gravel) = (stops(1.0), stops(0.5));
+    println!("ground: stops from 72 km/h in {tarmac:.1} m on tarmac, {gravel:.1} m on gravel");
+    assert!(gravel > tarmac * 1.2, "{gravel} against {tarmac} m");
+}

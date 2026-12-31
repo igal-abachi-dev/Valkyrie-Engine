@@ -29,6 +29,18 @@
      "expect": {"total": 1}},
     {"tool": "query", "args": {"with": ["Driven"], "where": [{"field": "Driven.number", "compare": "==", "value": 1},
                                                           {"field": "Driven.ahead", "compare": ">", "value": 6}]},
-     "expect": {"total": 1}}
+     "expect": {"total": 1}},
+    {"say": "V sits the camera in the driver's seat.", "tool": "edit",
+     "args": {"commands": [{"op": "input", "action": "view", "value": 1}]}},
+    {"tool": "step", "args": {"ticks": 2}},
+    {"tool": "query", "args": {"with": ["FollowCamera"], "fields": ["FollowCamera.target", "FollowCamera.first_person"]},
+     "expect": {"items": [{"id": "00000000d000ffff", "FollowCamera.target": "00000000d000fff1",
+                            "FollowCamera.first_person": true}]}},
+    {"tool": "edit", "args": {"commands": [{"op": "input", "action": "view", "value": 0}]}},
+    {"tool": "step", "args": {"ticks": 2}},
+    {"say": "And again takes it out.", "tool": "edit", "args": {"commands": [{"op": "input", "action": "view", "value": 1}]}},
+    {"tool": "step", "args": {"ticks": 2}},
+    {"tool": "query", "args": {"with": ["FollowCamera"], "fields": ["FollowCamera.first_person"]},
+     "expect": {"items": [{"id": "00000000d000ffff", "FollowCamera.first_person": false}]}}
   ]
 }
