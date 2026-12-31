@@ -44,7 +44,20 @@ impl Default for RigidBody {
     }
 }
 
-/// How a body moves. Physics writes it after each step; write it to push a body.
+/// Where the weight of a body sits and how hard it is to turn, when its shape alone does not
+/// say: a car is heavy low down. Only with a `RigidBody`.
+#[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
+pub struct MassProperties {
+    /// The centre of mass, from the entity's position, before it is turned.
+    #[field(units = "m")]
+    pub centre: [f32; 3],
+    /// Resistance to turning about each of the body's own axes; all three above 0.
+    #[field(units = "kg*m2", min = 0.0)]
+    pub inertia: [f32; 3],
+}
+
+/// How something moves. For a body, physics writes it after each step; write it to set the
+/// body going. A game may move things without a `RigidBody` by it too.
 #[derive(Component, Clone, Copy, Default, PartialEq, Debug)]
 pub struct Velocity {
     /// Of the centre of mass.

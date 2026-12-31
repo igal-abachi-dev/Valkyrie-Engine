@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 use valkyrie_control::{Action, Command, Values};
-use valkyrie_ecs::{Component, FieldKind, Log, Query, Random, Schedule, StableId, Text, Time, World};
+use valkyrie_ecs::{Component, FieldKind, Log, Query, Random, Schedule, StableId, Text, Time, World, Without};
 use valkyrie_engine::{Game, InStage, Stage};
+use valkyrie_physics::{RigidBody, Velocity};
 use valkyrie_scene::{Raw, Transform};
 
 /// What to call an entity, for people and agents.
@@ -20,14 +21,6 @@ struct Lamp {
     /// Power drawn.
     #[field(units = "W", min = 0.0, max = 1000.0)]
     watts: f32,
-}
-
-/// Moves in a straight line.
-#[derive(Component, Clone, Copy, Default)]
-struct Velocity {
-    /// Movement along x, y and z.
-    #[field(units = "m/s")]
-    linear: [f32; 3],
 }
 
 /// Changes its own velocity by chance.
@@ -57,7 +50,7 @@ struct Poison {
 /// The playground.
 pub struct Playground;
 
-fn move_things(mut query: Query<(&Velocity, &mut Transform)>, time: Time) {
+fn move_things(mut query: Query<(&Velocity, &mut Transform), Without<RigidBody>>, time: Time) {
     let step = time.step_seconds;
     query.par_for_each_page(|(velocities, mut transforms)| {
         for (velocity, transform) in velocities.iter().zip(transforms.iter_mut()) {
@@ -100,13 +93,15 @@ impl Game for Playground {
     fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
         world.register::<Name>()?;
         world.register::<Lamp>()?;
-        world.register::<Velocity>()?;
+        // Bodies, shapes, joints and characters, and the `Velocity` everything moving uses.
+        valkyrie_physics::register(world)?;
         world.register::<Wander>()?;
         world.register::<Health>()?;
         world.register::<Poison>().map(drop)
     }
 
     fn systems(&self, schedule: &mut Schedule) {
+        valkyrie_physics::add_systems(schedule);
         schedule.add("wander", wander).in_stage(Stage::Game);
         schedule.add("poison", poison).in_stage(Stage::Game);
         schedule.add("move", move_things).in_stage(Stage::Animation);

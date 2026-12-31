@@ -357,6 +357,10 @@ int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
             PxRigidBodyExt::setMassAndUpdateInertia(*body, d->mass, nullptr, true);
         else
             PxRigidBodyExt::updateMassAndInertia(*body, d->density, nullptr, true);
+        if (d->inertia[0] > 0.0f && d->inertia[1] > 0.0f && d->inertia[2] > 0.0f) {
+            body->setCMassLocalPose(PxTransform(vec(d->centre)));
+            body->setMassSpaceInertiaTensor(vec(d->inertia));
+        }
         body->setSolverIterationCounts(POSITION_ITERATIONS, VELOCITY_ITERATIONS);
         body->setMaxDepenetrationVelocity(PUSH_APART);
         body->setLinearDamping(d->linear_damping);
@@ -728,6 +732,80 @@ uint32_t vp_overlap(vp_scene* s, const vp_probe* probe, const float at[3], uint6
     all.found.erase(std::unique(all.found.begin(), all.found.end()), all.found.end());
     for (size_t i = 0; i < all.found.size() && i < capacity; ++i) keys[i] = all.found[i];
     return uint32_t(all.found.size());
+}
+
+void vp_motion_of(vp_scene* s, int32_t handle, vp_motion* out) {
+    const PxRigidActor* actor = s->bodies[size_t(handle)].actor;
+    const PxTransform pose = actor->getGlobalPose();
+    const PxRigidDynamic* body = actor->is<PxRigidDynamic>();
+    const PxTransform mass_frame = body ? pose.transform(body->getCMassLocalPose()) : pose;
+    *out = vp_motion{};
+    put(out->centre, mass_frame.p);
+    out->rotation[0] = pose.q.x, out->rotation[1] = pose.q.y, out->rotation[2] = pose.q.z, out->rotation[3] = pose.q.w;
+    if (!body) return;
+    put(out->linear, body->getLinearVelocity());
+    put(out->angular, body->getAngularVelocity());
+    if (body->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC) return;  // it moves, but takes no push
+    out->inverse_mass = body->getInvMass();
+    const PxMat33 turn(mass_frame.q);
+    const PxMat33 inertia = turn * PxMat33::createDiagonal(body->getMassSpaceInvInertiaTensor()) * turn.getTranspose();
+    for (int column = 0; column < 3; ++column)
+        for (int row = 0; row < 3; ++row) out->inverse_inertia[column * 3 + row] = inertia(row, column);
+}
+
+void vp_cast_wheel(vp_scene* s, const vp_wheel_cast* cast, vp_ground* out) {
+    *out = vp_ground{};
+    const PxVec3 from = vec(cast->origin), up = vec(cast->up);
+    const PxVec3 along = vec(cast->direction).getNormalized();
+    Skip skip;
+    skip.ignore = cast->ignore;
+    skip.kind = PxQueryHitType::eTOUCH;
+    const PxQueryFilterData data(EVERYTHING);
+    const PxHitFlags flags = PxHitFlag::ePOSITION | PxHitFlag::eNORMAL | PxHitFlag::eFACE_INDEX;
+
+    PxLocationHit kept;
+    const PxRigidActor* kept_actor = nullptr;
+    const PxShape* kept_shape = nullptr;
+    const auto consider = [&](const auto& hit) {
+        const bool overlapping = hit.distance <= 0.0f;
+        const PxVec3 normal = overlapping ? -along : hit.normal;
+        if (normal.dot(up) <= cast->min_up) return;
+        const float distance = overlapping ? 0.0f : hit.distance;
+        // Of two surfaces at the same distance, the one with the smaller key.
+        if (kept_actor && (distance > kept.distance || (distance == kept.distance && key_of(hit.actor) >= key_of(kept_actor))))
+            return;
+        kept.distance = distance;
+        kept.position = overlapping ? from : hit.position;
+        kept.normal = normal;
+        kept_actor = hit.actor;
+        kept_shape = hit.shape;
+    };
+    if (cast->kind == VP_CAST_RAY) {
+        PxRaycastBufferN<32> hits;
+        s->scene->raycast(from, along, cast->length, hits, flags, data, &skip);
+        for (PxU32 i = 0; i < hits.getNbTouches(); ++i) consider(hits.getTouch(i));
+    } else {
+        PxSweepBufferN<32> hits;
+        const PxTransform pose(from, PxQuat(cast->rotation[0], cast->rotation[1], cast->rotation[2], cast->rotation[3]));
+        if (cast->kind == VP_CAST_SPHERE) {
+            s->scene->sweep(PxSphereGeometry(cast->radius), pose, along, cast->length, hits, flags, data, &skip);
+        } else {
+            // PhysX's own cylinder (axis along x), with the edges rounded as Jolt rounds them.
+            const float round = 0.1f * PxMin(cast->radius, cast->half_width);
+            const PxConvexCoreGeometry geometry(
+                PxConvexCore::Cylinder(2.0f * (cast->half_width - round), cast->radius - round), round);
+            s->scene->sweep(geometry, pose, along, cast->length, hits, flags, data, &skip);
+        }
+        for (PxU32 i = 0; i < hits.getNbTouches(); ++i) consider(hits.getTouch(i));
+    }
+    if (!kept_actor) return;
+    out->key = key_of(kept_actor);
+    out->distance = kept.distance;
+    put(out->position, kept.position);
+    put(out->normal, kept.normal);
+    PxMaterial* material = nullptr;
+    kept_shape->getMaterials(&material, 1);
+    out->friction = material ? material->getDynamicFriction() : 1.0f;
 }
 
 void vp_shift(vp_scene* s, const float shift[3]) {

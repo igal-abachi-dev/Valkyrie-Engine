@@ -13,6 +13,7 @@ valkyrie-ecs.workspace = true
 valkyrie-scene.workspace = true
 valkyrie-engine.workspace = true
 valkyrie-control.workspace = true
+valkyrie-physics.workspace = true
 serde_json.workspace = true
 
 [lints]

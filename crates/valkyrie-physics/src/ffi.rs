@@ -70,6 +70,48 @@ pub struct Body {
     pub restitution: f32,
     pub layer: u32,
     pub ignores: u32,
+    pub centre: [f32; 3],
+    pub inertia: [f32; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Motion {
+    pub centre: [f32; 3],
+    pub rotation: [f32; 4],
+    pub linear: [f32; 3],
+    pub angular: [f32; 3],
+    pub inverse_mass: f32,
+    pub inverse_inertia: [f32; 9],
+}
+
+pub const CAST_RAY: u32 = 0;
+pub const CAST_SPHERE: u32 = 1;
+pub const CAST_CYLINDER: u32 = 2;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WheelCast {
+    pub kind: u32,
+    pub radius: f32,
+    pub half_width: f32,
+    pub origin: [f32; 3],
+    pub rotation: [f32; 4],
+    pub direction: [f32; 3],
+    pub length: f32,
+    pub up: [f32; 3],
+    pub min_up: f32,
+    pub ignore: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Ground {
+    pub key: u64,
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    pub distance: f32,
+    pub friction: f32,
 }
 
 pub const FIXED: u32 = 0;
@@ -211,6 +253,8 @@ unsafe extern "C" {
         keys: *mut u64,
         capacity: u32,
     ) -> u32;
+    pub fn vp_motion_of(scene: *mut Scene, handle: i32, out: *mut Motion);
+    pub fn vp_cast_wheel(scene: *mut Scene, cast: *const WheelCast, out: *mut Ground);
     pub fn vp_shift(scene: *mut Scene, shift: *const f32);
     pub fn vp_add_character(scene: *mut Scene, key: u64, character: *const Character, position: *const f32) -> i32;
     pub fn vp_remove_character(scene: *mut Scene, handle: i32);

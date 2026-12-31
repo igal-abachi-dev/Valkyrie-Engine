@@ -54,7 +54,7 @@ mod sync;
 
 pub use components::{
     BoxShape, CapsuleShape, Character, CharacterControl, CharacterState, CollisionLayers, GravityArea, HeightFieldShape,
-    HullShape, Impulse, MeshShape, PhysicsArea, RigidBody, Sleep, SphereShape, Surface, Trigger, Velocity,
+    HullShape, Impulse, MassProperties, MeshShape, PhysicsArea, RigidBody, Sleep, SphereShape, Surface, Trigger, Velocity,
 };
 pub use events::{Contact, JointBroke, TriggerEvent};
 pub use joints::{BallJoint, DistanceJoint, HingeJoint, Joint, SliderJoint};

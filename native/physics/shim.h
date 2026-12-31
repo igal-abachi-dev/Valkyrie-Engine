@@ -47,6 +47,7 @@ typedef struct {
     float mass, density, linear_damping, angular_damping;
     float friction, restitution;
     uint32_t layer, ignores;
+    float centre[3], inertia[3];  // of mass, used when inertia is not zero
 } vp_body;
 
 enum { VP_FIXED, VP_HINGE, VP_SLIDER, VP_BALL, VP_DISTANCE };
@@ -115,6 +116,33 @@ typedef struct {
     uint64_t standing_on;
 } vp_moved;
 
+// How a body moves and how it resists being pushed, for code that works out forces itself.
+typedef struct {
+    float centre[3];             // of mass, in the scene
+    float rotation[4];
+    float linear[3], angular[3];
+    float inverse_mass;          // 0 for what nothing can push
+    float inverse_inertia[9];    // column by column, along the scene's axes
+} vp_motion;
+
+enum { VP_CAST_RAY, VP_CAST_SPHERE, VP_CAST_CYLINDER };
+
+typedef struct {
+    uint32_t kind;
+    float radius, half_width;    // the cylinder's axis is its x axis
+    float origin[3], rotation[4], direction[3];
+    float length;
+    float up[3];
+    float min_up;                // surfaces whose normal has less of `up` are passed over
+    uint64_t ignore;
+} vp_wheel_cast;
+
+typedef struct {
+    uint64_t key;  // 0: nothing was hit
+    float position[3], normal[3];
+    float distance, friction;
+} vp_ground;
+
 // NULL when PhysX cannot start.
 vp_scene* vp_create(const float gravity[3], vp_submit submit, void* context, uint32_t workers);
 void vp_release(vp_scene*);
@@ -153,6 +181,10 @@ void vp_sweeps(vp_scene*, const vp_probe*, const vp_ray* rays, uint32_t count, v
 // Writes up to `capacity` keys, sorted, of what the probe at `at` overlaps; returns how many there are.
 uint32_t vp_overlap(vp_scene*, const vp_probe*, const float at[3], uint64_t ignore, uint32_t layers,
                     uint64_t* keys, uint32_t capacity);
+
+void vp_motion_of(vp_scene*, int32_t handle, vp_motion* out);
+// The nearest surface under a wheel.
+void vp_cast_wheel(vp_scene*, const vp_wheel_cast*, vp_ground* out);
 
 // Moves every position by -shift, as when the origin moves by +shift.
 void vp_shift(vp_scene*, const float shift[3]);

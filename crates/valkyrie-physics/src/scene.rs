@@ -206,6 +206,20 @@ impl Scene {
         }
     }
 
+    pub fn motion_of(&mut self, handle: i32) -> ffi::Motion {
+        let mut out = ffi::Motion::default();
+        // SAFETY: a live body handle, one result out.
+        unsafe { ffi::vp_motion_of(self.raw(), handle, &raw mut out) };
+        out
+    }
+
+    pub fn cast_wheel(&mut self, cast: &ffi::WheelCast) -> ffi::Ground {
+        let mut out = ffi::Ground::default();
+        // SAFETY: one description in, one result out.
+        unsafe { ffi::vp_cast_wheel(self.raw(), cast, &raw mut out) };
+        out
+    }
+
     pub fn shift(&mut self, by: [f32; 3]) {
         // SAFETY: three floats.
         unsafe { ffi::vp_shift(self.raw(), by.as_ptr()) }

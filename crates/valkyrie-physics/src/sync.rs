@@ -36,6 +36,7 @@ struct Make {
     geometry: Geometry,
     scale: [f32; 3],
     body: Option<RigidBody>,
+    mass: MassProperties,
     surface: Surface,
     layers: CollisionLayers,
     trigger: bool,
@@ -265,6 +266,7 @@ macro_rules! gather {
                             geometry: Geometry::$variant(shapes[row]),
                             scale,
                             body: bodies.as_ref().map(|b| b[row]),
+                            mass: MassProperties::default(),
                             surface: surfaces.as_ref().map_or_else(Surface::default, |s| s[row]),
                             layers: layers.as_ref().map_or_else(CollisionLayers::default, |l| l[row]),
                             trigger: triggers.is_some(),
@@ -295,6 +297,13 @@ fn wanted(world: &mut World) -> Result<Vec<Wanted>> {
     gather!(world, wanted, parented, MeshShape, Mesh);
     gather!(world, wanted, parented, HeightFieldShape, HeightField);
     wanted.sort_by_key(|w| w.id);
+    world.query::<(StableId, &MassProperties)>()?.for_each_page(|(ids, all)| {
+        for (id, mass) in ids.iter().zip(all) {
+            if let Ok(found) = wanted.binary_search_by_key(id, |w| w.id) {
+                wanted[found].make.mass = *mass;
+            }
+        }
+    });
     if let Some(two) = wanted.windows(2).find(|w| w[0].id == w[1].id) {
         let message = "it has two shapes".into();
         return Err(wrong("physics.two_shapes", two[0].id, message, "give each shape an entity of its own"));
@@ -438,6 +447,8 @@ fn add(world: &World, area: &mut Area, w: &Wanted) -> Result<i32> {
         restitution: w.make.surface.restitution.clamp(0.0, 1.0),
         layer: w.make.layers.layer,
         ignores: w.make.layers.ignores,
+        centre: w.make.mass.centre,
+        inertia: w.make.mass.inertia,
     };
     area.scene.add_body(&body, &shape).ok_or_else(|| {
         let said = area.scene.complaint().unwrap_or_else(|| "no reason given".into());
@@ -792,6 +803,7 @@ pub(crate) fn register_components(world: &mut World) -> Result<()> {
     add::<Velocity>(world)?;
     add::<Sleep>(world)?;
     add::<Impulse>(world)?;
+    add::<MassProperties>(world)?;
     add::<Character>(world)?;
     add::<CharacterControl>(world)?;
     add::<CharacterState>(world)?;
