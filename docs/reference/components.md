@@ -116,6 +116,9 @@ The time of day and the weather. Of several, the one with the lowest ID counts; 
 | `day_minutes` | F32 | min | 0.0 to 100000.0 | How many minutes of play a whole day takes. 0: the sun stands still. |
 | `clouds` | F32 | 1 | 0.0 to 1.0 | How much of the sky clouds cover. |
 | `fog` | F32 | 1/m | 0.0 to 0.1 | The share of light the air takes in each metre near the ground: 0.0002 a clear day. |
+| `wetness` | F32 | 1 | 0.0 to 1.0 | How wet the weather has made what the sky can see. What has a roof over it stays dry. |
+| `puddles` | F32 | 1 | 0.0 to 1.0 | How much of the level ground under the sky stands under water. |
+| `rain` | F32 | 1 | 0.0 to 1.0 | How hard it rains on the puddles: it rings them. Falling drops are not drawn. |
 
 ## Differentials
 
@@ -213,6 +216,24 @@ The place in the world, computed by [`propagate`] from [`Transform`] and [`Paren
 | `position` | Array(F64, 3) | m |  | East, up and south from the world's centre. |
 | `rotation` | Array(F32, 4) | 1 |  | A unit quaternion: x, y, z, w. |
 | `scale` | Array(F32, 3) | 1 |  | Size along each axis. |
+
+## Grade
+
+The colour and feel a place gives the picture. With no `reach` it holds everywhere; with one, it holds within that far of the entity's place and fades out over `soft` beyond, by where the game's eye is. Those that hold everywhere are laid on first, then the local ones, each in the order of their IDs; a later one takes over by its share. Everything at its default changes nothing.  ``` let grade = valkyrie_engine::Grade::default(); assert_eq!((grade.saturation, grade.vignette, grade.reach), (1.0, 0.0, 0.0)); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `lift` | Array(F32, 3) | 1 | -0.5 to 0.5 | Added to the dark and fading out towards white. |
+| `gamma` | Array(F32, 3) | 1 | 0.2 to 5.0 | Bends the middle tones: above 1 lighter, below 1 darker. |
+| `gain` | Array(F32, 3) | 1 | 0.0 to 4.0 | The bright end multiplied. |
+| `tint` | Array(F32, 3) | 1 | 0.0 to 4.0 | The light of the scene multiplied before it is made into a picture: white balance. |
+| `saturation` | F32 | 1 | 0.0 to 2.0 | 0 is grey, 1 as it is. |
+| `contrast` | F32 | 1 | 0.0 to 2.0 | How far tones are pushed from a middle grey; 1 as it is. |
+| `vignette` | F32 | 1 | 0.0 to 1.0 | How much the corners darken. |
+| `grain` | F32 | 1 | 0.0 to 1.0 | How much the picture crawls with grain. |
+| `fringe` | F32 | 1 | 0.0 to 1.0 | How far red and blue part towards the edges. |
+| `reach` | F32 | m | 0.0 to  | How far from its place it holds; 0: everywhere. |
+| `soft` | F32 | m | 0.0 to  | Over how far it fades out beyond `reach`. |
 
 ## GravityArea
 
@@ -326,6 +347,8 @@ What the eye or the camera does to the light. Of several, the one with the lowes
 | `exposure` | F32 | 1 | 0.0 to 100.0 | What the light is multiplied by. 0: it follows how bright the place is. |
 | `motion_blur` | F32 | 1 | 0.0 to 1.0 | How much of a frame's movement a moving thing smears over. 0: nothing smears. |
 | `bloom` | F32 | 1 | 0.0 to 1.0 | How much of the light spreads into a glow around bright things. 0: none does. |
+| `focus` | F32 | m | 0.0 to  | How far ahead things are sharp. 0: everything is. |
+| `defocus` | F32 | 1 | 0.0 to 1.0 | How blurred what is nearer or farther than `focus` gets. 0: not at all. |
 
 ## Light
 
@@ -372,6 +395,7 @@ What a [`Model`] is made of, beside its colour. Without one it is a plain matt s
 | `glow` | Array(F32, 3) | 1 | 0.0 to 1000.0 | Light it gives off: red, green and blue; 1 is as bright as a white wall in the sun. |
 | `vary` | F32 | 1 | 0.0 to 1.0 | How much colour and glow differ from one such thing to the next: windows of a street, each with `vary` 0.5, are up to half as bright again or half as dim. |
 | `waves` | F32 | m | 0.0 to 2.0 | Water: how high its waves are. 0 is not water. The model's colour is that of the deep; where something lies close below the surface, it foams. |
+| `wet` | F32 | 1 | 0.0 to 1.0 | How wet it is, roof or no roof: darker and smoother, under a clear film. |
 
 ## MeshShape
 

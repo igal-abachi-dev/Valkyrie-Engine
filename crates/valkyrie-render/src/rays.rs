@@ -1,8 +1,9 @@
 //! What rays are traced through: a structure for each mesh, built once, and one of where those
 //! stand, built every frame from the instances that are drawn.
 
-use crate::{Camera, Geometry, Graph, Instance, MeshRange, ResourceId, ShaderStruct, Vertex};
-use std::collections::BTreeMap;
+use crate::lights::{AIMED, EmitterRow};
+use crate::{Camera, Geometry, Graph, Instance, Material, MeshRange, ResourceId, ShaderStruct, Vertex};
+use std::collections::{BTreeMap, BTreeSet};
 use valkyrie_core::{Mat3, Result, Vec3};
 use valkyrie_gpu::{Accel, AccelInstance, Buffer, BufferDesc, Category, Gpu, State, Triangles};
 
@@ -36,8 +37,14 @@ pub(crate) struct RayReport {
 pub(crate) struct Traced {
     /// The structure of the whole scene.
     pub scene: ResourceId,
-    /// For each instance, where the triangles rays hit begin in the list of indices.
+    /// For each instance, where the triangles rays hit begin in the list of indices, and its
+    /// place among those aimed at.
     pub first: ResourceId,
+    /// The glowing things rays are aimed at, and how many.
+    pub emitters: ResourceId,
+    /// Where shaders find that list.
+    pub emitter_index: u32,
+    pub emitter_count: u32,
 }
 
 struct Placement {
@@ -49,16 +56,36 @@ struct Placement {
     mask: u8,
 }
 
+/// The box of a glowing thing, from the rows that place it and its mesh's own box.
+fn emitter(material: &Material, rows: &[[f32; 4]; 3], middle: [f32; 3], half: [f32; 3], number: u32) -> EmitterRow {
+    let at = |p: [f32; 3]| [0, 1, 2].map(|i| (0..3).map(|j| rows[i][j] * p[j]).sum::<f32>() + rows[i][3]);
+    // A flat mesh is given a little thickness, so that each side of its box has a direction.
+    let side = |j: usize| [0, 1, 2].map(|i| rows[i][j] * half[j].max(1e-4));
+    let own = if material.unlit { material.colour } else { [0.0; 3] };
+    let [red, green, blue] = [0, 1, 2].map(|i| material.glow[i] + own[i]);
+    let (side_x, side_y, side_z) = (side(0), side(1), side(2));
+    EmitterRow { middle: at(middle), number, side_x, red, side_y, green, side_z, blue }
+}
+
+/// How much light a glowing thing may send to where the eye is.
+fn weight_of(row: &EmitterRow) -> f32 {
+    let [x, y, z] = [row.side_x, row.side_y, row.side_z].map(Vec3::from_array);
+    let area = x.cross(y).length() + y.cross(z).length() + z.cross(x).length();
+    let away = Vec3::from_array(row.middle).length_squared().max(1.0);
+    (0.2126 * row.red + 0.7152 * row.green + 0.0722 * row.blue) * area / away
+}
+
 pub(crate) struct Rays {
     shapes: Vec<Option<Accel>>,
     scene: Option<(Accel, usize)>,
     first: Option<(Buffer, usize)>,
+    emitters: Option<Buffer>,
     pub report: RayReport,
 }
 
 impl Rays {
     pub fn new() -> Rays {
-        Rays { shapes: Vec::new(), scene: None, first: None, report: RayReport::default() }
+        Rays { shapes: Vec::new(), scene: None, first: None, emitters: None, report: RayReport::default() }
     }
 
     /// Adds the pass that brings the structures up to date with `instances`, seen from `camera`.
@@ -80,6 +107,8 @@ impl Rays {
         let tan_x = right.length();
 
         let mut placements = Vec::with_capacity(instances.len());
+        // Glowing things, each with how much it may matter from where the eye is.
+        let mut glowing: Vec<(f32, EmitterRow)> = Vec::new();
         // For each mesh that has no structure yet, how near its nearest instance is.
         let mut wanted: BTreeMap<usize, f32> = BTreeMap::new();
         for (number, instance) in instances.iter().enumerate() {
@@ -119,6 +148,10 @@ impl Rays {
             }
             let mask = if instance.material.glow == [0.0; 3] { MASK_ALL | MASK_LAMP } else { MASK_ALL };
             placements.push(Placement { number: number as u32, mesh, fallback, rows, mask });
+            if mask == MASK_ALL {
+                let row = emitter(&instance.material, &rows, range.centre, geometry.halves()[mesh], number as u32);
+                glowing.push((weight_of(&row), row));
+            }
         }
 
         // The nearest first, and at least one a frame however large.
@@ -146,18 +179,29 @@ impl Rays {
         }
 
         let mut scene = Vec::with_capacity(placements.len());
-        let mut first = vec![0_u32; instances.len().max(1)];
+        let mut first = vec![[0, u32::MAX]; instances.len().max(1)];
         for placement in &placements {
             let ready = [Some(placement.mesh), placement.fallback]
                 .into_iter()
                 .flatten()
                 .find_map(|mesh| Some((mesh, self.shapes.get(mesh).copied().flatten()?)));
             let Some((mesh, shape)) = ready else { continue };
-            first[placement.number as usize] = ranges[mesh].index_first;
+            first[placement.number as usize][0] = ranges[mesh].index_first;
             // Which way a triangle faces does not matter to a ray here: both sides stop it.
             scene.push(AccelInstance { shape, transform: placement.rows, id: placement.number, mask: placement.mask });
         }
         self.report = RayReport { placed: scene.len(), built: build.len(), waiting: queue.len() - build.len() };
+
+        // Those that matter most are aimed at, among those that rays can hit yet.
+        let placed: BTreeSet<u32> = scene.iter().map(|placed| placed.id).collect();
+        glowing.retain(|(_, row)| placed.contains(&row.number));
+        glowing.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.number.cmp(&b.1.number)));
+        glowing.truncate(AIMED);
+        let mut emitters = Vec::with_capacity(AIMED * EmitterRow::BYTES);
+        for (place, (_, row)) in glowing.iter().enumerate() {
+            row.put(&mut emitters);
+            first[row.number as usize][1] = place as u32;
+        }
 
         if self.scene.is_none_or(|(_, room)| room < scene.len()) {
             if let Some((old, _)) = self.scene.take() {
@@ -171,14 +215,31 @@ impl Rays {
                 gpu.destroy_buffer(old)?;
             }
             let room = first.len().next_power_of_two();
-            let desc = BufferDesc::new("ray triangles", room as u64 * 4, 4).counted_as(Category::Accel);
+            let desc = BufferDesc::new("ray triangles", room as u64 * 8, 8).counted_as(Category::Accel);
             self.first = Some((gpu.create_buffer(&desc)?, room));
         }
         let (accel, buffer) = (self.scene.expect("made above").0, self.first.expect("made above").0);
-        let bytes: Vec<u8> = first.iter().flat_map(|n| n.to_le_bytes()).collect();
+        let bytes: Vec<u8> = first.as_flattened().iter().flat_map(|n| n.to_le_bytes()).collect();
         gpu.write_buffer(buffer, 0, &bytes)?;
+        let glow_buffer = match self.emitters {
+            Some(buffer) => buffer,
+            None => {
+                let bytes = (AIMED * EmitterRow::BYTES) as u64;
+                let desc = BufferDesc::new("glowing things", bytes, EmitterRow::BYTES as u32);
+                *self.emitters.insert(gpu.create_buffer(&desc.counted_as(Category::Accel))?)
+            }
+        };
+        if !emitters.is_empty() {
+            gpu.write_buffer(glow_buffer, 0, &emitters)?;
+        }
 
-        let traced = Traced { scene: graph.import("ray scene", accel), first: graph.import("ray triangles", buffer) };
+        let traced = Traced {
+            scene: graph.import("ray scene", accel),
+            first: graph.import("ray triangles", buffer),
+            emitters: graph.import("glowing things", glow_buffer),
+            emitter_index: gpu.read_index(glow_buffer)?,
+            emitter_count: glowing.len() as u32,
+        };
         let vertices = graph.import("vertices", vertices);
         let indices = graph.import("indices", indices);
         let into = traced.scene;

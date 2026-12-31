@@ -4,8 +4,8 @@ call camera::shader_struct!(#[doc = " The eye of one frame, measured from this f
 call camera::shader_struct!(#[doc = " What every pass of the visibility buffer is told."] pub struct Frame { view: View, previous: View, planes: [[f32; 4]; 5], width: u32, height: u32, near_plane: f32, occlusion: u32, has_history: u32, pyramid_levels: u32, pyramid_now: u32, pyramid_before: u32, instances: u32, clusters: u32, cluster_vertices: u32, cluster_triangles: u32, vertices: u32, counts: u32, pyramid: [[u32; 4]; 16], })
 call lights::shader_struct!(#[doc = " One fog volume, as the card reads it: measured from the eye."] pub(crate) struct FogRow { centre: [f32; 4], across: [f32; 4], up: [f32; 4], along: [f32; 4], colour: [f32; 4], shape: [f32; 4], })
 call lights::shader_struct!(#[doc = " One lamp, as the card reads it: measured from the eye."] pub(crate) struct LampRow { position: [f32; 3], size: f32, colour: [f32; 3], reach: f32, aim: [f32; 3], bias: f32, })
-call lights::shader_struct!(#[doc = " What the lighting passes are told beside the frame."] pub(crate) struct Scene { sun_towards: [f32; 4], sun_colour: [f32; 4], grid: [f32; 4], frame_index: u32, has_history: u32, seconds: f32, night: f32, clouds: f32, fog: f32, eye_world: [f32; 4], dome: u32, lamps: u32, cells: u32, cell_lamps: u32, air: u32, volumes: u32, volume_count: u32, })
-call material::shader_struct!(#[doc = " One material, as the card reads it."] pub(crate) struct MaterialRow { colour: [f32; 3], roughness: f32, glow: [f32; 3], metal: f32, colour_map: u32, normal_map: u32, surface_map: u32, tile: f32, vary: f32, unlit: u32, waves: f32, })
+call lights::shader_struct!(#[doc = " What the lighting passes are told beside the frame."] pub(crate) struct Scene { sun_towards: [f32; 4], sun_colour: [f32; 4], grid: [f32; 4], frame_index: u32, has_history: u32, seconds: f32, night: f32, clouds: f32, fog: f32, eye_world: [f32; 4], dome: u32, lamps: u32, cells: u32, cell_lamps: u32, air: u32, volumes: u32, volume_count: u32, lift: [f32; 4], gamma: [f32; 4], gain: [f32; 4], tint: [f32; 4], contrast: f32, graded: u32, wetness: f32, puddles: f32, rain: f32, })
+call material::shader_struct!(#[doc = " One material, as the card reads it."] pub(crate) struct MaterialRow { colour: [f32; 3], roughness: f32, glow: [f32; 3], metal: f32, colour_map: u32, normal_map: u32, surface_map: u32, tile: f32, vary: f32, unlit: u32, waves: f32, wet: f32, })
 call mesh::shader_struct!(#[doc = " A cluster: its bounds, the way its triangles face, and which of the shared lists are its."] pub struct Cluster { #[doc = " The middle of its box."] centre: [f32; 3], #[doc = " Of a sphere around the middle that holds it."] radius: f32, #[doc = " Half the box's sides."] halves: [f32; 3], #[doc = " Not used."] unused: u32, #[doc = " The middle of the ways its triangles face."] axis: [f32; 3], #[doc = " How far they spread around it: it faces wholly away when the direction to it and"] #[doc = " `axis` agree by more than this. 2 when it never does, or both sides are seen."] cutoff: f32, #[doc = " Its first entry in the list of vertices."] vertex_first: u32, #[doc = " Its first triangle, in the mesh set's one list of triangles."] triangle_first: u32, #[doc = " Vertices it uses, at most 64."] vertex_count: u32, #[doc = " Triangles it holds, at most 124."] triangle_count: u32, })
 call mesh::shader_struct!(#[doc = " A corner of a triangle."] pub struct Vertex { #[doc = " In the mesh's own space, in m."] position: [f32; 3], #[doc = " Where it lies on its surface's texture."] uv: [f32; 2], })
 call shared::scalar!(f32, "float")
@@ -25,6 +25,7 @@ impl Camera: fn point(&self, size: [u32; 2], pixel: [u32; 2], distance: f32) -> 
 impl Capture: fn at(&self, x: u32, y: u32) -> Option<(usize, f32)>
 impl Default for Executor
 impl Default for FogVolume
+impl Default for Grade
 impl Default for Lamp
 impl Default for Lens
 impl Default for Material
@@ -40,6 +41,7 @@ impl Executor: fn run(&mut self, gpu: &mut Gpu, graph: Graph<'_>) -> Result<()>
 impl Executor: fn set_memory_sharing(&mut self, sharing: bool)
 impl Geometry: fn destroy(self, gpu: &mut Gpu) -> Result<()>
 impl Geometry: fn upload(gpu: &mut Gpu, meshes: &Meshes) -> Result<Geometry>
+impl Grade: fn is_neutral(&self) -> bool
 impl Image: fn at(&self, x: u32, y: u32) -> Option<[u8; 4]>
 impl Image: fn filled(width: u32, height: u32, colour: [u8; 4]) -> Image
 impl Image: fn from_png(bytes: &[u8]) -> Result<Image>
@@ -141,11 +143,12 @@ struct graph::Report { passes: Vec<PassReport>, texture_bytes: u64, unshared_byt
 struct graph::ResourceId(..) derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)
 struct image::Image { width: u32, height: u32, pixels: Vec<u8> } derives(Clone, PartialEq, Eq, Debug)
 struct lights::FogVolume { position: [f64; 3], rotation: Quat, half: [f32; 3], round: bool, density: f32, colour: [f32; 3], soft: f32, churn: f32, seed: u32 } derives(Clone, Copy, PartialEq, Debug)
+struct lights::Grade { lift: [f32; 3], gamma: [f32; 3], gain: [f32; 3], tint: [f32; 3], saturation: f32, contrast: f32, vignette: f32, grain: f32, fringe: f32 } derives(Clone, Copy, PartialEq, Debug)
 struct lights::Lamp { position: [f64; 3], colour: [f32; 3], strength: f32, reach: f32, size: f32, aim: [f32; 3], cone: f32, soft: f32 } derives(Clone, Copy, PartialEq, Debug)
-struct lights::Lens { exposure: Option<f32>, motion_blur: f32, bloom: f32 } derives(Clone, Copy, PartialEq, Debug)
-struct lights::Sky { night: f32, clouds: f32, fog: f32, seconds: f32 } derives(Clone, Copy, PartialEq, Debug)
+struct lights::Lens { exposure: Option<f32>, motion_blur: f32, bloom: f32, focus: f32, defocus: f32 } derives(Clone, Copy, PartialEq, Debug)
+struct lights::Sky { night: f32, clouds: f32, fog: f32, seconds: f32, wetness: f32, puddles: f32, rain: f32 } derives(Clone, Copy, PartialEq, Debug)
 struct lights::Sun { towards: [f32; 3], colour: [f32; 3], softness: f32 } derives(Clone, Copy, PartialEq, Debug)
-struct material::Material { colour: [f32; 3], roughness: f32, metal: f32, glow: [f32; 3], colour_map: Option<TextureId>, normal_map: Option<TextureId>, surface_map: Option<TextureId>, tile: f32, vary: f32, unlit: bool, waves: f32 } derives(Clone, Copy, PartialEq, Debug)
+struct material::Material { colour: [f32; 3], roughness: f32, metal: f32, glow: [f32; 3], colour_map: Option<TextureId>, normal_map: Option<TextureId>, surface_map: Option<TextureId>, tile: f32, vary: f32, unlit: bool, waves: f32, wet: f32 } derives(Clone, Copy, PartialEq, Debug)
 struct material::TextureId(..) derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)
 struct mesh::MeshId(..) derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)
 struct mesh::MeshRange { cluster_first: u32, cluster_count: u32, centre: [f32; 3], radius: f32, two_sided: bool, index_first: u32, index_count: u32 } derives(Clone, Copy, PartialEq, Debug, Default)
@@ -163,8 +166,8 @@ struct shapes::Shapes(..) derives(Clone, Copy, Debug)
 struct shot::Capture { image: Image, ids: Vec<u32>, distance: Vec<f32> } derives(Clone, Debug)
 struct timeline::Blend { older: Arc<Snapshot>, newer: Arc<Snapshot>, alpha: f32, shown: Duration } derives(Clone, Debug)
 struct timeline::Blender { .. } derives(Default)
-struct timeline::Picture { camera: Option<Camera>, instances: Vec<Instance>, ids: Vec<u64>, colours: Vec<[f32; 3]>, lines: Vec<Line>, notes: Vec<Note>, sun: Sun, lamps: Vec<Lamp>, fog_volumes: Vec<FogVolume>, sky: Sky, lens: Lens } derives(Clone, Default, Debug)
-struct timeline::Snapshot { tick: u64, camera: Option<Camera>, eye: u64, things: Vec<Thing>, lines: Vec<Line>, notes: Vec<Note>, sun: Sun, lamps: Vec<Lamp>, fog_volumes: Vec<FogVolume>, sky: Sky, lens: Lens } derives(Clone, PartialEq, Debug, Default)
+struct timeline::Picture { camera: Option<Camera>, instances: Vec<Instance>, ids: Vec<u64>, colours: Vec<[f32; 3]>, lines: Vec<Line>, notes: Vec<Note>, sun: Sun, lamps: Vec<Lamp>, fog_volumes: Vec<FogVolume>, sky: Sky, lens: Lens, grade: Grade } derives(Clone, Default, Debug)
+struct timeline::Snapshot { tick: u64, camera: Option<Camera>, eye: u64, things: Vec<Thing>, lines: Vec<Line>, notes: Vec<Note>, sun: Sun, lamps: Vec<Lamp>, fog_volumes: Vec<FogVolume>, sky: Sky, lens: Lens, grade: Grade } derives(Clone, PartialEq, Debug, Default)
 struct timeline::Thing { id: u64, shape: Shape, position: [f64; 3], rotation: Quat, scale: Vec3, colour: [f32; 3], material: Material } derives(Clone, Copy, PartialEq, Debug)
 struct timeline::Timeline { .. }
 struct visibility::Geometry { .. }
@@ -182,7 +185,7 @@ use : camera::{ Camera, Instance }
 use : compare::{ Comparison, Tolerance, compare }
 use : graph::{ Executor, Graph, PassBuilder, PassContext, PassReport, Report, ResourceId }
 use : image::Image
-use : lights::{ FogVolume, Lamp, Lens, Sky, Sun, daylight }
+use : lights::{ FogVolume, Grade, Lamp, Lens, Sky, Sun, daylight }
 use : material::{ Material, TEXTURE_LARGEST, TextureId, TextureKind }
 use : mesh::{ CLUSTER_TRIANGLES, CLUSTER_VERTICES, Cluster, MeshId, MeshRange, Meshes, Vertex }
 use : offscreen::{ Offscreen, Screen }

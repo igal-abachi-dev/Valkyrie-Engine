@@ -290,6 +290,7 @@ impl Shading {
                 vary: m.vary,
                 unlit: u32::from(m.unlit),
                 waves: m.waves,
+                wet: m.wet,
             }
             .put(&mut bytes);
         }
@@ -522,6 +523,11 @@ impl Shading {
             tint,
             contrast,
             graded: u32::from(!lit.grade.is_neutral()),
+            wetness: lit.sky.wetness.clamp(0.0, 1.0),
+            puddles: lit.sky.puddles.clamp(0.0, 1.0),
+            rain: lit.sky.rain.clamp(0.0, 1.0),
+            emitters: traced.emitter_index,
+            emitter_count: traced.emitter_count,
         };
         let mut bytes = Vec::with_capacity(Scene::BYTES);
         constants.put(&mut bytes);
@@ -665,7 +671,7 @@ impl Shading {
             dome,
         ];
         let with = |more: &[ResourceId]| [shared.as_slice(), more].concat();
-        let gathering = [traced.scene, lists[0], lists[1], cell_lamps];
+        let gathering = [traced.scene, lists[0], lists[1], cell_lamps, traced.emitters];
         if let Some([cells, cells_before, sums]) = air {
             let reads = [seen.frame, scene, traced.scene, cells_before];
             let groups = [AIR[0].div_ceil(8), AIR[1].div_ceil(8), AIR[2]];

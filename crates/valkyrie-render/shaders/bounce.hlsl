@@ -94,10 +94,25 @@ void bounce(uint3 id : SV_DispatchThreadID)
     float3 b = cross(normal, t);
     float3 direction = t * (cos(a) * sqrt(u)) + b * (sin(a) * sqrt(u)) + normal * sqrt(1 - u);
     float away;
-    float3 light = along(s, hits_of(), lifted(position, normal, distance), direction, 250, rng, away);
+    float3 from = lifted(position, normal, distance);
+    float3 glowing;
+    uint emitter;
+    float3 light = along(s, hits_of(), from, direction, 250, rng, away, glowing, emitter);
+    float3 aimed = 0;
+    if (emitter != NOT_AIMED)
+    {
+        // Its glow is mostly the aimed ray's to bring.
+        StructuredBuffer<EmitterRow> emitters = ResourceDescriptorHeap[s.emitters];
+        float cosine = max(dot(normal, direction), 0.0) / PI;
+        aimed = glowing * (1 - aimed_share(aimed_at(emitters[emitter], from, direction), cosine));
+    }
+    else
+        light += glowing;
     // A rare very bright hit would sparkle for many frames.
     light *= min(1, 8 / max(luminance(light), 1e-4));
-    noisy[id.xy] = float4(light, 0);
+    float3 pick = float3(rnd(rng), spread(id.xy, s.frame_index, 7));
+    aimed += glow_aimed(s, hits_of(), from, normal, pick, rng);
+    noisy[id.xy] = float4(light + aimed, 0);
 }
 
 // Where this surface was last frame, and whether what was there then is the same one.
@@ -256,7 +271,10 @@ void mirror(uint3 id : SV_DispatchThreadID)
     if (dot(direction, normal) < 0.02)
         direction = reflect(-v, normal);
     float away;
-    float3 light = along(s, hits_of(), lifted(position, normal, distance), direction, 1000, rng, away);
+    float3 glowing;
+    uint emitter;
+    float3 light = along(s, hits_of(), lifted(position, normal, distance), direction, 1000, rng, away, glowing, emitter);
+    light += glowing;
     light *= min(1, 16 / max(luminance(light), 1e-4));
     // Far things fade into the air in a mirror too.
     Texture2D<float4> dome = ResourceDescriptorHeap[c.dome];
@@ -337,8 +355,12 @@ void reference(uint3 id : SV_DispatchThreadID)
         float3 b = cross(p.normal, t);
         float3 direction = t * (cos(a) * sqrt(u)) + b * (sin(a) * sqrt(u)) + p.normal * sqrt(1 - u);
         float away;
-        float3 soft = along(s, hits_of(), from, direction, 250, rng, away);
+        // By chance alone, with no ray aimed: what the fast way is checked against.
+        float3 glowing;
+        uint emitter;
+        float3 soft = along(s, hits_of(), from, direction, 250, rng, away, glowing, emitter);
         soft *= min(1, 8 / max(luminance(soft), 1e-4));
+        soft += glowing;
         soft *= extra.g;
         lit += p.diffuse * soft + albedo * extra.r * soft * saturate(p.rough * 1.8);
         float3 strength = mirror_strength(p.normal, p.view, p.rough, albedo, extra.r, extra.a > 0.5);
@@ -355,7 +377,8 @@ void reference(uint3 id : SV_DispatchThreadID)
             float3 seen = reflect(-p.view, half_way);
             if (dot(seen, p.normal) < 0.02)
                 seen = reflect(-p.view, p.normal);
-            float3 light = along(s, hits_of(), from, seen, 1000, rng, away);
+            float3 light = along(s, hits_of(), from, seen, 1000, rng, away, glowing, emitter);
+            light += glowing;
             light *= min(1, 16 / max(luminance(light), 1e-4));
             Texture2D<float4> dome = ResourceDescriptorHeap[c.dome];
             if (away < 1000)

@@ -78,6 +78,41 @@ float2 uv_of(Placing p, float3 at, float2 mesh_uv, uint side, float tile)
     return side == 1 ? local.xz : side == 0 ? float2(-local.z, -local.y) : float2(local.x, -local.y);
 }
 
+// Smooth noise over the ground, 0 to 1, the same wherever the eye stands. The side of its cells
+// divides the 4096 m at which places wrap.
+float ground_noise(float2 p, float cell, uint salt)
+{
+    float2 q = p / cell;
+    float2 first = floor(q);
+    float2 t = q - first;
+    t = t * t * (3 - 2 * t);
+    int count = int(4096 / cell);
+    float v[4];
+    for (uint k = 0; k < 4; k++)
+    {
+        uint2 w = uint2((int2(first) + int2(k & 1, k >> 1)) & (count - 1));
+        v[k] = share(w.x + w.y * 8192 + salt * 67108864);
+    }
+    return lerp(lerp(v[0], v[1], t.x), lerp(v[2], v[3], t.x), t.y);
+}
+
+// The slope of the rings that drops make: in each square of half a metre one drop at a time,
+// somewhere else each time.
+float2 drop_rings(float2 p, float seconds, uint salt)
+{
+    float2 first = floor(p * 2);
+    uint2 w = uint2(int2(first) & 8191);
+    uint key = w.x + w.y * 8192 + salt * 67108864;
+    float time = seconds * 1.3 + share(key);
+    uint drop = uint(floor(time)) * 2654435761u;
+    float phase = frac(time);
+    float2 centre = (first + 0.35 + 0.3 * float2(share(key ^ drop), share((key ^ drop) + 1))) / 2;
+    float2 from = p - centre;
+    float out_to = length(from);
+    float x = (out_to - phase * 0.15) / 0.022;
+    return from / max(out_to, 1e-4) * sin(x * 2.5) * exp(-x * x) * (1 - phase);
+}
+
 [numthreads(8, 8, 1)]
 void surfaces(uint3 id : SV_DispatchThreadID)
 {
@@ -244,6 +279,58 @@ void surfaces(uint3 id : SV_DispatchThreadID)
         colour *= 1 + m.vary * (share(key) * 2 - 1);
         float warm = share(key + 2) * 2 - 1;
         glow *= (1 + m.vary * (share(key + 1) * 2 - 1)) * (1 + m.vary * warm * float3(0.25, 0, -0.25));
+    }
+
+    // Wet: what the material says, and what the weather does to whatever has no roof over it.
+    StructuredBuffer<Scene> weather = ResourceDescriptorHeap[c.scene];
+    Scene sky = weather[0];
+    float wet = m.wet, puddle = 0;
+    if ((sky.wetness > 0 || sky.puddles > 0) && m.waves == 0 && m.unlit == 0)
+    {
+        RaytracingAccelerationStructure world = ResourceDescriptorHeap[c.world];
+        RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> query;
+        RayDesc up;
+        up.Origin = at[0] + face * 0.02;
+        up.Direction = float3(0, 1, 0);
+        up.TMin = 0;
+        up.TMax = 60;
+        query.TraceRayInline(world, RAY_FLAG_NONE, 1, up);
+        query.Proceed();
+        if (query.CommittedStatus() == COMMITTED_NOTHING)
+        {
+            wet = max(wet, sky.wetness);
+            if (sky.puddles > 0 && face.y > 0.98)
+            {
+                float2 where = at[0].xz + sky.eye_world.xz;
+                float low = ground_noise(where, 4, 1) * 0.65 + ground_noise(where, 1, 2) * 0.35;
+                float cut = 1.05 - sky.puddles * 1.15;
+                puddle = smoothstep(cut - 0.04, cut + 0.04, low);
+            }
+        }
+    }
+    wet = max(wet, puddle);
+    if (wet > 0 && m.waves == 0)
+    {
+        // Water fills the pores, so that less light comes back, and lies smooth on what is level;
+        // down a wall it runs off.
+        float level = smoothstep(0.3, 0.9, face.y);
+        colour *= 1 - 0.45 * wet * (1 - metal);
+        roughness = lerp(roughness, min(roughness, 0.06), wet * (0.5 + 0.5 * level));
+    }
+    if (puddle > 0)
+    {
+        colour *= 1 - 0.3 * puddle;
+        roughness = lerp(roughness, 0.02, puddle);
+        normal = normalize(lerp(normal, face, puddle));
+        if (sky.rain > 0)
+        {
+            float2 where = at[0].xz + sky.eye_world.xz;
+            // Gone where a pixel is wider than a ring.
+            float pixel = seen_at * length(ray) * 2 * length(f.view.right.xyz) / f.width;
+            float2 slope = drop_rings(where, sky.seconds, 3) + drop_rings(where + 0.27, sky.seconds, 4);
+            slope *= 0.35 * sky.rain * puddle * (1 - smoothstep(0.025, 0.07, pixel));
+            normal = normalize(normal + float3(-slope.x, 0, -slope.y));
+        }
     }
 
     out_colour[id.xy] = float4(sqrt(saturate(colour)), saturate(roughness));

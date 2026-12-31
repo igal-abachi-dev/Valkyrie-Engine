@@ -77,6 +77,7 @@ struct MaterialRow
     float vary;
     uint unlit;
     float waves;
+    float wet;
 };
 
 struct Scene
@@ -104,6 +105,11 @@ struct Scene
     float4 tint;
     float contrast;
     uint graded;
+    float wetness;
+    float puddles;
+    float rain;
+    uint emitters;
+    uint emitter_count;
 };
 
 struct LampRow
@@ -114,6 +120,18 @@ struct LampRow
     float reach;
     float3 aim;
     float bias;
+};
+
+struct EmitterRow
+{
+    float3 middle;
+    uint number;
+    float3 side_x;
+    float red;
+    float3 side_y;
+    float green;
+    float3 side_z;
+    float blue;
 };
 
 struct FogRow

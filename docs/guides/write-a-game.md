@@ -106,6 +106,28 @@ marker `Trigger`. Without `Trigger` the shape is solid; without `RigidBody` it n
 A system keeps nothing between ticks: put it in a component. There is no clock but `Time` and no
 chance but `Random`. To ask what is ahead, give an entity a `RayProbe` and read its `distance`.
 
+## Things used many times
+
+A prefab is a `.valk` file with one root, in the game folder or below it. Define a lamp once in
+`props/lamp.valk`, then place copies in the scene. A copy says only what differs:
+
+```text
+entity 0000000000000001
+  prefab = "props/lamp"
+  Transform.position = [10.0, 0.0, 0.0]
+
+entity 0000000000000002
+  prefab = "props/lamp"
+  Transform.position = [20.0, 0.0, 0.0]
+```
+
+To change a part of one copy, name it by the copy's ID, a slash and the part's ID in the prefab:
+
+```text
+entity 0000000000000002/00000000000000bb
+  Light.strength = 3.0
+```
+
 ## Proving it works
 
 - `edit` with `{"op": "input", "action": "reset", "value": 1}` presses a control, exactly as a

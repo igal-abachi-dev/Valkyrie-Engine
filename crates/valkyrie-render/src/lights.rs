@@ -146,11 +146,19 @@ pub struct Sky {
     pub fog: f32,
     /// Seconds since the start, which clouds and waves move by.
     pub seconds: f32,
+    /// How wet the weather has made what the sky can see, 0 to 1. What has a roof over it stays
+    /// as it is.
+    pub wetness: f32,
+    /// How much of the level ground under the sky stands under water, 0 to 1.
+    pub puddles: f32,
+    /// How hard it rains on the puddles, 0 (not at all) to 1: it rings them. Falling drops are
+    /// not drawn.
+    pub rain: f32,
 }
 
 impl Default for Sky {
     fn default() -> Sky {
-        Sky { night: 0.0, clouds: 0.3, fog: 0.0002, seconds: 0.0 }
+        Sky { night: 0.0, clouds: 0.3, fog: 0.0002, seconds: 0.0, wetness: 0.0, puddles: 0.0, rain: 0.0 }
     }
 }
 
@@ -362,8 +370,31 @@ shader_struct! {
         tint: [f32; 4],  // w: saturation
         contrast: f32,
         graded: u32, // 0: the grade changes nothing and is left out
+        wetness: f32,
+        puddles: f32,
+        rain: f32,
+        emitters: u32, // the glowing things rays are aimed at
+        emitter_count: u32,
     }
 }
+
+shader_struct! {
+    /// A glowing thing that rays are aimed at: its box, measured from the eye.
+    pub(crate) struct EmitterRow {
+        middle: [f32; 3],
+        number: u32, // its place among the instances
+        side_x: [f32; 3], // from the middle to the middle of a face
+        red: f32,
+        side_y: [f32; 3],
+        green: f32,
+        side_z: [f32; 3],
+        blue: f32,
+    }
+}
+
+/// The most glowing things rays are aimed at. More than these light their surroundings only
+/// through the rays that hit them by chance, which is noisier and no dimmer.
+pub(crate) const AIMED: usize = 64;
 
 shader_struct! {
     /// One lamp, as the card reads it: measured from the eye.

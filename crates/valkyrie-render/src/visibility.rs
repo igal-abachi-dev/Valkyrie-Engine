@@ -51,13 +51,28 @@ pub struct Geometry {
     cluster_vertices: Buffer,
     cluster_triangles: Buffer,
     ranges: Vec<MeshRange>,
+    /// For each mesh, half the size of the box that holds it.
+    halves: Vec<[f32; 3]>,
     vertex_count: u32,
+}
+
+/// Half the size of the box around the mesh's middle that holds all its clusters' boxes.
+fn halves(range: &MeshRange, clusters: &[Cluster]) -> [f32; 3] {
+    let middle = Vec3::from_array(range.centre);
+    let own = &clusters[range.cluster_first as usize..][..range.cluster_count as usize];
+    let reach = |c: &Cluster| (Vec3::from_array(c.centre) - middle).abs() + Vec3::from_array(c.halves);
+    own.iter().map(reach).fold(Vec3::ZERO, Vec3::max).to_array()
 }
 
 impl Geometry {
     /// The meshes' ranges, the triangles rays are traced against and the lists they name.
     pub(crate) fn traced(&self) -> (&[MeshRange], Buffer, u32, Buffer) {
         (&self.ranges, self.vertices, self.vertex_count, self.indices)
+    }
+
+    /// Half the size of the box that holds each mesh.
+    pub(crate) fn halves(&self) -> &[[f32; 3]] {
+        &self.halves
     }
 
     /// Copies the meshes to the card. Waits for it, so never inside a frame.
@@ -88,6 +103,7 @@ impl Geometry {
             cluster_vertices: make("cluster vertices", &words(&meshes.cluster_vertices), 4)?,
             cluster_triangles: make("cluster triangles", &words(&meshes.cluster_triangles), 4)?,
             ranges: meshes.ranges.clone(),
+            halves: meshes.ranges.iter().map(|range| halves(range, &meshes.clusters)).collect(),
             vertex_count: (meshes.vertices.len() / Vertex::BYTES) as u32,
         })
     }

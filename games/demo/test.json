@@ -1,0 +1,20 @@
+{
+  "title": "The car drives, brakes, backs up and is put back",
+  "turns": [
+    {"tool": "step", "args": {"ticks": 60}},
+    {"say": "Forward for three seconds.", "tool": "edit",
+     "args": {"commands": [{"op": "input", "action": "forward", "value": 1}]}},
+    {"tool": "step", "args": {"ticks": 180}},
+    {"tool": "query", "args": {"with": ["Driven"], "where": [{"field": "Driven.ahead", "compare": ">", "value": 6}]},
+     "expect": {"total": 1}},
+    {"say": "Back: the brake first, then reverse.", "tool": "edit",
+     "args": {"commands": [{"op": "input", "action": "forward", "value": 0}, {"op": "input", "action": "back", "value": 1}]}},
+    {"tool": "step", "args": {"ticks": 420}},
+    {"tool": "query", "args": {"with": ["Driven"], "where": [{"field": "VehicleState.gear", "compare": "==", "value": -1}]},
+     "expect": {"total": 1}},
+    {"tool": "edit", "args": {"commands": [{"op": "input", "action": "back", "value": 0}, {"op": "input", "action": "put_back", "value": 1}]}},
+    {"tool": "step", "args": {"ticks": 2}},
+    {"tool": "query", "args": {"with": ["Driven"], "where": [{"field": "Driven.ahead", "compare": "<", "value": 0.5}]},
+     "expect": {"total": 1}}
+  ]
+}

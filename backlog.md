@@ -45,7 +45,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 48 | In progress |
 | **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 23 | 74 | In progress |
 | **M7** Assets and streaming | Get art in quickly and cross the city without stalls. | High | M5 | 9 | 36 | To do |
-| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 10 | 40 | To do |
+| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 11 | 45 | To do |
 | **M9** Game systems | The parts every game needs, side by side. Each starts with one short test that can still change the choice. | Medium | M8 | 11 | 50 | To do |
 | **M10** Networking | Four players in the city over a real connection. | Medium | M8 | 7 | 23 | To do |
 | **M11** Scale and hardware | More cards, more destruction, higher settings. | Medium | M8 | 6 | 19 | To do |
@@ -53,7 +53,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 **Where to start:** M0-01 is the only task with no dependencies. After milestone 1's core types (M1-02), graphics (M5) can run beside milestones 2 to 4. M11-01, the early look at AMD and Intel cards, can start as soon as M5-07 gives a picture.
 
-**Tasks that need you:** 26 of 120.
+**Tasks that need you:** 26 of 121.
 
 - M0-01 make the folder safe for git
 - M0-06 working rules for agents, proven on a clean copy
@@ -1907,6 +1907,8 @@ up to six times these, because the card lowers its clock while it waits.
 - At native 1440p, day, sunset and night are no slower than 13.8, 15.0 and 15.1 ms.
 - You are happy with how it looks in motion.
 
+A first demo to look at is in `games/demo` (`view.cmd`): a car on a block course, with 1, 2 and 3 for the hour.
+
 ### M6-11 Experiment: why native 4K took 860 ms
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
@@ -2044,37 +2046,51 @@ with no volumes, 0.80 / 1.19 ms with 16, 1.30 / 1.80 ms with 32. Done when M6-15
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-render` | M6-04 | Automatic | - |
+| Story | High | In review | M | `valkyrie-render`, `valkyrie-engine` | M6-04 | Automatic | Claude |
 
 **What:** As a player, a street after rain reflects its lamps.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-18.1 | A wetness value for materials and for a place: darker, smoother, with a clear film. | High | - | To do |
-| M6-18.2 | Puddles from a mask, level and mirror-like, with rain rings from the tick. | Medium | M6-18.1 | To do |
+| M6-18.1 | A wetness value for materials and for a place: darker, smoother, with a clear film. | High | - | Done |
+| M6-18.2 | Puddles from a mask, level and mirror-like, with rain rings from the tick. | Medium | M6-18.1 | Done |
 
 **Done when:**
 
 - The same street dry and wet matches two reference pictures, and lamps show in the puddles.
 
+**Result (2026-12-31):** `wet` on a material; `wetness`, `puddles` and `rain` on `Daylight`. What has
+a roof over it stays dry. Dry pictures are as before. At 1440p with 577 boxes on the RTX 2070 SUPER,
+five runs, typical / slowest 1%: the surfaces pass 1.66 / 2.28 ms dry and 1.70 / 2.48 ms wet with
+puddles, the whole frame 8.99 / 10.26 and 9.65 / 11.26 ms (another build was running for part of
+it). The lamp in the puddle and the dry patch under a roof are checked by their pixels; the two
+reference pictures wait for your yes. Done when M6-04 is.
+
 ### M6-19 Colour grade and lens
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | To do | M | `valkyrie-render`, `valkyrie-engine` | M6-06 | Automatic | - |
+| Story | High | In review | M | `valkyrie-render`, `valkyrie-engine` | M6-06 | Automatic | Claude |
 
 **What:** As a game maker, I give each place its own colour and camera feel. Everything is off unless asked for.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-19.1 | Lift, gamma, gain, saturation, contrast and tint, blended between places. | High | - | To do |
-| M6-19.2 | Vignette, grain and colour fringing. | Medium | M6-19.1 | To do |
-| M6-19.3 | Depth of field with a focus distance. | Medium | M6-19.1 | To do |
+| M6-19.1 | Lift, gamma, gain, saturation, contrast and tint, blended between places. | High | - | Done |
+| M6-19.2 | Vignette, grain and colour fringing. | Medium | M6-19.1 | Done |
+| M6-19.3 | Depth of field with a focus distance. | Medium | M6-19.1 | Done |
 
 **Done when:**
 
 - Two grades of one scene differ as set and match their reference pictures.
 - With everything off, the picture is bit for bit the one without the pass.
+
+**Result (2026-12-31):** A `Grade` component (everywhere, or within a reach of its place with a
+fade, by where the game's eye is) and `focus` and `defocus` on `Lens`. With nothing set the picture
+is the one without them. At 1440p on the RTX 2070 SUPER, five runs, typical / slowest 1%: the grade
+adds 0.03 / 0.03 ms to the tone pass; depth of field is 1.96 / 2.57 ms, more than the frame has spare
+(a half-size pass is not tried; M6-09). Two grades are checked by their effect on the pixels: their
+reference pictures wait for your yes. Done when M6-06 is.
 
 ### M6-20 Skin, hair, eyes and cloth
 
@@ -2562,6 +2578,29 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 **Done when:**
 
 - You have played it and accepted version 1.
+
+### M8-11 Rough edges the first demo showed
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | High | To do | M | `valk`, `valkyrie-control`, `valkyrie-engine` | M6-01, M2-11 | Automatic | - |
+
+**What:** As an agent making a game, I do not have to work around the engine for everyday things.
+Found while building `games/demo` (2026-12-31).
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M8-11.1 | `call vehicle` gives the car, its wheels and its lamps plain shapes, so that it can be seen. | High | - | To do |
+| M8-11.2 | A model has an offset from its entity, as a box shape has. | High | - | To do |
+| M8-11.3 | A query and a rule can test one number of a position or another list. | Medium | - | To do |
+| M8-11.4 | A game starts and plays while the engine's own code is being changed. | Low | - | To do |
+| M8-11.5 | `valk play`, `dev` and `mcp` say in the console what they are doing while they build and load: which step, the compiler's progress and how long it took. No silent wait. | High | - | To do |
+
+**Done when:**
+
+- A fresh agent makes a driving scene without adding any shape to the car by hand.
+- A query finds what is north of a line by its position alone.
+- While a game's code builds, the console never stays unchanged for more than a few seconds.
 
 ## M9. Game systems
 

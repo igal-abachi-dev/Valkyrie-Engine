@@ -64,6 +64,9 @@ pub struct Material {
     /// Water: how high its waves are, in m, 0 to 2. 0 is not water. Its colour is that of the
     /// deep; where it is shallow it foams.
     pub waves: f32,
+    /// How wet it is, 0 to 1: darker and smoother, under a clear film. The weather can make it
+    /// wetter: see [`Sky::wetness`](crate::Sky::wetness).
+    pub wet: f32,
 }
 
 impl Default for Material {
@@ -80,6 +83,7 @@ impl Default for Material {
             vary: 0.0,
             unlit: false,
             waves: 0.0,
+            wet: 0.0,
         }
     }
 }
@@ -108,6 +112,7 @@ impl Material {
         within("glow", &self.glow, 0.0, 1000.0)?;
         within("vary", &[self.vary], 0.0, 1.0)?;
         within("waves", &[self.waves], 0.0, 2.0)?;
+        within("wet", &[self.wet], 0.0, 1.0)?;
         if self.tile != 0.0 {
             within("tile", &[self.tile], 0.01, 1000.0)?;
         }
@@ -115,7 +120,7 @@ impl Material {
     }
 
     /// What tells two materials apart, so that each is written for the card once.
-    pub(crate) fn key(&self) -> [u32; 15] {
+    pub(crate) fn key(&self) -> [u32; 16] {
         let [r, g, b] = self.colour.map(f32::to_bits);
         let [x, y, z] = self.glow.map(f32::to_bits);
         let map = |m: Option<TextureId>| m.map_or(u32::MAX, |id| id.0);
@@ -123,7 +128,8 @@ impl Material {
         let [rough, metal, tile, vary] = numbers;
         let maps = [map(self.colour_map), map(self.normal_map), map(self.surface_map)];
         let flags = [u32::from(self.unlit), self.waves.to_bits()];
-        [r, g, b, rough, x, y, z, metal, maps[0], maps[1], maps[2], tile, vary, flags[0], flags[1]]
+        let wet = self.wet.to_bits();
+        [r, g, b, rough, x, y, z, metal, maps[0], maps[1], maps[2], tile, vary, flags[0], flags[1], wet]
     }
 }
 
@@ -141,6 +147,7 @@ shader_struct! {
         vary: f32,
         unlit: u32,
         waves: f32,
+        wet: f32,
     }
 }
 

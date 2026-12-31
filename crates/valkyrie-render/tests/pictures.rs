@@ -814,8 +814,9 @@ fn a_grade_changes_the_picture_as_it_is_set() {
         offscreen.capture(&picture, &camera, [320, 180], Look::Lit).expect("a picture")
     };
     let plain = take(Grade::default());
-    let pixels =
-        |c: &Capture| c.image.pixels.chunks_exact(4).map(|p| [p[0], p[1], p[2]].map(i32::from)).collect::<Vec<_>>();
+    let pixels = |c: &Capture| {
+        c.image.pixels.as_chunks::<4>().0.iter().map(|p| [p[0], p[1], p[2]].map(i32::from)).collect::<Vec<_>>()
+    };
     let mean = |c: &Capture| {
         let all = pixels(c);
         [0, 1, 2].map(|i| all.iter().map(|p| p[i]).sum::<i32>() / all.len() as i32)
@@ -878,5 +879,86 @@ fn only_what_is_in_focus_stays_sharp() {
     assert!(edge(&far, 0) < left / 2, "{} of {left}", edge(&far, 0));
     let off = take(Lens { focus: 3.0, defocus: 0.0, ..PLAIN });
     assert_eq!(off.image.pixels, plain.image.pixels);
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn wet_ground_shows_what_stands_over_it_and_a_roof_keeps_it_dry() {
+    let mut offscreen = open();
+    let cube = |id, at, scale: [f32; 3], material: Material| {
+        let mut thing = thing(id, at, 1.0, material.colour);
+        thing.scale = valkyrie_core::Vec3::from(scale);
+        thing.material = material;
+        thing
+    };
+    let grey = Material { colour: [0.2; 3], roughness: 0.9, ..Material::default() };
+    let mut take = |roofed: bool, wetness: f32, puddles: f32, rain: f32, seconds: f32, wet: f32| {
+        // A glowing panel 4 m in front of the eye's side of the floor.
+        let mut things = vec![
+            cube(1, [0.0, -0.5, 0.0], [40.0, 1.0, 40.0], Material { wet, ..grey }),
+            cube(2, [0.0, 1.2, -4.0], [2.0, 0.6, 0.1], Material { glow: [6.0, 1.0, 1.0], ..grey }),
+        ];
+        if roofed {
+            things.push(cube(3, [0.0, 3.5, 0.0], [6.0, 0.2, 3.0], grey));
+        }
+        let sky =
+            valkyrie_render::Sky { night: 1.0, clouds: 0.0, wetness, puddles, rain, seconds, ..Default::default() };
+        let sun = Sun { colour: [0.0; 3], ..Sun::default() };
+        let snapshot = Snapshot { things, sky, sun, lens: PLAIN, ..Snapshot::default() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let camera = Camera::looking_at([0.0, 1.5, 4.0], [0.0, 0.5, -3.0], 60.0);
+        offscreen.capture(&picture, &camera, [320, 180], Look::Lit).expect("a picture")
+    };
+    // Where the floor mirrors the panel towards the eye.
+    let mirrored = |c: &Capture| i32::from(pixel(c, 160, 138)[0]);
+    let dry = take(false, 0.0, 0.0, 0.0, 0.0, 0.0);
+    let wet = take(false, 1.0, 0.0, 0.0, 0.0, 0.0);
+    let puddled = take(false, 0.0, 1.0, 0.0, 0.0, 0.0);
+    assert!(mirrored(&wet) > mirrored(&dry) + 40, "wet: {} after {}", mirrored(&wet), mirrored(&dry));
+    assert!(mirrored(&puddled) > mirrored(&dry) + 40, "puddle: {}", mirrored(&puddled));
+    let by_material = take(false, 0.0, 0.0, 0.0, 0.0, 1.0);
+    assert!(mirrored(&by_material) > mirrored(&dry) + 40, "its own wetness: {}", mirrored(&by_material));
+    let (under, under_wet) = (take(true, 0.0, 0.0, 0.0, 0.0, 0.0), take(true, 1.0, 1.0, 0.0, 0.0, 0.0));
+    let change = (mirrored(&under_wet) - mirrored(&under)).abs();
+    assert!(change <= 3, "under a roof the weather does not reach: {change}");
+    let still = take(false, 0.0, 1.0, 0.0, 9.0, 0.0);
+    let ringed = take(false, 0.0, 1.0, 1.0, 9.0, 0.0);
+    let moved = |a: &Capture, b: &Capture| {
+        let pairs = a.image.pixels.as_chunks::<4>().0.iter().zip(b.image.pixels.as_chunks::<4>().0);
+        pairs.filter(|(a, b)| a[0].abs_diff(b[0]) > 8).count()
+    };
+    assert!(moved(&still, &ringed) > 200, "rain rings the puddles: {}", moved(&still, &ringed));
+    assert_eq!(take(false, 0.0, 1.0, 1.0, 9.0, 0.0).image.pixels, ringed.image.pixels, "the same time, the same rings");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn a_small_bright_sign_lights_what_is_round_it_without_blotches() {
+    let mut offscreen = open();
+    let cube = |id, at, size: [f32; 3], colour: [f32; 3], glow: [f32; 3]| {
+        let mut t = thing(id, at, 1.0, colour);
+        t.scale = valkyrie_core::Vec3::from(size);
+        t.material = Material { glow, ..Material::default() };
+        t
+    };
+    let things = vec![
+        cube(1, [0.0, -0.5, 0.0], [30.0, 1.0, 30.0], [0.3; 3], [0.0; 3]),
+        cube(2, [-2.6, 2.0, -1.0], [0.3, 4.0, 8.0], [0.7; 3], [0.0; 3]),
+        cube(3, [-2.3, 1.8, -1.0], [0.08, 0.3, 0.3], [0.02; 3], [40.0, 2.0, 1.0]),
+    ];
+    let sky = valkyrie_render::Sky { night: 1.0, clouds: 0.0, wetness: 1.0, ..Default::default() };
+    let sun = Sun { colour: [0.0; 3], ..Sun::default() };
+    let snapshot = Snapshot { things, sky, sun, lens: PLAIN, ..Snapshot::default() };
+    let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+    let camera = Camera::looking_at([2.0, 2.2, 4.0], [-1.5, 0.8, -1.0], 60.0);
+    let size = [640, 360];
+    let truth = offscreen.capture_reference(&picture, &camera, size).expect("a reference");
+    let fast = offscreen.capture(&picture, &camera, size, Look::Lit).expect("a picture");
+    let next = offscreen.capture_next(&picture, &camera, size, Look::Lit).expect("a picture");
+    // By chance alone the sign is found too seldom: blotches that crawl, on 900 pixels of this.
+    let reds = |c: &Capture| c.image.pixels.as_chunks::<4>().0.iter().map(|p| p[0]).collect::<Vec<_>>();
+    let jumping = reds(&fast).iter().zip(reds(&next)).filter(|(a, b)| a.abs_diff(*b) > 6).count();
+    let near = likeness(&truth, &fast);
+    assert!(jumping < 200 && near > 35.0, "{jumping} pixels jump, {near:.2} dB from the reference");
     assert!(offscreen.messages().unwrap().is_empty());
 }

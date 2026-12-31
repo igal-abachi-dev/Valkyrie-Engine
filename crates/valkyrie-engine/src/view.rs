@@ -59,11 +59,14 @@ pub struct Material {
     /// where something lies close below the surface, it foams.
     #[field(units = "m", min = 0.0, max = 2.0)]
     pub waves: f32,
+    /// How wet it is, roof or no roof: darker and smoother, under a clear film.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub wet: f32,
 }
 
 impl Default for Material {
     fn default() -> Self {
-        Material { roughness: 0.8, metal: 0.0, glow: [0.0; 3], vary: 0.0, waves: 0.0 }
+        Material { roughness: 0.8, metal: 0.0, glow: [0.0; 3], vary: 0.0, waves: 0.0, wet: 0.0 }
     }
 }
 
@@ -186,11 +189,20 @@ pub struct Daylight {
     /// The share of light the air takes in each metre near the ground: 0.0002 a clear day.
     #[field(units = "1/m", min = 0.0, max = 0.1)]
     pub fog: f32,
+    /// How wet the weather has made what the sky can see. What has a roof over it stays dry.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub wetness: f32,
+    /// How much of the level ground under the sky stands under water.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub puddles: f32,
+    /// How hard it rains on the puddles: it rings them. Falling drops are not drawn.
+    #[field(units = "1", min = 0.0, max = 1.0)]
+    pub rain: f32,
 }
 
 impl Default for Daylight {
     fn default() -> Self {
-        Daylight { hour: 10.0, day_minutes: 0.0, clouds: 0.3, fog: 0.0002 }
+        Daylight { hour: 10.0, day_minutes: 0.0, clouds: 0.3, fog: 0.0002, wetness: 0.0, puddles: 0.0, rain: 0.0 }
     }
 }
 
@@ -418,13 +430,14 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
     materials_of.for_each_page(|(ids, materials)| {
         for (id, material) in ids.iter().zip(materials) {
             if let Ok(at) = things.binary_search_by_key(&id.get(), |t| t.id) {
-                let Material { roughness, metal, glow, vary, waves } = *material;
+                let Material { roughness, metal, glow, vary, waves, wet } = *material;
                 things[at].material = render::Material {
                     roughness: within(roughness, 0.02, 1.0),
                     metal: within(metal, 0.0, 1.0),
                     glow: glow.map(|g| within(g, 0.0, 1000.0)),
                     vary: within(vary, 0.0, 1.0),
                     waves: within(waves, 0.0, 2.0),
+                    wet: within(wet, 0.0, 1.0),
                     ..render::Material::default()
                 };
             }
@@ -609,6 +622,9 @@ fn heavens(world: &mut World) -> Result<(Sun, Sky)> {
         clouds: within(day.clouds, 0.0, 1.0),
         fog: within(day.fog, 0.0, 0.1),
         seconds: (seconds % 4096.0) as f32,
+        wetness: within(day.wetness, 0.0, 1.0),
+        puddles: within(day.puddles, 0.0, 1.0),
+        rain: within(day.rain, 0.0, 1.0),
     };
     Ok((sun, sky))
 }
@@ -626,7 +642,7 @@ mod material_tests {
         world.register::<Viewpoint>().unwrap();
         let plain = world.spawn((GlobalTransform::default(), Model::default())).unwrap();
         let glow = [0.0, 5000.0, f32::NAN];
-        let gold = Material { roughness: 0.3, metal: 1.0, glow, vary: 0.5, waves: 9.0 };
+        let gold = Material { roughness: 0.3, metal: 1.0, glow, vary: 0.5, waves: 9.0, wet: 0.0 };
         let shiny = world.spawn((GlobalTransform::default(), Model::default(), gold)).unwrap();
         let things = snapshot(&mut world).unwrap().things;
         let of = |e| things.iter().find(|t| Some(t.id) == world.id(e).map(StableId::get)).unwrap().material;

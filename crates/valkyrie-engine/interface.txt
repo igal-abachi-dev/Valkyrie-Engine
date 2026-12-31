@@ -5,6 +5,7 @@ enum Stage { Prepare, Game, PrePhysics, Physics, PostPhysics, Animation, Camera 
 fn play(game: &mut dyn Playable, options: &Play) -> valkyrie_core::Result<Played>
 impl Default for Daylight
 impl Default for FogVolume
+impl Default for Grade
 impl Default for Lens
 impl Default for Light
 impl Default for Material
@@ -87,11 +88,12 @@ struct play::Played { ticks: u64, frames: u64, slowest_frame: Duration, dropped:
 struct tuning::Tunable { name: String, value: f64, min: f64, max: f64, units: String, docs: String } derives(Clone, PartialEq, Debug)
 struct tuning::TunedValue { .. } derives(Clone, Copy, PartialEq, Debug)
 struct tuning::Tuning { .. } derives(Clone, Default)
-struct view::Daylight { hour: f32, day_minutes: f32, clouds: f32, fog: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
+struct view::Daylight { hour: f32, day_minutes: f32, clouds: f32, fog: f32, wetness: f32, puddles: f32, rain: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::FogVolume { half: [f32; 3], round: bool, density: f32, colour: [f32; 3], soft: f32, churn: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
-struct view::Lens { exposure: f32, motion_blur: f32, bloom: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
+struct view::Grade { lift: [f32; 3], gamma: [f32; 3], gain: [f32; 3], tint: [f32; 3], saturation: f32, contrast: f32, vignette: f32, grain: f32, fringe: f32, reach: f32, soft: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
+struct view::Lens { exposure: f32, motion_blur: f32, bloom: f32, focus: f32, defocus: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::Light { colour: [f32; 3], strength: f32, reach: f32, size: f32, cone: f32, soft: f32, flicker: f32, pulse: f32, sweep: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
-struct view::Material { roughness: f32, metal: f32, glow: [f32; 3], vary: f32, waves: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
+struct view::Material { roughness: f32, metal: f32, glow: [f32; 3], vary: f32, waves: f32, wet: f32 } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::Model { shape: u32, size: [f32; 3], colour: [f32; 3] } derives(Component, Clone, Copy, PartialEq, Debug)
 struct view::Viewpoint { fov_degrees: f32, priority: i32 } derives(Component, Clone, Copy, PartialEq, Debug)
 trait Game: Send + Sync
@@ -117,5 +119,5 @@ use : live::{ Live, Pace, Ticking }
 use : play::{ Play, Playable, Played }
 use : tuning::{ Tunable, TunedValue, Tuning }
 use : valkyrie_render::{ Camera, Capture, Image, Look, Snapshot }
-use : view::{ Daylight, FogVolume, Lens, Light, Material, Model, Viewpoint, snapshot }
+use : view::{ Daylight, FogVolume, Grade, Lens, Light, Material, Model, Viewpoint, snapshot }
 view::fn snapshot(world: &mut World) -> Result<Snapshot>

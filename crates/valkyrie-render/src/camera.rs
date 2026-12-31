@@ -177,7 +177,7 @@ shader_struct! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lights::{FogRow, LampRow, Scene};
+    use crate::lights::{EmitterRow, FogRow, LampRow, Scene};
     use crate::material::MaterialRow;
     use crate::{Cluster, ShaderStruct, Vertex, header};
 
@@ -192,6 +192,7 @@ mod tests {
             MaterialRow::hlsl(),
             Scene::hlsl(),
             LampRow::hlsl(),
+            EmitterRow::hlsl(),
             FogRow::hlsl(),
         ];
         let made = header("frame", &structures);
