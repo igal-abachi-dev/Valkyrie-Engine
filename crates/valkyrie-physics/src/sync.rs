@@ -961,6 +961,15 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
                 .is_some_and(|t| t.make.body.is_some_and(|b| !b.kinematic))
         };
         if !moves(first) && (second < 0 || !moves(second)) {
+            // Welds between held pieces wait until one of them is let go.
+            let held = |handle: i32| {
+                cache.areas[&area].bodies[handle as usize]
+                    .as_ref()
+                    .is_some_and(|t| t.make.body.is_some_and(|b| b.kinematic))
+            };
+            if held(first) || (second >= 0 && held(second)) {
+                continue;
+            }
             let message = "a joint needs at least one moving body".into();
             return Err(wrong("physics.bad_joint", id, message, "give one of its bodies a RigidBody"));
         }

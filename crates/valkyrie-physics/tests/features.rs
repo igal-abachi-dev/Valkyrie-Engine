@@ -13,11 +13,12 @@ use valkyrie_scene::Transform;
 
 const G: f64 = 9.81;
 
-/// Every body in the order it was made.
+/// Every body, in the order they were made: in a new world that is the order of their handles.
 fn bodies(e: &Engine) -> Vec<Entity> {
-    let mut ids: Vec<_> = e.world().ids().collect();
-    ids.sort_unstable();
-    ids.into_iter().map(|i| entity(e, i)).filter(|&i| e.world().get::<Transform>(i).is_some()).collect()
+    let mut all: Vec<Entity> =
+        e.world().ids().map(|i| entity(e, i)).filter(|&i| e.world().get::<Transform>(i).is_some()).collect();
+    all.sort_unstable();
+    all
 }
 
 fn weightless() -> RigidBody {

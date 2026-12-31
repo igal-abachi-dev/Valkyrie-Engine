@@ -290,6 +290,13 @@ Loses health over time. Version 1.
 |---|---|---|---|---|
 | `per_second` | F32 | points/s | 0.0 to  | Points lost each second. |
 
+## Ragdoll
+
+Makes its joint part of a ragdoll: the bodies are solved as one tree that cannot come apart, however hard it is hit (a PhysX articulation).  `Joint::first` is the piece further out and `Joint::second` the one it hangs from, so every piece hangs from at most one other and the pieces form no ring. With it go `BallJoint`, `HingeJoint` or no other joint component; such a joint cannot break, and neighbouring pieces do not touch. A ragdoll's pieces all move, or all are kinematic, which holds it as separate bodies until they are let go.  Only the root, the piece that hangs from nothing, has a place and a linear velocity of its own: the others' follow from it and from how the joints are turned. So move or throw a ragdoll by its root, or give any piece an `Impulse`. Turning a piece, or setting its angular velocity, moves its joint.  ``` use valkyrie_ecs::{StableId, World}; use valkyrie_physics::{BallJoint, Joint, Ragdoll};  let mut world = World::new(0); valkyrie_physics::register(&mut world)?; let (head, torso) = (StableId::new(2), StableId::new(1)); world.spawn((Joint { first: head, second: torso, ..Joint::default() }, BallJoint { cone: 0.6 }, Ragdoll))?; # Ok::<(), valkyrie_core::Error>(()) ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+
 ## RigidBody
 
 Makes a shape move: it falls, is pushed and pushes. A moving body has no `Parent`. Version 1.

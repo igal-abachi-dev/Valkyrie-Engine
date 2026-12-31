@@ -45,6 +45,7 @@
 // Unsafe code calls PhysX through `ffi`; each use says why it is sound.
 #![allow(unsafe_code)]
 
+pub mod breakable;
 pub mod camera;
 mod character;
 mod components;

@@ -68,6 +68,11 @@ impl Default for Joint {
 /// do not touch. A ragdoll's pieces all move, or all are kinematic, which holds it as separate
 /// bodies until they are let go.
 ///
+/// Only the root, the piece that hangs from nothing, has a place and a linear velocity of its
+/// own: the others' follow from it and from how the joints are turned. So move or throw a
+/// ragdoll by its root, or give any piece an `Impulse`. Turning a piece, or setting its angular
+/// velocity, moves its joint.
+///
 /// ```
 /// use valkyrie_ecs::{StableId, World};
 /// use valkyrie_physics::{BallJoint, Joint, Ragdoll};

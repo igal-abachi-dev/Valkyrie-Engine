@@ -268,7 +268,8 @@ fn a_held_ragdoll_is_let_go_by_making_its_pieces_move() {
     for &piece in &all {
         e.world_mut().insert(piece, loose()).unwrap();
     }
-    e.world_mut().insert(all[HEAD], Velocity { linear: [0.0, 0.0, 3.0], ..Velocity::default() }).unwrap();
+    // Standing dead upright it could balance, so give its head a push.
+    e.world_mut().insert(all[HEAD], Impulse { linear: [0.0, 0.0, 15.0], ..Impulse::default() }).unwrap();
     e.step(120).unwrap();
     assert!(position(&e, all[HEAD])[1] < 0.6, "let go, it falls: {:?}", position(&e, all[HEAD]));
     assert!(stretch(&e) < 0.005);
