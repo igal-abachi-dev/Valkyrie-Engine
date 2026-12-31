@@ -175,18 +175,24 @@ struct Events final : PxSimulationEventCallback {
     }
 
     void onTrigger(PxTriggerPair* pairs, PxU32 count) override {
-        for (PxU32 i = 0; i < count; ++i) {
-            // A removed body was forgotten when it was taken out.
-            if (pairs[i].flags & (PxTriggerPairFlag::eREMOVED_SHAPE_TRIGGER | PxTriggerPairFlag::eREMOVED_SHAPE_OTHER)) continue;
-            const uint64_t trigger = key_of(pairs[i].triggerActor), other = key_of(pairs[i].otherActor);
-            if (pairs[i].status == PxPairFlag::eNOTIFY_TOUCH_FOUND) {
-                if (inside[{trigger, other}]++ == 0) triggers.push_back({trigger, other, 1u});
-                continue;
-            }
-            const auto held = inside.find({trigger, other});
-            if (held != inside.end() && --held->second == 0) {
-                inside.erase(held);
-                triggers.push_back({trigger, other, 0u});
+        // Shapes that arrive are counted before those that go, so that a body whose one shape
+        // takes over from another in the same step has not left.
+        for (const bool arriving : {true, false}) {
+            for (PxU32 i = 0; i < count; ++i) {
+                // A removed body was forgotten when it was taken out.
+                if (pairs[i].flags & (PxTriggerPairFlag::eREMOVED_SHAPE_TRIGGER | PxTriggerPairFlag::eREMOVED_SHAPE_OTHER))
+                    continue;
+                if ((pairs[i].status == PxPairFlag::eNOTIFY_TOUCH_FOUND) != arriving) continue;
+                const uint64_t trigger = key_of(pairs[i].triggerActor), other = key_of(pairs[i].otherActor);
+                if (arriving) {
+                    if (inside[{trigger, other}]++ == 0) triggers.push_back({trigger, other, 1u});
+                    continue;
+                }
+                const auto held = inside.find({trigger, other});
+                if (held != inside.end() && --held->second == 0) {
+                    inside.erase(held);
+                    triggers.push_back({trigger, other, 0u});
+                }
             }
         }
     }
@@ -1321,6 +1327,8 @@ int32_t vp_add_character(vp_scene* s, uint64_t key, const vp_character* d, const
 
 void vp_remove_character(vp_scene* s, int32_t handle) {
     Character& c = s->characters[size_t(handle)];
+    // Its pairs go with it, so that one made anew where it stood enters anew.
+    s->events.forget(c.key);
     c.controller->release();
     c.controller = nullptr;
     s->free_characters.push_back(handle);

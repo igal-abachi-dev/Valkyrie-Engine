@@ -231,7 +231,7 @@ Holds two bodies together. Version 1.
 
 ## JointSpring
 
-Makes a [`DistanceJoint`] give: past its distances it pulls back like a spring instead of holding firm. With `min` equal to `max` that distance is the spring's length.  PhysX can report a small [`Velocity`](crate::Velocity) (under 0.1 m/s in our test) for a weight that hangs still on a spring. Judge rest by its place, not its speed.  ``` use valkyrie_physics::JointSpring;  // A 10 kg weight stretches this one 98 mm. let spring = JointSpring { stiffness: 1000.0, damping: 100.0 }; assert!(spring.stiffness > 0.0); ``` Version 1.
+Makes a [`DistanceJoint`] give: past its distances it pulls back like a spring instead of holding firm. With `min` equal to `max` that distance is the spring's length.  PhysX can report a small [`Velocity`](crate::Velocity) (under 0.1 m/s in our test) for a weight that hangs still on a spring. Judge rest by its place, not its speed.  A soft spring's body can also fall asleep a few percent before it gets there (3% at 100 N/m with 1 kg). Set `RigidBody::always_awake` where the resting place has to be exact.  ``` use valkyrie_physics::JointSpring;  // A 10 kg weight stretches this one 98 mm. let spring = JointSpring { stiffness: 1000.0, damping: 100.0 }; assert!(spring.stiffness > 0.0); ``` Version 1.
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
@@ -271,7 +271,7 @@ What the eye or the camera does to the light. Of several, the one with the lowes
 
 ## Light
 
-A lamp: light that shines from the entity's place in every direction.  ``` let lamp = valkyrie_engine::Light::default(); assert_eq!((lamp.strength, lamp.reach), (8.0, 15.0)); ``` Version 1.
+A lamp: light that shines from the entity's place, all round or in a cone along the entity's own north (-z). A torch that is a child of a hand or a camera follows it.  ``` let lamp = valkyrie_engine::Light::default(); assert_eq!((lamp.strength, lamp.reach), (8.0, 15.0)); ``` Version 1.
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
@@ -279,6 +279,11 @@ A lamp: light that shines from the entity's place in every direction.  ``` let l
 | `strength` | F32 | 1 | 0.0 to 10000.0 | How bright a white wall 1 m away is; 1 is as bright as the sun makes it. |
 | `reach` | F32 | m | 0.1 to 100.0 | How far its light goes. |
 | `size` | F32 | m | 0.0 to 5.0 | The radius of what glows: larger makes softer shadows. |
+| `cone` | F32 | deg | 1.0 to 360.0 | The width of its cone from edge to edge: 360 shines all round. |
+| `soft` | F32 | 1 | 0.0 to 1.0 | How much of the cone's half width fades out towards the edge. |
+| `flicker` | F32 | 1 | 0.0 to 1.0 | How much of its light it can lose at a moment, changing twelve times a second, as a bad tube or a flame does. The same tick gives the same light. |
+| `pulse` | F32 | s | 0.0 to 600.0 | The seconds of one slow swell from full to dark and back. 0: steady. |
+| `sweep` | F32 | s | 0.0 to 600.0 | The seconds of one full turn of the cone about the upright line. 0: it stands still. |
 
 ## LockedAxes
 

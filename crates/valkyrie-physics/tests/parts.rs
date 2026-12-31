@@ -5,7 +5,10 @@ mod common;
 
 use common::*;
 use valkyrie_ecs::{Entity, Events, World};
-use valkyrie_physics::{BoxShape, Contact, Impulse, MeshShape, RigidBody, Sleep, Trigger, TriggerEvent, Velocity};
+use valkyrie_physics::{
+    BoxShape, Character, CharacterControl, Contact, Impulse, Joint, MeshShape, RigidBody, Sleep, Trigger, TriggerEvent,
+    Velocity,
+};
 use valkyrie_scene::{Parent, Transform};
 
 const LEGS: [[f64; 3]; 4] = [[0.9, -0.45, 0.5], [-0.9, -0.45, 0.5], [0.9, -0.45, -0.5], [-0.9, -0.45, -0.5]];
@@ -58,6 +61,10 @@ fn a_body_weighs_the_sum_of_its_parts() {
 fn a_part_moved_while_running_moves_on_its_body() {
     let mut e = engine(8, |w| {
         floor(w)?;
+        // Enough that stays put that only what changed is read.
+        for i in 0..30 {
+            w.spawn((at([10.0 + f64::from(i), 0.5, 0.0]), cube([0.4; 3])))?;
+        }
         table(w, 0.85, loose()).map(drop)
     });
     e.step(120).unwrap();
@@ -67,7 +74,14 @@ fn a_part_moved_while_running_moves_on_its_body() {
     for leg in legs {
         e.world_mut().get_mut::<Transform>(leg).unwrap().position[1] -= 0.2;
     }
-    e.step(240).unwrap();
+    e.step(2).unwrap();
+    let mut fork = e.fork().unwrap();
+    for tick in 0..60 {
+        e.tick().unwrap();
+        fork.tick().unwrap();
+        assert_eq!(e.world().state_hash(), fork.world().state_hash(), "tick {tick} against one built anew");
+    }
+    e.step(180).unwrap();
     let y = position(&e, top(&e))[1];
     assert!((y - 1.05).abs() < 0.02, "on longer legs the top rests at {y} m");
 }
@@ -159,6 +173,104 @@ fn a_sleeper_whose_shape_shrinks_wakes_and_falls() {
     }
 }
 
+/// What a zone has said since the last tick: true for something entering.
+fn zone_news(engine: &valkyrie_engine::Engine) -> Vec<bool> {
+    engine.world().resource::<Events<TriggerEvent>>().unwrap().read().iter().map(|t| t.entered).collect()
+}
+
+/// A weightless body of two balls 2 m apart, the second one a part of it.
+fn dumbbell(w: &mut World, x: f64) -> valkyrie_core::Result<Entity> {
+    let body = RigidBody { weightless: true, always_awake: true, linear_damping: 0.0, ..loose() };
+    let first = w.spawn((at([x, 3.0, 0.0]), ball(0.3), body))?;
+    let parent = Parent { entity: id(w, first) };
+    let place = Transform { position: [2.0, 0.0, 0.0], ..Transform::default() };
+    w.spawn((place, ball(0.3), parent))?;
+    Ok(first)
+}
+
+#[test]
+fn a_body_whose_other_shape_takes_over_has_not_left_the_zone() {
+    let mut e = engine(1, |w| {
+        w.spawn((at([0.0, 3.0, 0.0]), cube([0.5; 3]), Trigger {}))?;
+        dumbbell(w, 0.0).map(drop)
+    });
+    let mut seen = Vec::new();
+    for tick in 0..30 {
+        // In one tick the first ball leaves the zone and the second comes to where it was.
+        if tick == 10 {
+            let body = top(&e);
+            e.world_mut().get_mut::<Transform>(body).unwrap().position[0] -= 2.0;
+        }
+        e.tick().unwrap();
+        seen.extend(zone_news(&e));
+    }
+    assert_eq!(seen, [true]);
+}
+
+#[test]
+fn a_character_made_anew_inside_a_zone_leaves_it_once_and_forks_alike() {
+    let mut e = engine(1, |w| {
+        floor(w)?;
+        w.spawn((at([0.0, 1.0, 0.0]), cube([1.0; 3]), Trigger {}))?;
+        let character = Character { radius: 0.3, half_height: 0.6, ..Character::default() };
+        w.spawn((at([0.0, 0.95, 0.0]), character, CharacterControl::default())).map(drop)
+    });
+    let who = (e.world().ids().map(|i| entity(&e, i))).find(|&i| e.world().get::<Character>(i).is_some()).unwrap();
+    let mut seen = Vec::new();
+    for _ in 0..30 {
+        e.tick().unwrap();
+        seen.extend(zone_news(&e));
+    }
+    // Crouching builds the character anew where it stands.
+    e.world_mut().get_mut::<Character>(who).unwrap().half_height = 0.4;
+    for _ in 0..30 {
+        e.tick().unwrap();
+        seen.extend(zone_news(&e));
+    }
+    let mut fork = e.fork().unwrap();
+    e.world_mut().get_mut::<CharacterControl>(who).unwrap().walk = [3.0, 0.0, 0.0];
+    let in_fork = entity(&fork, id(e.world(), who));
+    fork.world_mut().get_mut::<CharacterControl>(in_fork).unwrap().walk = [3.0, 0.0, 0.0];
+    for tick in 0..90 {
+        e.tick().unwrap();
+        fork.tick().unwrap();
+        assert_eq!(zone_news(&e), zone_news(&fork), "tick {tick}");
+        assert_eq!(e.world().state_hash(), fork.world().state_hash(), "tick {tick}");
+        seen.extend(zone_news(&e));
+    }
+    assert_eq!(seen, [true, false]);
+}
+
+#[test]
+fn a_shape_hung_on_a_body_by_changing_its_parent_joins_it() {
+    let mut e = engine(1, |w| {
+        let body = RigidBody { weightless: true, always_awake: true, linear_damping: 0.0, ..loose() };
+        w.spawn((at([0.0, 3.0, 0.0]), ball(0.3), body))?;
+        // A plain node, with a shape below it that for now stands still on its own.
+        let node = w.spawn((at([1.0, 3.0, 0.0]),))?;
+        let parent = Parent { entity: id(w, node) };
+        w.spawn((Transform::default(), ball(0.3), parent))?;
+        // Enough else that only what changed is read.
+        for i in 0..20 {
+            w.spawn((at([f64::from(i), 20.0, 0.0]), cube([0.4; 3])))?;
+        }
+        Ok(())
+    });
+    e.step(5).unwrap();
+    let body = id(e.world(), top(&e));
+    let part = (e.world().ids().map(|i| entity(&e, i))).find(|&i| e.world().get::<Parent>(i).is_some()).unwrap();
+    e.world_mut().get_mut::<Parent>(part).unwrap().entity = body;
+    e.step(2).unwrap();
+    let mut fork = e.fork().unwrap();
+    let speeds = [&mut e, &mut fork].map(|engine| {
+        let body = top(engine);
+        engine.world_mut().insert(body, Impulse { linear: [500.0, 0.0, 0.0], ..Impulse::default() }).unwrap();
+        engine.step(1).unwrap();
+        get::<Velocity>(engine, top(engine)).linear[0]
+    });
+    assert_eq!(speeds[0], speeds[1], "running and built anew");
+}
+
 fn refused(setup: impl Fn(&mut World) -> valkyrie_core::Result<()> + Send + Sync + 'static) -> String {
     let mut e = engine(1, setup);
     e.step(1).expect_err("refused").code().to_string()
@@ -181,4 +293,15 @@ fn parts_that_cannot_work_are_refused() {
         w.spawn((Transform::default(), MeshShape { points, triangles }, parent)).map(drop)
     };
     assert_eq!(refused(mesh), "physics.mesh_moves");
+    // What acts on a body is put on the body, not on one of its parts.
+    let pushed = |w: &mut World| {
+        let (_, legs) = table(w, 1.0, loose())?;
+        w.insert(legs[0], Impulse { linear: [1.0, 0.0, 0.0], ..Impulse::default() }).map(drop)
+    };
+    assert_eq!(refused(pushed), "physics.on_a_part");
+    let joined = |w: &mut World| {
+        let (_, legs) = table(w, 1.0, loose())?;
+        w.spawn((Joint { first: id(w, legs[0]), ..Joint::default() },)).map(drop)
+    };
+    assert_eq!(refused(joined), "physics.on_a_part");
 }

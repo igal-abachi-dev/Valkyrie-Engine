@@ -247,7 +247,8 @@ fn the_sun_casts_shadows_that_soften_with_distance() {
 fn a_lamp_lights_what_it_sees_and_its_own_glow_is_not_in_the_way() {
     let mut offscreen = open();
     let night = Sun { colour: [0.0; 3], ..Sun::default() };
-    let lamp = Lamp { position: [0.0, 1.5, 0.0], colour: [1.0; 3], strength: 4.0, reach: 8.0, size: 0.1, ..Lamp::default() };
+    let lamp =
+        Lamp { position: [0.0, 1.5, 0.0], colour: [1.0; 3], strength: 4.0, reach: 8.0, size: 0.1, ..Lamp::default() };
     // A bulb that glows where the lamp is, and a wall to the east of it.
     let mut bulb = thing(8, [0.0, 1.5, 0.0], 0.4, [0.0; 3]);
     bulb.shape = Shape::Ball;
@@ -373,8 +374,22 @@ fn the_picture_is_close_to_the_one_worked_out_the_slow_way() {
     let mut things = floor_of(Material::default());
     things.extend([red(block([1.5, 1.2, -1.0], [0.4, 2.4, 3.0])), block([0.0, 2.2, -2.0], [5.0, 0.2, 2.0]), mirror]);
     let lamps = vec![
-        Lamp { position: [-0.5, 1.6, -1.5], colour: [1.0, 0.8, 0.5], strength: 3.0, reach: 10.0, size: 0.2, ..Lamp::default() },
-        Lamp { position: [3.0, 1.0, 1.0], colour: [0.4, 0.6, 1.0], strength: 2.0, reach: 8.0, size: 0.1, ..Lamp::default() },
+        Lamp {
+            position: [-0.5, 1.6, -1.5],
+            colour: [1.0, 0.8, 0.5],
+            strength: 3.0,
+            reach: 10.0,
+            size: 0.2,
+            ..Lamp::default()
+        },
+        Lamp {
+            position: [3.0, 1.0, 1.0],
+            colour: [0.4, 0.6, 1.0],
+            strength: 2.0,
+            reach: 8.0,
+            size: 0.1,
+            ..Lamp::default()
+        },
     ];
     let camera = Camera::looking_at([0.0, 4.0, 6.0], [0.0, 0.5, -1.0], 60.0);
     // By day and by night.

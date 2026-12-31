@@ -45,8 +45,8 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 47 | In progress |
 | **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 23 | 73 | In progress |
 | **M7** Assets and streaming | Get art in quickly and cross the city without stalls. | High | M5 | 9 | 36 | To do |
-| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 10 | 38 | To do |
-| **M9** Game systems | The parts every game needs, side by side. Each starts with one short test that can still change the choice. | Medium | M8 | 11 | 47 | To do |
+| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 10 | 39 | To do |
+| **M9** Game systems | The parts every game needs, side by side. Each starts with one short test that can still change the choice. | Medium | M8 | 11 | 50 | To do |
 | **M10** Networking | Four players in the city over a real connection. | Medium | M8 | 7 | 23 | To do |
 | **M11** Scale and hardware | More cards, more destruction, higher settings. | Medium | M8 | 6 | 19 | To do |
 | **M12** Release | A stranger with an agent makes a small game from the documentation alone. | Medium | M9, M10, M11 | 6 | 21 | To do |
@@ -1944,15 +1944,15 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | To do | M | `valkyrie-render`, `valkyrie-engine` | M6-03 | Automatic | - |
+| Story | Critical | In progress | M | `valkyrie-render`, `valkyrie-engine` | M6-03 | Automatic | Claude |
 
 **What:** As a game maker, I light a scene with a beam that has a direction, a shape and a life of its own.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-15.1 | A direction, inner and outer angle for `Light`, with soft shadows. | Critical | - | To do |
+| M6-15.1 | A direction, inner and outer angle for `Light`, with soft shadows. | Critical | - | Done |
 | M6-15.2 | A picture that shapes the beam (the pattern of a torch lens, a window frame). | Medium | M6-15.1 | To do |
-| M6-15.3 | Flicker, pulse and sweep as data, the same on every run. | High | M6-15.1 | To do |
+| M6-15.3 | Flicker, pulse and sweep as data, the same on every run. | High | M6-15.1 | Done |
 
 **Done when:**
 
@@ -2443,6 +2443,7 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 | M8-07.1 | Settings in a data file: resolution, upscaling, quality, monitor, controls, volume, reduced motion. | High | - | To do |
 | M8-07.2 | Pick a good default from the graphics card and its memory. | Medium | M8-07.1 | To do |
 | M8-07.3 | A plain overlay for frame time and messages, until milestone 9 brings the real interface. | Medium | M8-07.1 | To do |
+| M8-07.4 | Play with a gamepad: sticks, triggers and vibration, bound in the same data file as the keys, and recorded like them. | High | M8-07.1 | To do |
 
 **Done when:**
 
@@ -2526,6 +2527,8 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 | M9-01.3 | A plain-data description of states and transitions that agents can edit and test. | High | M9-01.2 | To do |
 | M9-01.4 | Feet and hands reach their target. | High | M9-01.2 | To do |
 | M9-01.5 | From animation to ragdoll and back. | Medium | M9-01.2 | To do |
+| M9-01.6 | Marks on a clip's frames (a blow starts to hurt, a foot lands, a shot leaves), the same on replay. | High | M9-01.2 | To do |
+| M9-01.7 | First test of choosing the next pose by search (motion matching). Only if blending feels stiff. | Low | M9-01.2 | To do |
 
 **Done when:**
 
@@ -2544,6 +2547,7 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 | M9-02.1 | First test: 5,000 walkers on a height field or navigation mesh, without PhysX controllers. | High | - | To do |
 | M9-02.2 | Switch to the full character near the player. | High | M9-02.1 | To do |
 | M9-02.3 | Keep them apart in a fixed order, so replay matches. | Medium | M9-02.1 | To do |
+| M9-02.4 | Draw thousands of animated people: poses shared between them, simpler ones far off. | High | M9-02.1 | To do |
 
 **Done when:**
 

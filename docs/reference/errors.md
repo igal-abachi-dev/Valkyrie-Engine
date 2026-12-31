@@ -108,6 +108,7 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `physics.no_start` | PhysX could not make a scene. | No memory left | Free memory and start again. |
 | `physics.not_finite` | A position, speed or impulse is not a number. | `Velocity.linear` of nan | Write real numbers. |
 | `physics.not_registered` | A game added the physics systems without registering physics. | A bug in the game | Call `valkyrie_physics::register`. |
+| `physics.on_a_part` | A push or a joint names a shape that is part of a body. | `Impulse` on a table's leg | Put it on the body, the entity with the RigidBody. |
 | `physics.parented_body` | A moving body has a Parent. | A `RigidBody` on a child | Remove the Parent, or make the body kinematic. |
 | `physics.physx_error` | PhysX reported an error during a step. | A joint in an impossible state | Look at what changed in the last ticks. |
 | `physics.two_joints` | An entity has two kinds of joint. | `HingeJoint` and `BallJoint` | Keep one. |

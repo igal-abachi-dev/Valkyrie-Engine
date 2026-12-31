@@ -136,6 +136,9 @@ pub struct BallJoint {
 /// PhysX can report a small [`Velocity`](crate::Velocity) (under 0.1 m/s in our test) for a
 /// weight that hangs still on a spring. Judge rest by its place, not its speed.
 ///
+/// A soft spring's body can also fall asleep a few percent before it gets there (3% at 100 N/m
+/// with 1 kg). Set `RigidBody::always_awake` where the resting place has to be exact.
+///
 /// ```
 /// use valkyrie_physics::JointSpring;
 ///

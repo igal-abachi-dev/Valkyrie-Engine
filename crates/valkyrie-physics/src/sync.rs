@@ -13,7 +13,7 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use valkyrie_core::{Error, Hasher64, Origin, Quat, Result, StableId, ThreadPool, Vec3, WorldPos};
-use valkyrie_ecs::{Changed, Component, Events, With, Without, World};
+use valkyrie_ecs::{Changed, Component, Events, Stores, With, Without, World};
 use valkyrie_scene::{GlobalTransform, Parent, Transform};
 
 /// A scene's origin moves to what it follows once that is this far away, in metres.
@@ -713,7 +713,8 @@ fn only_moved(world: &mut World, cache: &Cache, seen: &Seen) -> Result<Option<Ve
             false $(|| !world.query_since::<StableId, Changed<$c>>(since)?.is_empty())*
         };
     }
-    if joints_changed!(Joint, HingeJoint, SliderJoint, BallJoint, DistanceJoint, JointSpring, Ragdoll) {
+    // A new parent can hang a shape on a body, or take it off one, also through shapeless nodes.
+    if joints_changed!(Joint, HingeJoint, SliderJoint, BallJoint, DistanceJoint, JointSpring, Ragdoll, Parent) {
         return Ok(None);
     }
     if !cache.chain.is_empty() {
@@ -731,7 +732,7 @@ fn only_moved(world: &mut World, cache: &Cache, seen: &Seen) -> Result<Option<Ve
             $(world.query_since::<StableId, Changed<$c>>(since)?.for_each_page(|ids| dirty.extend(ids));)*
         };
     }
-    gather_changed!(RigidBody, Velocity, Sleep, Surface, CollisionLayers, Trigger, MassProperties, LockedAxes, Parent);
+    gather_changed!(RigidBody, Velocity, Sleep, Surface, CollisionLayers, Trigger, MassProperties, LockedAxes);
     gather_changed!(BoxShape, SphereShape, CapsuleShape, HullShape, MeshShape, HeightFieldShape);
     // Places also change on things physics knows nothing of; only those with a shape are asked for.
     macro_rules! gather_placed {
@@ -1182,21 +1183,69 @@ fn wake(world: &mut World, id: StableId) {
     }
 }
 
+/// The body that carries `id` as one of its shapes. It looks through them all, which only an
+/// entity that is not a body itself asks for.
+fn part_of(wanted: &[Wanted], id: StableId) -> Option<StableId> {
+    wanted.iter().find(|w| w.parts.iter().any(|p| p.id == id)).map(|w| w.id)
+}
+
+/// What holds each body that has a joint, as one number. Read from the World, so that a scene
+/// built anew comes to the same number.
+fn joint_marks(world: &mut World) -> Result<BTreeMap<StableId, u64>> {
+    let mut joints: Vec<(StableId, [StableId; 2], u64)> = Vec::new();
+    // No field of a joint keeps anything in the side stores.
+    let stores = Stores::default();
+    // What a joint can bear does not change how it holds: a sleeping wall made stronger or
+    // weaker stays asleep.
+    let holding = |joint: &Joint| Joint { break_force: 0.0, break_torque: 0.0, ..*joint };
+    world.query::<(StableId, &Joint)>()?.for_each_page(|(ids, found)| {
+        for (id, joint) in ids.iter().zip(found) {
+            let mut hasher = Hasher64::new();
+            holding(joint).hash_fields(&stores, &mut hasher);
+            joints.push((*id, [joint.first, joint.second], hasher.finish()));
+        }
+    });
+    macro_rules! kind {
+        ($($c:ty),*) => {
+            $(world.query::<(StableId, &Joint, &$c)>()?.for_each_page(|(ids, found, kinds)| {
+                for row in 0..ids.len() {
+                    let mut hasher = Hasher64::new();
+                    hasher.write_bytes(<$c as Component>::NAME.as_bytes());
+                    kinds[row].hash_fields(&stores, &mut hasher);
+                    joints.push((ids[row], [found[row].first, found[row].second], hasher.finish()));
+                }
+            });)*
+        };
+    }
+    kind!(HingeJoint, SliderJoint, BallJoint, DistanceJoint, JointSpring);
+    // By joint; its own fields first, then those of its kinds, the order they were gathered in.
+    joints.sort_by_key(|j| j.0);
+    let mut marks: BTreeMap<StableId, Hasher64> = BTreeMap::new();
+    for (_, ends, mark) in joints {
+        for end in ends.into_iter().filter(|end| !end.is_none()) {
+            marks.entry(end).or_default().write_u64(mark);
+        }
+    }
+    Ok(marks.into_iter().map(|(end, hasher)| (end, hasher.finish())).collect())
+}
+
 /// Keeps where each sleeper lies.
-fn rest(world: &mut World, moved: &[(StableId, Held)], wanted: &[Wanted]) {
-    let Some(known) = world.resource::<Remembered>() else { return };
+fn rest(world: &mut World, moved: &[(StableId, Held)], wanted: &[Wanted]) -> Result<()> {
+    let Some(known) = world.resource::<Remembered>() else { return Ok(()) };
     let pose = |held: &Held| (held.position, held.rotation);
     let changed: Vec<(StableId, Held)> = (moved.iter())
         .filter(|(id, held)| known.resting.get(id).map(|r| r.0) != held.sleep.asleep.then(|| pose(held)))
         .copied()
         .collect();
     if changed.is_empty() {
-        return;
+        return Ok(());
     }
+    let asleep = changed.iter().any(|(_, held)| held.sleep.asleep);
+    let joints = if asleep { joint_marks(world)? } else { BTreeMap::new() };
     let shapes: Vec<Option<u64>> = (changed.iter())
         .map(|(id, held)| {
             let found = wanted.binary_search_by_key(id, |w| w.id).ok().filter(|_| held.sleep.asleep);
-            found.map(|at| shape_mark(world, &wanted[at]))
+            found.map(|at| resting_mark(world, &wanted[at], &joints))
         })
         .collect();
     let known = world.resource_mut::<Remembered>().expect("read above");
@@ -1206,6 +1255,7 @@ fn rest(world: &mut World, moved: &[(StableId, Held)], wanted: &[Wanted]) {
             None => known.resting.remove(&id),
         };
     }
+    Ok(())
 }
 
 /// The locked directions as the shim takes them: moving along x, y, z, then turning about them.
@@ -1214,10 +1264,11 @@ fn lock_bits(locks: LockedAxes) -> u32 {
     all.enumerate().fold(0, |bits, (at, &held)| bits | (u32::from(held) << at))
 }
 
-/// What a body is shaped like and what it runs into, as one number.
-fn shape_mark(world: &World, w: &Wanted) -> u64 {
+/// What a body is shaped like, what it runs into and what holds it, as one number.
+fn resting_mark(world: &World, w: &Wanted, joints: &BTreeMap<StableId, u64>) -> u64 {
     let stores = world.stores();
     let mut hasher = Hasher64::new();
+    hasher.write_u64(joints.get(&w.id).copied().unwrap_or(0));
     hasher.write_u64(u64::from(lock_bits(w.make.locks)));
     let main = (w.make.geometry, w.make.scale, [0.0; 3], [0.0; 4], w.make.layers);
     let parts = w.parts.iter().map(|p| (p.geometry, p.scale, p.position, p.rotation, p.layers));
@@ -1266,10 +1317,13 @@ fn shape_mark(world: &World, w: &Wanted) -> u64 {
     hasher.finish()
 }
 
-/// Wakes a sleeper that the World has moved, pushed or reshaped since it fell asleep. PhysX does that by
-/// itself for a body it has, but one made anew would be added asleep and hang where it is put.
-fn wake_the_disturbed(world: &mut World, wanted: &mut [Wanted]) {
-    let Some(known) = world.resource::<Remembered>() else { return };
+/// Wakes a sleeper that the World has moved, pushed, reshaped or rejoined since it fell asleep.
+/// PhysX does part of that by itself for a body it has, but not all of it, and one made anew
+/// would be added asleep and hang where it is put.
+fn wake_the_disturbed(world: &mut World, wanted: &mut [Wanted]) -> Result<()> {
+    let sleepers = wanted.iter().any(|w| w.held.sleep.asleep);
+    let joints = if sleepers { joint_marks(world)? } else { BTreeMap::new() };
+    let Some(known) = world.resource::<Remembered>() else { return Ok(()) };
     let mut new_sleepers = Vec::new();
     let mut disturbed = Vec::new();
     for (at, w) in wanted.iter().enumerate() {
@@ -1278,7 +1332,7 @@ fn wake_the_disturbed(world: &mut World, wanted: &mut [Wanted]) {
         }
         let pose = (w.held.position, w.held.rotation);
         let pushed = w.held.velocity.linear != [0.0; 3] || w.held.velocity.angular != [0.0; 3];
-        let shape = shape_mark(world, w);
+        let shape = resting_mark(world, w, &joints);
         match known.resting.get(&w.id) {
             Some(&(lay, was)) if lay != pose || was != shape || pushed => disturbed.push(at),
             Some(_) => {}
@@ -1293,6 +1347,7 @@ fn wake_the_disturbed(world: &mut World, wanted: &mut [Wanted]) {
     if !new_sleepers.is_empty() {
         world.resource_mut::<Remembered>().expect("read above").resting.extend(new_sleepers);
     }
+    Ok(())
 }
 
 fn sync_bodies(world: &mut World, cache: &mut Cache) -> Result<Places> {
@@ -1338,7 +1393,7 @@ fn sync_bodies(world: &mut World, cache: &mut Cache) -> Result<Places> {
 
     let (mut wanted, chain) = wanted(world)?;
     cache.chain = chain;
-    wake_the_disturbed(world, &mut wanted);
+    wake_the_disturbed(world, &mut wanted)?;
     ragdolls(world, &mut wanted)?;
     // A ragdoll is in one area, that of its root.
     let area_of = |w: &Wanted| {
@@ -1405,7 +1460,7 @@ fn sync_bodies(world: &mut World, cache: &mut Cache) -> Result<Places> {
         }
     }
 
-    joints(world, cache)?;
+    joints(world, cache, &wanted)?;
 
     // Last, because making a joint wakes its bodies.
     for (key, handle) in fresh {
@@ -1488,6 +1543,9 @@ fn impulses(world: &mut World, cache: &mut Cache) -> Result<()> {
         }
         if let Some((area, handle)) = cache.tracked(id) {
             area.scene.impulse(handle, impulse.linear, impulse.angular);
+        } else if let Some(body) = part_of(&cache.wanted, id) {
+            let message = format!("it is a part of {body}, so it cannot be pushed on its own");
+            return Err(wrong("physics.on_a_part", id, message, "put the Impulse on the body"));
         }
         if let Some(entity) = world.entity(id)
             && let Some(done) = world.get_mut::<Impulse>(entity)
@@ -1498,7 +1556,7 @@ fn impulses(world: &mut World, cache: &mut Cache) -> Result<()> {
     Ok(())
 }
 
-fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
+fn joints(world: &mut World, cache: &mut Cache, wanted: &[Wanted]) -> Result<()> {
     let mut all: Vec<(StableId, JointMake)> = Vec::new();
     world
         .query_filtered::<(StableId, &Joint, Option<&HingeJoint>, Option<&SliderJoint>, Option<&BallJoint>, Option<&DistanceJoint>), Without<Ragdoll>>()?
@@ -1554,10 +1612,16 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
             match cache.bodies.get(&end) {
                 Some(&at) => Ok(Some(at)),
                 None if world.entity(end).is_none() => Ok(None),
-                None => {
-                    let message = format!("the joint holds {end}, which has no shape");
-                    Err(wrong("physics.bad_joint", id, message, "join entities that have a shape"))
-                }
+                None => Err(match part_of(wanted, end) {
+                    Some(body) => {
+                        let message = format!("the joint holds {end}, which is a part of {body}");
+                        wrong("physics.on_a_part", id, message, "join the body instead of its part")
+                    }
+                    None => {
+                        let message = format!("the joint holds {end}, which has no shape");
+                        wrong("physics.bad_joint", id, message, "join entities that have a shape")
+                    }
+                }),
             }
         };
         let Some((area, first)) = body(joint.first)? else { continue };
@@ -1715,7 +1779,7 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, drivers: &[crate::Drive
         }
         cache.remove_joint(joint);
     }
-    rest(world, &moved, &cache.wanted);
+    rest(world, &moved, &cache.wanted)?;
     only_new(world, cache, &mut contacts, &mut triggers, parted, &moved);
     contacts.sort_by_key(|c| (c.a, c.b));
     triggers.sort_by_key(|t| (t.trigger, t.other, t.entered));
