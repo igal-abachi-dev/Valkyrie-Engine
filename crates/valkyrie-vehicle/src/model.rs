@@ -733,7 +733,7 @@ impl Vehicle {
         // Traction control eases the pedal while a driven tyre spins.
         let traction = self.desc.handling.traction;
         if traction > 0.0 {
-            throttle *= 1.0 - traction * ((spin - 0.5) / 1.5).clamp(0.0, 1.0);
+            throttle *= 1.0 - traction * ((spin - 2.0) / 2.0).clamp(0.0, 1.0);
         }
         self.rpm = (self.rpm * (1.0 - engine.angular_damping * dt).max(0.0)).clamp(engine.min_rpm, engine.max_rpm);
         let engine_torque = throttle * engine.max_torque * engine.torque.value(self.rpm / engine.max_rpm);
@@ -820,7 +820,7 @@ impl Vehicle {
                 a[i * size + i] += 1.0;
                 a[i * size + last] = -k;
                 let mut impulse = 0.0;
-                let brake = self.braking(w, d, dt);
+                let brake = self.braking(body, w, d, dt);
                 if brake > 0.0 {
                     let direction = if w.angular_velocity != 0.0 { sign(w.angular_velocity) } else { sign(ratio) };
                     impulse = direction * dt * brake;
@@ -878,10 +878,17 @@ impl Vehicle {
         }
 
         for i in 0..self.wheels.len() {
-            let brake = self.braking(&self.wheels[i], &self.desc.wheels[i], dt);
+            let brake = self.braking(body, &self.wheels[i], &self.desc.wheels[i], dt);
+            let rolling = self.anti_lock(body, &self.wheels[i], &self.desc.wheels[i]);
             let (w, d) = (&mut self.wheels[i], &self.desc.wheels[i]);
             w.brake_impulse = 0.0;
-            if brake > 0.0 {
+            if brake > 0.0
+                && let Some(along) = rolling
+            {
+                // The wheel rolls on, and the road takes the whole of the brake.
+                w.angular_velocity = along / d.radius;
+                w.brake_impulse = brake * dt / d.radius;
+            } else if brake > 0.0 {
                 let to_lock = w.angular_velocity.abs() * d.inertia / dt;
                 if brake > to_lock {
                     w.angular_velocity = 0.0;
@@ -895,13 +902,25 @@ impl Vehicle {
 
     /// The torque of the brakes on a wheel. Anti-lock brakes hold the pedal's part under what
     /// the tyre can pass to the road, so that the wheel keeps turning; the handbrake still locks.
-    fn braking(&self, w: &Wheel, d: &WheelDesc, dt: f32) -> f32 {
+    fn braking(&self, body: &Body, w: &Wheel, d: &WheelDesc, dt: f32) -> f32 {
         let mut pedal = self.input.brake * d.brake_torque;
-        let road = w.angular_velocity.abs() * d.radius;
-        if self.desc.handling.abs && w.contact.is_some() && road > 2.0 {
-            pedal = pedal.min(0.95 * w.friction_long * w.suspension_impulse / dt * d.radius);
+        if self.anti_lock(body, w, d).is_some() {
+            // Under the most the tyre can pass on, so that some grip is left to steer with.
+            let most = self.grip * w.friction_long * (w.suspension_impulse + w.stop_impulse);
+            pedal = pedal.min(0.85 * most / dt * d.radius);
         }
         pedal + self.input.handbrake * d.handbrake_torque
+    }
+
+    /// The speed the road passes under a wheel that anti-lock brakes are holding to it: not at
+    /// walking pace, nor while the handbrake holds that wheel.
+    fn anti_lock(&self, body: &Body, w: &Wheel, d: &WheelDesc) -> Option<f32> {
+        if !self.desc.handling.abs || self.input.handbrake * d.handbrake_torque > 0.0 {
+            return None;
+        }
+        let c = w.contact?;
+        let along = (body.point_velocity(c.point) - c.ground_velocity).dot(c.longitudinal);
+        (along.abs() > 2.0).then_some(along)
     }
 
     /// `fall` is the speed gravity gives in one step.

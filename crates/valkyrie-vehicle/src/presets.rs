@@ -274,7 +274,7 @@ pub fn hot_hatch() -> VehicleDesc {
             rolling: 0.012,
             steer_fade: 16.0,
             self_steer: 0.6,
-            traction: 0.7,
+            traction: 0.5,
             stability: 0.5,
             abs: true,
             skid_marks: true,

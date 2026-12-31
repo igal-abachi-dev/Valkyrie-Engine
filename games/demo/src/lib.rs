@@ -55,6 +55,14 @@ struct Headlight {
     full: f32,
 }
 
+/// The part of the engine's `Handling` this game switches.
+#[component(engine = "Handling")]
+struct Helps {
+    traction: f32,
+    stability: f32,
+    abs: bool,
+}
+
 /// The HUD is not there yet, so this is how the game knows its cars.
 #[component]
 struct Driven {
@@ -65,6 +73,11 @@ struct Driven {
     number: u32,
     /// Whether the player drives this one.
     active: bool,
+    /// The car's own traction and stability control, to put back after they were off.
+    #[field(units = "1")]
+    traction: f32,
+    #[field(units = "1")]
+    stability: f32,
     /// Where R puts it back.
     #[field(units = "m")]
     home: [f64; 3],
@@ -149,6 +162,20 @@ fn hours(days: Query<&mut Day>, actions: Actions) {
     }
 }
 
+/// T switches anti-lock brakes, traction and stability control off and on.
+#[system(after = "drive")]
+fn helps(cars: Query<(&mut Helps, &Driven)>, actions: Actions) {
+    if !actions.pressed("helps") {
+        return;
+    }
+    for (helps, driven) in cars {
+        let on = !helps.abs;
+        helps.abs = on;
+        helps.traction = if on { driven.traction } else { 0.0 };
+        helps.stability = if on { driven.stability } else { 0.0 };
+    }
+}
+
 /// Headlamps come on in the evening, and in rain.
 #[system(after = "hours")]
 fn headlamps(days: Query<&Day>, lamps: Query<(&mut Beam, &Headlight)>) {
@@ -160,5 +187,5 @@ fn headlamps(days: Query<&Day>, lamps: Query<(&mut Beam, &Headlight)>) {
 
 game! {
     components: [Driven, Headlight],
-    systems: [swap, drive, hours, headlamps],
+    systems: [swap, drive, helps, hours, headlamps],
 }

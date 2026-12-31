@@ -243,10 +243,14 @@ and cornering share the tyre's grip (`combined`), a loaded tyre grips less for i
 (`downforce_area`), the wheels turn less at speed (`steer_fade`) and follow a slide (`self_steer`), the
 gearbox listens to the pedal (`by_pedal`), and sliding tyres leave marks (`skid_marks`).
 
+The driving helps are in it too, each switchable at any time: `abs`, `traction` (0 to 1) and `stability`
+(0 to 1; the handbrake switches it off). The handling is meant to sit between an arcade racer and a
+simulator: for a drifting game lower `stability` and `traction`, for an easy one raise them.
+
 ## Limits worth knowing
 
-- No car has anti-lock brakes, traction or stability control, tyre or brake temperature, or damage yet.
-  A wet road looks wet and grips as a dry one.
+- There is no tyre or brake temperature, tyre wear or damage yet. A wet road looks wet and grips as a
+  dry one.
 - The cars and the motorcycle brake less hard from low speeds, in low gears, than from high ones.
 - The motorcycle falls when braked fully while it steers at speed: ease `brake`, or steer straight first.
 - With anti-roll bars the car leans less, and slides out at full steer and full throttle at speed.

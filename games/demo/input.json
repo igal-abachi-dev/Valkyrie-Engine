@@ -4,9 +4,10 @@
   "steer": { "docs": "Right is positive.", "keys": ["D", "Right"], "negative": ["A", "Left"], "pad": ["LeftStickX"] },
   "handbrake": { "docs": "The handbrake.", "keys": ["Space"], "pad": ["A"] },
   "next_car": { "docs": "Drive the next car.", "keys": ["C"], "pad": ["B"] },
+  "helps": { "docs": "Anti-lock brakes, traction and stability control off and on.", "keys": ["T"], "pad": ["X"] },
   "put_back": { "docs": "Put the car back where it started.", "keys": ["R"], "pad": ["Y"] },
   "midday": { "docs": "Midday.", "keys": ["1"] },
   "sunset": { "docs": "Sunset.", "keys": ["2"] },
   "night": { "docs": "Night.", "keys": ["3"] },
-  "rain": { "docs": "Wet streets with puddles, and dry again.", "keys": ["4"], "pad": ["X"] }
+  "rain": { "docs": "Wet streets with puddles, and dry again.", "keys": ["4"], "pad": ["RightShoulder"] }
 }
