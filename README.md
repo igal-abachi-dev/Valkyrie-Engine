@@ -66,8 +66,15 @@ Valkyrie engine is a rust game-engine for windows/xbox with DirectX 12 graphics 
 | **Shipping** | Saves that survive a crash, one command to package a game |
 
 
+## Crates:
+• valkyrie-core & valkyrie-ecs (+ derive): Complete deterministic POD ECS with event logging (log.rs), deterministic replay (replay.rs), live world inspection (inspect.rs), binary snapshots (snapshot.rs), and interface.txt locks.
+• valkyrie-scene: Text-first .valk declarative scene format (document.rs, prefab.rs, merge.rs, transform.rs) with exhaustive negative tests (tests/broken/ for bad headers, unknown components/fields, cycles, and out-of-range values) so AI agents get instant, structured error diagnostics instead of silent crashes.
+• valkyrie-control: Full transactional agent control plane (session.rs, command.rs, apply.rs, observe.rs, query.rs, journal.rs, rules.rs, tools.rs) allowing an AI agent to query world state, apply edits, enforce scene rules, and roll back mistakes cleanly.
+• valkyrie-engine & valk (CLI + MCP Server): Top-level engine runner (pipe.rs) plus the valk binary (mcp.rs, errors.rs, docs.rs) and full agent evaluation suite
 
-example: A street in the Tel Aviv scene at sunset, with cars, trees, crates and long soft shadows...
+
+
+## Example: A street in the Tel Aviv scene at sunset, with cars, trees, crates and long soft shadows...
 
 <img width="2564" height="1500" alt="image" src="https://github.com/user-attachments/assets/8a2a8259-81ed-4381-972b-afe1355d338f" />
 
