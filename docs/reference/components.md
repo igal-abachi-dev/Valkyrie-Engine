@@ -42,7 +42,7 @@ An upright cylinder with round ends. Version 1.
 
 ## Character
 
-A person or creature that walks: a capsule that slides along walls, climbs low steps and stands on moving things. Its `Transform` is the middle of the capsule. It is not a `RigidBody` and has no shape component. Version 1.
+A person or creature that walks: a capsule that slides along walls, climbs low steps and stands on moving things. Its `Transform` is the middle of the capsule, which rests `half_height + radius` and a 3 cm gap above the ground. It is not a `RigidBody` and has no shape component. Version 1.
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
@@ -62,6 +62,15 @@ What a character is asked to do. Game code and agents write it. Version 1.
 | `walk` | Array(F32, 3) | m/s |  | Where to walk, along the ground. Its part along `up` is ignored. |
 | `jump` | F32 | m/s | 0.0 to  | Set above 0 to jump at that speed. Cleared once the character has left the ground. |
 
+## CharacterMotion
+
+Moves a character in place of walking, jumping and gravity, for one tick: physics clears `active` once it has moved. Moves such as swinging set it anew every tick. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `active` | Bool |  |  | Use `velocity` at the next step. |
+| `velocity` | Array(F32, 3) | m/s |  | The whole velocity, gravity included. Walls still stop it. |
+
 ## CharacterState
 
 What a character is doing. Physics writes it. Version 1.
@@ -73,6 +82,7 @@ What a character is doing. Physics writes it. Version 1.
 | `ceiling` | Bool |  |  | Its head is against something. |
 | `wall` | Bool |  |  | Its side is against something. |
 | `standing_on` | Id |  |  | What it stands on. |
+| `velocity` | Array(F32, 3) | m/s |  | How it moved in the last step, after walls and platforms had their say. |
 
 ## CollisionLayers
 

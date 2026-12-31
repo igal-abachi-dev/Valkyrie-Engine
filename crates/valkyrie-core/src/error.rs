@@ -153,13 +153,13 @@ mod tests {
     fn the_json_is_what_a_json_library_would_read_back() {
         let odd = "a \"quote\", a \\ slash,\n a line, \t a tab, \r, \u{1} and \u{1f}, עברית 🚗";
         for entity in [None, Some(StableId::new(7))] {
-            let mut error = Error::new("core.test", odd, odd).at(odd, 9);
+            let mut error = Error::new("core.bad_id", odd, odd).at(odd, 9);
             if let Some(entity) = entity {
                 error = error.with_entity(entity);
             }
             let read: serde_json::Value = serde_json::from_str(&error.to_json()).expect("it is JSON");
             let wanted = serde_json::json!({
-                "code": "core.test", "message": odd, "fix": odd, "file": odd, "line": 9,
+                "code": "core.bad_id", "message": odd, "fix": odd, "file": odd, "line": 9,
                 "entity": entity.map(|id| id.to_string()),
             });
             assert_eq!(read, wanted);

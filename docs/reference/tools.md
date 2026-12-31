@@ -248,3 +248,9 @@ Run any tool by name. Needs: read, core.
 
 - `vehicle`: Spawns a vehicle with its wheels. Drive it by setting VehicleInput on the entity it returns first. `kind` (Text): car, car_with_anti_roll_bars, motorcycle or tank; `x` (F64): where its centre is, m; `y` (F64): height of its centre: about 0.7 above the ground; `z` (F64): where its centre is, m; `heading` (F64): degrees it is turned left from facing +z
 - `grid`: Spawns lamps in a grid on the ground. `x` (U32): lamps along x, at most 100; `z` (U32): lamps along z, at most 100; `spacing` (F64): metres between lamps
+
+## Questions of the playground (run with `call`)
+
+- `raycast`: The first thing each ray meets, or null. Down 100 m unless told otherwise. `rays` (array): rays: from, and if wanted direction, distance, ignore, layers
+- `sweep`: The first thing a shape meets as it is moved along each ray, or null. `shape` (object): {sphere: r}, {box: [half x, y, z]} or {capsule: [r, half height]}; `rays` (array): rays: from, and if wanted direction, distance, ignore, layers
+- `overlap`: The IDs of everything a shape overlaps at each place. `shape` (object): {sphere: r}, {box: [half x, y, z]} or {capsule: [r, half height]}; `at` (array): places, each [x, y, z]
