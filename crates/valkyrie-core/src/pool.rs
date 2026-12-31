@@ -80,6 +80,44 @@ impl ThreadPool {
     }
 
     /// Runs `work` on every item and returns when all are done.
+    /// Runs `work` on one of the pool's threads at some point; the caller does not wait. For
+    /// tasks another library hands out, such as PhysX's, which it waits for itself.
+    ///
+    /// ```
+    /// use std::sync::mpsc::channel;
+    /// use valkyrie_core::ThreadPool;
+    ///
+    /// let pool = ThreadPool::new(2)?;
+    /// let (send, receive) = channel();
+    /// pool.spawn(move || send.send(7).unwrap());
+    /// assert_eq!(receive.recv().unwrap(), 7);
+    /// # Ok::<(), valkyrie_core::Error>(())
+    /// ```
+    pub fn spawn(&self, work: impl FnOnce() + Send + 'static) {
+        self.pool.spawn(work);
+    }
+
+    /// When the calling thread is one of the pool's own, runs the pool's waiting work on it
+    /// until `done` says yes, so that a wait inside the pool cannot starve it. From any other
+    /// thread it returns at once: there the caller may simply block.
+    ///
+    /// ```
+    /// use valkyrie_core::ThreadPool;
+    ///
+    /// ThreadPool::new(1)?.help_until(|| false); // not one of its threads
+    /// # Ok::<(), valkyrie_core::Error>(())
+    /// ```
+    pub fn help_until(&self, mut done: impl FnMut() -> bool) {
+        if self.pool.current_thread_index().is_none() {
+            return;
+        }
+        while !done() {
+            if self.pool.yield_now() != Some(rayon::Yield::Executed) {
+                std::thread::yield_now();
+            }
+        }
+    }
+
     pub fn for_each<T: Send>(&self, items: Vec<T>, work: impl Fn(T) + Send + Sync) {
         self.pool.install(|| items.into_par_iter().for_each(work));
     }

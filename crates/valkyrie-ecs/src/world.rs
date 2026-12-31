@@ -236,6 +236,21 @@ impl World {
             resource_ids: self.resource_ids.clone(),
         }
     }
+    /// The pool given to [`World::use_pool`], for work that outlives a borrow of the World,
+    /// such as another library's tasks. `None` when the World uses [`ThreadPool::global`].
+    ///
+    /// ```
+    /// use valkyrie_ecs::World;
+    ///
+    /// assert!(World::new(1).shared_pool().is_none());
+    /// ```
+    pub fn shared_pool(&self) -> Option<Arc<ThreadPool>> {
+        match &self.pool {
+            Pool::Global => None,
+            Pool::Own(pool) => Some(pool.clone()),
+        }
+    }
+
 
     /// Uses a pool of its own, for tests that compare thread counts.
     pub fn use_pool(&mut self, pool: Arc<ThreadPool>) {

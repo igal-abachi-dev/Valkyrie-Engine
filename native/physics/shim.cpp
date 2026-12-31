@@ -1,0 +1,810 @@
+// PhysX 5.9.1 behind shim.h. Settings from spikes.md section 2; see the physx skill.
+#include "shim.h"
+
+#include <PxPhysicsAPI.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <mutex>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using namespace physx;
+
+namespace {
+
+constexpr float CCD_SPEED = 10.0f;      // m/s: faster bodies are swept (spike 2)
+constexpr float PUSH_APART = 5.0f;      // m/s
+constexpr PxU32 POSITION_ITERATIONS = 8;
+constexpr PxU32 VELOCITY_ITERATIONS = 1;
+constexpr size_t SCRATCH = 16 * 1024 * 1024;
+
+std::mutex g_messages_lock;
+std::vector<std::string> g_messages;
+uint32_t g_message_count = 0;
+
+struct Errors final : PxErrorCallback {
+    void reportError(PxErrorCode::Enum code, const char* message, const char*, int) override {
+        if (code == PxErrorCode::eDEBUG_INFO) return;
+        std::lock_guard<std::mutex> lock(g_messages_lock);
+        ++g_message_count;
+        if (g_messages.size() < 4) g_messages.emplace_back(message);
+    }
+};
+
+PxDefaultAllocator g_allocator;
+Errors g_errors;
+PxPhysics* g_physics = nullptr;
+
+// PhysX allows one foundation in a process, and it lives as long as the process.
+PxPhysics* physics() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        PxFoundation* foundation = PxCreateFoundation(PX_PHYSICS_VERSION, g_allocator, g_errors);
+        if (!foundation) return;
+        g_physics = PxCreatePhysics(PX_PHYSICS_VERSION, *foundation, PxTolerancesScale());
+        if (g_physics) PxInitExtensions(*g_physics, nullptr);
+    });
+    return g_physics;
+}
+
+PxVec3 vec(const float v[3]) { return PxVec3(v[0], v[1], v[2]); }
+void put(float out[3], const PxVec3& v) { out[0] = v.x, out[1] = v.y, out[2] = v.z; }
+PxTransform transform(const vp_pose& p) {
+    return PxTransform(vec(p.position), PxQuat(p.rotation[0], p.rotation[1], p.rotation[2], p.rotation[3]).getNormalized());
+}
+uint64_t key_of(const PxActor* actor) { return reinterpret_cast<uint64_t>(actor->userData); }
+
+// word0: the bit of the layer the shape is in; word1: the layers it passes through.
+PxFilterFlags filter(PxFilterObjectAttributes a, PxFilterData fa, PxFilterObjectAttributes b, PxFilterData fb,
+                     PxPairFlags& flags, const void*, PxU32) {
+    if ((fa.word1 & fb.word0) || (fb.word1 & fa.word0)) return PxFilterFlag::eSUPPRESS;
+    if (PxFilterObjectIsTrigger(a) || PxFilterObjectIsTrigger(b)) {
+        flags = PxPairFlag::eTRIGGER_DEFAULT;
+        return PxFilterFlag::eDEFAULT;
+    }
+    flags = PxPairFlag::eCONTACT_DEFAULT | PxPairFlag::eDETECT_CCD_CONTACT | PxPairFlag::eNOTIFY_TOUCH_FOUND |
+            PxPairFlag::eNOTIFY_CONTACT_POINTS;
+    return PxFilterFlag::eDEFAULT;
+}
+
+struct Events final : PxSimulationEventCallback {
+    std::vector<vp_contact> contacts;
+    std::vector<vp_trigger> triggers;
+
+    void onContact(const PxContactPairHeader& header, const PxContactPair* pairs, PxU32 count) override {
+        if (header.flags & (PxContactPairHeaderFlag::eREMOVED_ACTOR_0 | PxContactPairHeaderFlag::eREMOVED_ACTOR_1)) return;
+        for (PxU32 i = 0; i < count; ++i) {
+            if (!(pairs[i].events & PxPairFlag::eNOTIFY_TOUCH_FOUND)) continue;
+            PxContactPairPoint points[8];
+            const PxU32 n = pairs[i].extractContacts(points, 8);
+            if (n == 0) continue;
+            vp_contact c = {};
+            PxVec3 at(0.0f), normal(0.0f);
+            for (PxU32 p = 0; p < n; ++p) {
+                at += points[p].position;
+                normal += points[p].normal;
+                c.impulse += points[p].impulse.magnitude();
+            }
+            at *= 1.0f / float(n);
+            normal.normalizeSafe();
+            c.a = key_of(header.actors[0]);
+            c.b = key_of(header.actors[1]);
+            // PhysX's normal points from the second shape to the first.
+            if (c.b < c.a) {
+                std::swap(c.a, c.b);
+                normal = -normal;
+            }
+            put(c.position, at);
+            put(c.normal, normal);
+            contacts.push_back(c);
+        }
+    }
+
+    void onTrigger(PxTriggerPair* pairs, PxU32 count) override {
+        for (PxU32 i = 0; i < count; ++i) {
+            if (pairs[i].flags & (PxTriggerPairFlag::eREMOVED_SHAPE_TRIGGER | PxTriggerPairFlag::eREMOVED_SHAPE_OTHER)) continue;
+            triggers.push_back({key_of(pairs[i].triggerActor), key_of(pairs[i].otherActor),
+                                pairs[i].status == PxPairFlag::eNOTIFY_TOUCH_FOUND ? 1u : 0u});
+        }
+    }
+
+    void onConstraintBreak(PxConstraintInfo*, PxU32) override {}  // read from the joints after the step
+    void onWake(PxActor**, PxU32) override {}
+    void onSleep(PxActor**, PxU32) override {}
+    void onAdvance(const PxRigidBody* const*, const PxTransform*, const PxU32) override {}
+};
+
+struct Dispatcher final : PxCpuDispatcher {
+    vp_submit submit = nullptr;
+    void* context = nullptr;
+    PxU32 workers = 1;
+    void submitTask(PxBaseTask& task) override { submit(context, &task); }
+    PxU32 getWorkerCount() const override { return workers; }
+};
+
+struct Body {
+    PxRigidActor* actor = nullptr;
+    uint32_t motion = VP_STATIC;
+    bool was_asleep = false;
+};
+
+struct Joint {
+    PxJoint* joint = nullptr;
+    uint64_t key = 0;
+    bool reported = false;
+};
+
+struct Character {
+    PxController* controller = nullptr;
+    uint64_t key = 0;
+    uint32_t mask_in = 0, mask_ignores = 0;
+};
+
+// Loose things are pushed through their centre, or they tip over.
+struct Push final : PxUserControllerHitReport {
+    float seconds = 1.0f / 60.0f;
+    void onShapeHit(const PxControllerShapeHit& hit) override {
+        PxRigidDynamic* body = hit.actor->is<PxRigidDynamic>();
+        if (!body || (body->getRigidBodyFlags() & PxRigidBodyFlag::eKINEMATIC)) return;
+        PxVec3 along = hit.dir - hit.controller->getUpDirection() * hit.dir.dot(hit.controller->getUpDirection());
+        if (along.magnitudeSquared() < 1e-6f) return;
+        along.normalize();
+        // Up to the speed of the character, with the strength of a person (about 500 N).
+        const float wanted = hit.length / seconds - body->getLinearVelocity().dot(along);
+        if (wanted <= 0.0f) return;
+        body->addForce(along * PxMin(wanted * body->getMass(), 500.0f * seconds), PxForceMode::eIMPULSE);
+    }
+    void onControllerHit(const PxControllersHit&) override {}
+    void onObstacleHit(const PxControllerObstacleHit&) override {}
+};
+
+// Without it a moving platform leaves its rider behind.
+struct Ride final : PxControllerBehaviorCallback {
+    PxControllerBehaviorFlags getBehaviorFlags(const PxShape&, const PxActor&) override {
+        return PxControllerBehaviorFlag::eCCT_CAN_RIDE_ON_OBJECT;
+    }
+    PxControllerBehaviorFlags getBehaviorFlags(const PxController&) override { return PxControllerBehaviorFlags(0); }
+    PxControllerBehaviorFlags getBehaviorFlags(const PxObstacle&) override {
+        return PxControllerBehaviorFlag::eCCT_CAN_RIDE_ON_OBJECT;
+    }
+};
+
+}  // namespace
+
+struct vp_scene {
+    Dispatcher dispatcher;
+    Events events;
+    Push push;
+    Ride ride;
+    PxScene* scene = nullptr;
+    PxControllerManager* characters_manager = nullptr;
+    std::vector<uint8_t> scratch = std::vector<uint8_t>(SCRATCH + 16);
+    std::vector<Body> bodies;
+    std::vector<int32_t> free_bodies;
+    std::vector<Joint> joints;
+    std::vector<int32_t> free_joints;
+    std::vector<Character> characters;
+    std::vector<int32_t> free_characters;
+    std::map<std::pair<float, float>, PxMaterial*> materials;
+    std::vector<vp_state> states;
+    std::vector<uint64_t> broken;
+
+    PxMaterial* material(float friction, float restitution) {
+        PxMaterial*& found = materials[{friction, restitution}];
+        if (!found) found = g_physics->createMaterial(friction, friction, restitution);
+        return found;
+    }
+};
+
+extern "C" {
+
+vp_scene* vp_create(const float gravity[3], vp_submit submit, void* context, uint32_t workers) {
+    if (!physics()) return nullptr;
+    vp_scene* s = new vp_scene;
+    s->dispatcher.submit = submit;
+    s->dispatcher.context = context;
+    s->dispatcher.workers = workers ? workers : 1;
+    PxSceneDesc desc(g_physics->getTolerancesScale());
+    desc.gravity = vec(gravity);
+    desc.cpuDispatcher = &s->dispatcher;
+    desc.filterShader = filter;
+    desc.simulationEventCallback = &s->events;
+    desc.solverType = PxSolverType::eTGS;
+    desc.flags |= PxSceneFlag::eENABLE_ENHANCED_DETERMINISM | PxSceneFlag::eENABLE_CCD;
+    s->scene = g_physics->createScene(desc);
+    if (!s->scene) {
+        delete s;
+        return nullptr;
+    }
+    return s;
+}
+
+void vp_release(vp_scene* s) {
+    if (s->characters_manager) s->characters_manager->release();
+    for (Joint& j : s->joints)
+        if (j.joint) j.joint->release();
+    for (Body& b : s->bodies)
+        if (b.actor) b.actor->release();
+    for (auto& m : s->materials) m.second->release();
+    s->scene->release();
+    delete s;
+}
+
+void vp_run_task(void* task) {
+    PxBaseTask* t = static_cast<PxBaseTask*>(task);
+    t->run();
+    t->release();
+}
+
+uint32_t vp_errors(vp_scene*, char* out, uint32_t capacity) {
+    std::lock_guard<std::mutex> lock(g_messages_lock);
+    const uint32_t count = g_message_count;
+    if (capacity) {
+        out[0] = 0;
+        if (!g_messages.empty()) std::snprintf(out, capacity, "%s", g_messages.front().c_str());
+    }
+    g_messages.clear();
+    g_message_count = 0;
+    return count;
+}
+
+int32_t vp_add_body(vp_scene* s, const vp_body* d, const vp_shape* shape) {
+    const PxTransform pose = transform(d->pose);
+    PxRigidActor* actor = nullptr;
+    PxRigidDynamic* body = nullptr;
+    if (d->motion == VP_STATIC) {
+        actor = g_physics->createRigidStatic(pose);
+    } else {
+        body = g_physics->createRigidDynamic(pose);
+        actor = body;
+        if (body && d->motion == VP_KINEMATIC) body->setRigidBodyFlag(PxRigidBodyFlag::eKINEMATIC, true);
+    }
+    if (!actor) return -1;
+    actor->userData = reinterpret_cast<void*>(d->key);
+
+    PxMaterial* material = s->material(d->friction, d->restitution);
+    const PxCookingParams cooking{g_physics->getTolerancesScale()};
+    PxShape* made = nullptr;
+    PxTransform local(vec(shape->offset));
+    switch (shape->kind) {
+    case VP_BOX:
+        made = PxRigidActorExt::createExclusiveShape(*actor, PxBoxGeometry(vec(shape->half)), *material);
+        break;
+    case VP_SPHERE:
+        made = PxRigidActorExt::createExclusiveShape(*actor, PxSphereGeometry(shape->radius), *material);
+        break;
+    case VP_CAPSULE:
+        made = PxRigidActorExt::createExclusiveShape(*actor, PxCapsuleGeometry(shape->radius, shape->half_height), *material);
+        local.q = PxQuat(PxHalfPi, PxVec3(0.0f, 0.0f, 1.0f));  // PhysX capsules lie along x
+        break;
+    case VP_HULL: {
+        PxConvexMeshDesc desc;
+        desc.points.count = shape->point_count;
+        desc.points.stride = 12;
+        desc.points.data = shape->points;
+        desc.flags = PxConvexFlag::eCOMPUTE_CONVEX;
+        desc.vertexLimit = 255;
+        PxConvexMesh* mesh = PxCreateConvexMesh(cooking, desc, g_physics->getPhysicsInsertionCallback());
+        if (mesh) {
+            made = PxRigidActorExt::createExclusiveShape(*actor, PxConvexMeshGeometry(mesh), *material);
+            mesh->release();  // the shape keeps its own reference
+        }
+        break;
+    }
+    case VP_MESH: {
+        PxTriangleMeshDesc desc;
+        desc.points.count = shape->point_count;
+        desc.points.stride = 12;
+        desc.points.data = shape->points;
+        desc.triangles.count = shape->index_count / 3;
+        desc.triangles.stride = 12;
+        desc.triangles.data = shape->indices;
+        PxTriangleMesh* mesh = PxCreateTriangleMesh(cooking, desc, g_physics->getPhysicsInsertionCallback());
+        if (mesh) {
+            made = PxRigidActorExt::createExclusiveShape(*actor, PxTriangleMeshGeometry(mesh), *material);
+            mesh->release();
+        }
+        break;
+    }
+    case VP_HEIGHT_FIELD: {
+        const PxU32 along_x = shape->columns, along_z = shape->rows;
+        float tallest = 0.001f;
+        for (PxU32 i = 0; i < along_x * along_z; ++i) tallest = PxMax(tallest, std::fabs(shape->heights[i]));
+        const float unit = tallest / 32000.0f;
+        std::vector<PxHeightFieldSample> samples(size_t(along_x) * along_z);
+        std::memset(samples.data(), 0, samples.size() * sizeof(PxHeightFieldSample));
+        // PhysX counts its rows along x and its columns along z.
+        for (PxU32 x = 0; x < along_x; ++x)
+            for (PxU32 z = 0; z < along_z; ++z)
+                samples[size_t(x) * along_z + z].height = PxI16(std::lround(shape->heights[size_t(z) * along_x + x] / unit));
+        PxHeightFieldDesc desc;
+        desc.nbRows = along_x;
+        desc.nbColumns = along_z;
+        desc.format = PxHeightFieldFormat::eS16_TM;
+        desc.samples.data = samples.data();
+        desc.samples.stride = sizeof(PxHeightFieldSample);
+        PxHeightField* field = PxCreateHeightField(desc, g_physics->getPhysicsInsertionCallback());
+        if (field) {
+            made = PxRigidActorExt::createExclusiveShape(
+                *actor, PxHeightFieldGeometry(field, PxMeshGeometryFlags(), unit, shape->spacing, shape->spacing), *material);
+            field->release();
+        }
+        break;
+    }
+    default: break;
+    }
+    if (!made) {
+        actor->release();
+        return -1;
+    }
+    made->setLocalPose(local);
+    const PxFilterData data(1u << (d->layer & 31u), d->ignores, 0, 0);
+    made->setSimulationFilterData(data);
+    made->setQueryFilterData(data);
+    if (d->flags & VP_TRIGGER) {
+        made->setFlag(PxShapeFlag::eSIMULATION_SHAPE, false);
+        made->setFlag(PxShapeFlag::eTRIGGER_SHAPE, true);
+    }
+
+    if (body) {
+        if (d->mass > 0.0f)
+            PxRigidBodyExt::setMassAndUpdateInertia(*body, d->mass, nullptr, true);
+        else
+            PxRigidBodyExt::updateMassAndInertia(*body, d->density, nullptr, true);
+        body->setSolverIterationCounts(POSITION_ITERATIONS, VELOCITY_ITERATIONS);
+        body->setMaxDepenetrationVelocity(PUSH_APART);
+        body->setLinearDamping(d->linear_damping);
+        body->setAngularDamping(d->angular_damping);
+        if (d->flags & VP_WEIGHTLESS) body->setActorFlag(PxActorFlag::eDISABLE_GRAVITY, true);
+        if (d->flags & VP_ALWAYS_AWAKE) body->setSleepThreshold(0.0f);
+    }
+    s->scene->addActor(*actor);
+    if (body && d->motion == VP_DYNAMIC) {
+        body->setLinearVelocity(vec(d->linear));
+        body->setAngularVelocity(vec(d->angular));
+    }
+
+    int32_t handle;
+    if (s->free_bodies.empty()) {
+        handle = int32_t(s->bodies.size());
+        s->bodies.emplace_back();
+    } else {
+        handle = s->free_bodies.back();
+        s->free_bodies.pop_back();
+    }
+    s->bodies[size_t(handle)] = Body{actor, d->motion, false};
+    return handle;
+}
+
+void vp_remove_body(vp_scene* s, int32_t handle) {
+    Body& b = s->bodies[size_t(handle)];
+    b.actor->release();
+    b.actor = nullptr;
+    s->free_bodies.push_back(handle);
+}
+
+void vp_set_pose(vp_scene* s, int32_t handle, const vp_pose* pose) {
+    s->bodies[size_t(handle)].actor->setGlobalPose(transform(*pose));
+}
+
+void vp_set_velocity(vp_scene* s, int32_t handle, const float linear[3], const float angular[3]) {
+    if (s->bodies[size_t(handle)].motion != VP_DYNAMIC) return;
+    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor);
+    body->setLinearVelocity(vec(linear));
+    body->setAngularVelocity(vec(angular));
+}
+
+void vp_set_sleep(vp_scene* s, int32_t handle, uint32_t asleep, float time_left) {
+    Body& b = s->bodies[size_t(handle)];
+    if (b.motion != VP_DYNAMIC) return;
+    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(b.actor);
+    if (asleep)
+        body->putToSleep();
+    else
+        body->setWakeCounter(time_left);
+    b.was_asleep = asleep != 0;
+}
+
+void vp_set_target(vp_scene* s, int32_t handle, const vp_pose* pose) {
+    static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor)->setKinematicTarget(transform(*pose));
+}
+
+void vp_accelerate(vp_scene* s, int32_t handle, const float acceleration[3]) {
+    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor);
+    if (!body->isSleeping()) body->addForce(vec(acceleration), PxForceMode::eACCELERATION, false);
+}
+
+void vp_set_weightless(vp_scene* s, int32_t handle, uint32_t weightless) {
+    s->bodies[size_t(handle)].actor->setActorFlag(PxActorFlag::eDISABLE_GRAVITY, weightless != 0);
+}
+
+void vp_set_gravity(vp_scene* s, const float gravity[3]) { s->scene->setGravity(vec(gravity)); }
+
+void vp_impulse(vp_scene* s, int32_t handle, const float impulse[3], const float at[3]) {
+    if (s->bodies[size_t(handle)].motion != VP_DYNAMIC) return;
+    PxRigidDynamic* body = static_cast<PxRigidDynamic*>(s->bodies[size_t(handle)].actor);
+    PxRigidBodyExt::addForceAtPos(*body, vec(impulse), vec(at), PxForceMode::eIMPULSE, true);
+}
+
+int32_t vp_add_joint(vp_scene* s, const vp_joint* d) {
+    PxRigidActor* first = s->bodies[size_t(d->first)].actor;
+    PxRigidActor* second = d->second < 0 ? nullptr : s->bodies[size_t(d->second)].actor;
+    const PxTransform a = transform(d->frame_first), b = transform(d->frame_second);
+    PxJoint* joint = nullptr;
+    switch (d->kind) {
+    case VP_FIXED:
+        joint = PxFixedJointCreate(*g_physics, first, a, second, b);
+        break;
+    case VP_HINGE: {
+        PxRevoluteJoint* hinge = PxRevoluteJointCreate(*g_physics, first, a, second, b);
+        if (!hinge) break;
+        if (d->lower < d->upper) {
+            hinge->setLimit(PxJointAngularLimitPair(d->lower, d->upper));
+            hinge->setRevoluteJointFlag(PxRevoluteJointFlag::eLIMIT_ENABLED, true);
+        }
+        if (d->motor_force > 0.0f) {
+            hinge->setDriveVelocity(d->motor_speed);
+            hinge->setDriveForceLimit(d->motor_force);
+            hinge->setRevoluteJointFlag(PxRevoluteJointFlag::eDRIVE_ENABLED, true);
+        }
+        joint = hinge;
+        break;
+    }
+    case VP_SLIDER: {
+        PxD6Joint* slider = PxD6JointCreate(*g_physics, first, a, second, b);
+        if (!slider) break;
+        if (d->lower < d->upper) {
+            slider->setMotion(PxD6Axis::eX, PxD6Motion::eLIMITED);
+            slider->setLinearLimit(PxD6Axis::eX, PxJointLinearLimitPair(g_physics->getTolerancesScale(), d->lower, d->upper));
+        } else {
+            slider->setMotion(PxD6Axis::eX, PxD6Motion::eFREE);
+        }
+        if (d->motor_force > 0.0f) {
+            slider->setDrive(PxD6Drive::eX, PxD6JointDrive(0.0f, 1.0e6f, d->motor_force));
+            slider->setDriveVelocity(PxVec3(d->motor_speed, 0.0f, 0.0f), PxVec3(0.0f));
+        }
+        joint = slider;
+        break;
+    }
+    case VP_BALL: {
+        PxSphericalJoint* ball = PxSphericalJointCreate(*g_physics, first, a, second, b);
+        if (!ball) break;
+        if (d->upper > 0.0f) {
+            const float cone = PxClamp(d->upper, 0.01f, PxPi - 0.01f);
+            ball->setLimitCone(PxJointLimitCone(cone, cone));
+            ball->setSphericalJointFlag(PxSphericalJointFlag::eLIMIT_ENABLED, true);
+        }
+        joint = ball;
+        break;
+    }
+    case VP_DISTANCE: {
+        PxDistanceJoint* rope = PxDistanceJointCreate(*g_physics, first, a, second, b);
+        if (!rope) break;
+        rope->setMaxDistance(PxMax(d->upper, d->lower));
+        rope->setMinDistance(d->lower);
+        rope->setDistanceJointFlag(PxDistanceJointFlag::eMAX_DISTANCE_ENABLED, true);
+        rope->setDistanceJointFlag(PxDistanceJointFlag::eMIN_DISTANCE_ENABLED, d->lower > 0.0f);
+        joint = rope;
+        break;
+    }
+    default: break;
+    }
+    if (!joint) return -1;
+    if (d->break_force > 0.0f || d->break_torque > 0.0f)
+        joint->setBreakForce(d->break_force > 0.0f ? d->break_force : PX_MAX_F32,
+                             d->break_torque > 0.0f ? d->break_torque : PX_MAX_F32);
+    // PhysX lets joined bodies pass through each other unless told otherwise.
+    joint->setConstraintFlag(PxConstraintFlag::eCOLLISION_ENABLED, d->contact != 0);
+    joint->setConstraintFlag(PxConstraintFlag::eDRIVE_LIMITS_ARE_FORCES, true);
+
+    int32_t handle;
+    if (s->free_joints.empty()) {
+        handle = int32_t(s->joints.size());
+        s->joints.emplace_back();
+    } else {
+        handle = s->free_joints.back();
+        s->free_joints.pop_back();
+    }
+    s->joints[size_t(handle)] = Joint{joint, d->key, false};
+    return handle;
+}
+
+void vp_remove_joint(vp_scene* s, int32_t handle) {
+    Joint& j = s->joints[size_t(handle)];
+    j.joint->release();
+    j.joint = nullptr;
+    s->free_joints.push_back(handle);
+}
+
+void vp_simulate(vp_scene* s, float seconds) {
+    s->events.contacts.clear();
+    s->events.triggers.clear();
+    for (Body& b : s->bodies) {
+        if (!b.actor || b.motion != VP_DYNAMIC) continue;
+        PxRigidDynamic* body = static_cast<PxRigidDynamic*>(b.actor);
+        const bool fast = body->getLinearVelocity().magnitudeSquared() > CCD_SPEED * CCD_SPEED;
+        const bool swept = body->getRigidBodyFlags() & PxRigidBodyFlag::eENABLE_CCD;
+        if (fast != swept) body->setRigidBodyFlag(PxRigidBodyFlag::eENABLE_CCD, fast);
+    }
+    void* scratch = reinterpret_cast<void*>((reinterpret_cast<uintptr_t>(s->scratch.data()) + 15) & ~uintptr_t(15));
+    s->scene->simulate(seconds, nullptr, scratch, PxU32(SCRATCH));
+}
+
+uint32_t vp_ready(vp_scene* s) { return s->scene->checkResults(false) ? 1 : 0; }
+
+void vp_fetch(vp_scene* s) {
+    s->scene->fetchResults(true);
+    s->states.clear();
+    for (size_t i = 0; i < s->bodies.size(); ++i) {
+        Body& b = s->bodies[i];
+        if (!b.actor || b.motion != VP_DYNAMIC) continue;
+        PxRigidDynamic* body = static_cast<PxRigidDynamic*>(b.actor);
+        const bool asleep = body->isSleeping();
+        if (asleep && b.was_asleep) continue;
+        b.was_asleep = asleep;
+        vp_state state = {};
+        state.key = key_of(body);
+        state.handle = int32_t(i);
+        state.asleep = asleep ? 1 : 0;
+        const PxTransform pose = body->getGlobalPose();
+        put(state.pose.position, pose.p);
+        state.pose.rotation[0] = pose.q.x, state.pose.rotation[1] = pose.q.y;
+        state.pose.rotation[2] = pose.q.z, state.pose.rotation[3] = pose.q.w;
+        put(state.linear, body->getLinearVelocity());
+        put(state.angular, body->getAngularVelocity());
+        state.time_left = asleep ? 0.0f : body->getWakeCounter();
+        s->states.push_back(state);
+    }
+    std::sort(s->states.begin(), s->states.end(), [](const vp_state& a, const vp_state& b) { return a.key < b.key; });
+    std::sort(s->events.contacts.begin(), s->events.contacts.end(), [](const vp_contact& x, const vp_contact& y) {
+        return std::make_tuple(x.a, x.b, x.position[0], x.position[1], x.position[2]) <
+               std::make_tuple(y.a, y.b, y.position[0], y.position[1], y.position[2]);
+    });
+    std::sort(s->events.triggers.begin(), s->events.triggers.end(), [](const vp_trigger& x, const vp_trigger& y) {
+        return std::make_tuple(x.trigger, x.other, x.entered) < std::make_tuple(y.trigger, y.other, y.entered);
+    });
+    s->broken.clear();
+    for (Joint& j : s->joints) {
+        if (!j.joint || j.reported || !(j.joint->getConstraintFlags() & PxConstraintFlag::eBROKEN)) continue;
+        j.reported = true;
+        s->broken.push_back(j.key);
+    }
+    std::sort(s->broken.begin(), s->broken.end());
+}
+
+uint32_t vp_states(vp_scene* s, const vp_state** out) {
+    *out = s->states.data();
+    return uint32_t(s->states.size());
+}
+uint32_t vp_contacts(vp_scene* s, const vp_contact** out) {
+    *out = s->events.contacts.data();
+    return uint32_t(s->events.contacts.size());
+}
+uint32_t vp_triggers(vp_scene* s, const vp_trigger** out) {
+    *out = s->events.triggers.data();
+    return uint32_t(s->events.triggers.size());
+}
+uint32_t vp_breaks(vp_scene* s, const uint64_t** keys) {
+    *keys = s->broken.data();
+    return uint32_t(s->broken.size());
+}
+
+}  // extern "C"
+
+namespace {
+
+// What a query passes through: triggers and the one entity it is told to ignore.
+struct Skip final : PxQueryFilterCallback {
+    uint64_t ignore = 0;
+    PxQueryHitType::Enum kind = PxQueryHitType::eBLOCK;
+    PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape* shape, const PxRigidActor* actor, PxHitFlags&) override {
+        if ((shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE) || (ignore && key_of(actor) == ignore)) return PxQueryHitType::eNONE;
+        return kind;
+    }
+    PxQueryHitType::Enum postFilter(const PxFilterData&, const PxQueryHit&, const PxShape*, const PxRigidActor*) override {
+        return kind;
+    }
+};
+
+const PxQueryFlags EVERYTHING = PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER;
+
+// Keeps the touching hit with the smallest key among those at the same distance.
+template <class Hit>
+struct Lowest final : PxHitCallback<Hit> {
+    Hit buffer[16];
+    Hit best;
+    bool found = false;
+    Lowest() : PxHitCallback<Hit>(buffer, 16) {}
+    void take(const Hit& hit) {
+        if (!found || hit.distance < best.distance ||
+            (hit.distance == best.distance && key_of(hit.actor) < key_of(best.actor))) {
+            best = hit;
+            found = true;
+        }
+    }
+    PxAgain processTouches(const Hit* hits, PxU32 count) override {
+        for (PxU32 i = 0; i < count; ++i) take(hits[i]);
+        return true;
+    }
+    void finalizeQuery() override {
+        for (PxU32 i = 0; i < this->nbTouches; ++i) take(this->touches[i]);
+    }
+};
+
+void write(vp_hit& out, const PxLocationHit& hit, const PxRigidActor* actor) {
+    out.key = key_of(actor);
+    put(out.position, hit.position);
+    put(out.normal, hit.normal);
+    out.distance = hit.distance;
+}
+
+PxGeometryHolder geometry(const vp_probe& p, PxQuat& turn) {
+    turn = PxQuat(PxIdentity);
+    if (p.kind == VP_SPHERE) return PxGeometryHolder(PxSphereGeometry(p.radius));
+    if (p.kind == VP_CAPSULE) {
+        turn = PxQuat(PxHalfPi, PxVec3(0.0f, 0.0f, 1.0f));
+        return PxGeometryHolder(PxCapsuleGeometry(p.radius, p.half_height));
+    }
+    return PxGeometryHolder(PxBoxGeometry(vec(p.half)));
+}
+
+}  // namespace
+
+extern "C" {
+
+void vp_raycasts(vp_scene* s, const vp_ray* rays, uint32_t count, vp_hit* hits) {
+    for (uint32_t i = 0; i < count; ++i) {
+        const vp_ray& ray = rays[i];
+        vp_hit& out = hits[i];
+        out = vp_hit{};
+        Skip skip;
+        skip.ignore = ray.ignore;
+        PxQueryFilterData data(PxFilterData(ray.layers, 0, 0, 0), EVERYTHING);
+        PxRaycastBuffer closest;
+        if (ray.layers == 0 || !s->scene->raycast(vec(ray.from), vec(ray.direction), ray.distance, closest,
+                                                  PxHitFlag::eDEFAULT, data, &skip) || !closest.hasBlock)
+            continue;
+        // Several shapes can be met at the very same distance: the smallest key wins.
+        skip.kind = PxQueryHitType::eTOUCH;
+        Lowest<PxRaycastHit> tied;
+        s->scene->raycast(vec(ray.from), vec(ray.direction), closest.block.distance, tied, PxHitFlag::eDEFAULT, data, &skip);
+        const PxRaycastHit& hit = tied.found && tied.best.distance <= closest.block.distance ? tied.best : closest.block;
+        write(out, hit, hit.actor);
+    }
+}
+
+void vp_sweeps(vp_scene* s, const vp_probe* probe, const vp_ray* rays, uint32_t count, vp_hit* hits) {
+    PxQuat turn;
+    const PxGeometryHolder shape = geometry(*probe, turn);
+    for (uint32_t i = 0; i < count; ++i) {
+        const vp_ray& ray = rays[i];
+        vp_hit& out = hits[i];
+        out = vp_hit{};
+        Skip skip;
+        skip.ignore = ray.ignore;
+        PxQueryFilterData data(PxFilterData(ray.layers, 0, 0, 0), EVERYTHING);
+        const PxTransform from(vec(ray.from), turn);
+        PxSweepBuffer closest;
+        if (ray.layers == 0 || !s->scene->sweep(shape.any(), from, vec(ray.direction), ray.distance, closest,
+                                                PxHitFlag::eDEFAULT, data, &skip) || !closest.hasBlock)
+            continue;
+        skip.kind = PxQueryHitType::eTOUCH;
+        Lowest<PxSweepHit> tied;
+        s->scene->sweep(shape.any(), from, vec(ray.direction), closest.block.distance, tied, PxHitFlag::eDEFAULT, data, &skip);
+        const PxSweepHit& hit = tied.found && tied.best.distance <= closest.block.distance ? tied.best : closest.block;
+        write(out, hit, hit.actor);
+    }
+}
+
+uint32_t vp_overlap(vp_scene* s, const vp_probe* probe, const float at[3], uint64_t ignore, uint32_t layers,
+                    uint64_t* keys, uint32_t capacity) {
+    if (layers == 0) return 0;
+    PxQuat turn;
+    const PxGeometryHolder shape = geometry(*probe, turn);
+    struct All final : PxOverlapCallback {
+        PxOverlapHit buffer[64];
+        std::vector<uint64_t> found;
+        All() : PxOverlapCallback(buffer, 64) {}
+        PxAgain processTouches(const PxOverlapHit* hits, PxU32 count) override {
+            for (PxU32 i = 0; i < count; ++i) found.push_back(key_of(hits[i].actor));
+            return true;
+        }
+        void finalizeQuery() override {
+            for (PxU32 i = 0; i < nbTouches; ++i) found.push_back(key_of(touches[i].actor));
+        }
+    } all;
+    Skip skip;
+    skip.ignore = ignore;
+    skip.kind = PxQueryHitType::eTOUCH;
+    PxQueryFilterData data(PxFilterData(layers, 0, 0, 0), EVERYTHING);
+    s->scene->overlap(shape.any(), PxTransform(vec(at), turn), all, data, &skip);
+    std::sort(all.found.begin(), all.found.end());
+    all.found.erase(std::unique(all.found.begin(), all.found.end()), all.found.end());
+    for (size_t i = 0; i < all.found.size() && i < capacity; ++i) keys[i] = all.found[i];
+    return uint32_t(all.found.size());
+}
+
+void vp_shift(vp_scene* s, const float shift[3]) {
+    s->scene->shiftOrigin(vec(shift));
+    if (s->characters_manager) s->characters_manager->shiftOrigin(vec(shift));
+}
+
+int32_t vp_add_character(vp_scene* s, uint64_t key, const vp_character* d, const float position[3]) {
+    if (!s->characters_manager) s->characters_manager = PxCreateControllerManager(*s->scene);
+    PxCapsuleControllerDesc desc;
+    desc.radius = d->radius;
+    desc.height = d->half_height * 2.0f;
+    desc.position = PxExtendedVec3(position[0], position[1], position[2]);
+    desc.upDirection = vec(d->up).getNormalized();
+    desc.stepOffset = d->step_height;
+    desc.slopeLimit = std::cos(d->slope_limit);
+    desc.material = s->material(0.6f, 0.1f);
+    desc.reportCallback = &s->push;
+    desc.behaviorCallback = &s->ride;
+    // Without this a character climbs ledges far above its step height.
+    desc.climbingMode = PxCapsuleClimbingMode::eCONSTRAINED;
+    PxController* controller = s->characters_manager->createController(desc);
+    if (!controller) return -1;
+    PxRigidDynamic* actor = controller->getActor();
+    actor->userData = reinterpret_cast<void*>(key);
+    PxShape* shape = nullptr;
+    actor->getShapes(&shape, 1);
+    if (shape) {
+        const PxFilterData data(1u << (d->layer & 31u), d->ignores, 0, 0);
+        shape->setSimulationFilterData(data);
+        shape->setQueryFilterData(data);
+    }
+    int32_t handle;
+    if (s->free_characters.empty()) {
+        handle = int32_t(s->characters.size());
+        s->characters.emplace_back();
+    } else {
+        handle = s->free_characters.back();
+        s->free_characters.pop_back();
+    }
+    Character& c = s->characters[size_t(handle)];
+    c.controller = controller;
+    c.key = key;
+    c.mask_in = 1u << (d->layer & 31u);
+    c.mask_ignores = d->ignores;
+    return handle;
+}
+
+void vp_remove_character(vp_scene* s, int32_t handle) {
+    Character& c = s->characters[size_t(handle)];
+    c.controller->release();
+    c.controller = nullptr;
+    s->free_characters.push_back(handle);
+}
+
+void vp_place_character(vp_scene* s, int32_t handle, const float position[3]) {
+    s->characters[size_t(handle)].controller->setPosition(PxExtendedVec3(position[0], position[1], position[2]));
+}
+
+void vp_move_character(vp_scene* s, int32_t handle, const float displacement[3], float seconds, vp_moved* out) {
+    Character& c = s->characters[size_t(handle)];
+    Skip skip;
+    skip.ignore = c.key;
+    const PxFilterData data(~c.mask_ignores, 0, 0, 0);
+    PxControllerFilters filters(&data, &skip);
+    filters.mFilterFlags = EVERYTHING;
+    s->push.seconds = seconds;
+    const PxControllerCollisionFlags flags = c.controller->move(vec(displacement), 0.001f, seconds, filters);
+    const PxExtendedVec3 at = c.controller->getPosition();
+    out->position[0] = float(at.x), out->position[1] = float(at.y), out->position[2] = float(at.z);
+    out->grounded = (flags & PxControllerCollisionFlag::eCOLLISION_DOWN) ? 1 : 0;
+    out->ceiling = (flags & PxControllerCollisionFlag::eCOLLISION_UP) ? 1 : 0;
+    out->sides = (flags & PxControllerCollisionFlag::eCOLLISION_SIDES) ? 1 : 0;
+    out->standing_on = 0;
+    PxControllerState state;
+    c.controller->getState(state);
+    if (out->grounded && state.touchedActor) out->standing_on = key_of(state.touchedActor);
+}
+
+}  // extern "C"

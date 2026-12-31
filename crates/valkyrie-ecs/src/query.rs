@@ -288,6 +288,8 @@ data_tuple!(A, B, C, D, E);
 data_tuple!(A, B, C, D, E, F);
 data_tuple!(A, B, C, D, E, F, G);
 data_tuple!(A, B, C, D, E, F, G, H);
+data_tuple!(A, B, C, D, E, F, G, H, I);
+data_tuple!(A, B, C, D, E, F, G, H, I, J);
 
 /// Which entities a query sees: [`With`], [`Without`], [`Changed`] and tuples of them.
 pub trait QueryFilter {
