@@ -29,6 +29,7 @@ mod command;
 mod core;
 mod journal;
 mod observe;
+mod play;
 mod query;
 mod render;
 mod rules;

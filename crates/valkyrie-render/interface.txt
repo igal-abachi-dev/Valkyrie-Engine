@@ -57,6 +57,14 @@ impl PassContext<'_, '_>: fn storage_index(&self, id: ResourceId) -> Result<u32>
 impl PassContext<'_, '_>: fn texture(&self, id: ResourceId) -> Result<Texture>
 impl Report: fn to_svg(&self) -> String
 impl Report: fn to_text(&self) -> String
+impl Screen: fn messages(&mut self) -> Result<Vec<String>>
+impl Screen: fn open(window: isize, size: [u32; 2], settings: &Settings) -> Result<Screen>
+impl Screen: fn resize(&mut self, size: [u32; 2]) -> Result<()>
+impl Screen: fn shapes(&self) -> &Shapes
+impl Screen: fn show(&mut self, picture: &Picture, camera: &Camera, look: Look, wait_for_screen: bool) -> Result<()>
+impl Screen: fn show_and_read(&mut self, picture: &Picture, camera: &Camera, look: Look) -> Result<Image>
+impl Screen: fn size(&self) -> [u32; 2]
+impl Screen: fn wait(&self)
 impl ShaderSet: fn compute(&mut self, gpu: &mut Gpu, name: &str, file: &'static str, entry: &'static str) -> Result<Pipeline>
 impl ShaderSet: fn mesh(&mut self, gpu: &mut Gpu, name: &str, recipe: MeshRecipe) -> Result<Pipeline>
 impl ShaderSet: fn new(folder: impl Into<PathBuf>) -> Result<ShaderSet>
@@ -101,7 +109,8 @@ struct image::Image { width: u32, height: u32, pixels: Vec<u8> } derives(Clone, 
 struct mesh::MeshId(..) derives(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)
 struct mesh::MeshRange { cluster_first: u32, cluster_count: u32, centre: [f32; 3], radius: f32, two_sided: bool } derives(Clone, Copy, PartialEq, Debug, Default)
 struct mesh::Meshes { .. } derives(Default)
-struct offscreen::Offscreen { .. }
+struct offscreen::Offscreen(..)
+struct offscreen::Screen { .. }
 struct painter::Paint { colour: [f32; 3], key: u32 } derives(Clone, Copy, PartialEq, Debug)
 struct painter::Painter { .. }
 struct reload::MeshRecipe { file: &'static str, amplify: Option<&'static str>, mesh: &'static str, pixel: Option<&'static str>, targets: Vec<Format>, depth: Option<Format>, cull: Cull } derives(Clone, Debug, Default)
@@ -130,7 +139,7 @@ use : camera::{ Camera, Instance }
 use : graph::{ Executor, Graph, PassBuilder, PassContext, PassReport, Report, ResourceId }
 use : image::Image
 use : mesh::{ CLUSTER_TRIANGLES, CLUSTER_VERTICES, Cluster, MeshId, MeshRange, Meshes, Vertex }
-use : offscreen::Offscreen
+use : offscreen::{ Offscreen, Screen }
 use : painter::{ Paint, Painter }
 use : reload::{ MeshRecipe, Reloaded, ShaderSet }
 use : shapes::{ Shape, Shapes }

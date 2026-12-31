@@ -24,6 +24,7 @@ impl Memory: fn forget(&mut self, rule: &str)
 impl Outcome: fn spawned(&self) -> Vec<StableId>
 impl Outcome: fn to_json(&self, most: usize) -> Json
 impl PartialEq for Reload
+impl Playable for Session
 impl Reload: fn code(game: Arc<dyn Game>) -> Self
 impl Rights: const ALL: Rights = Rights { read: true, write: true, execute: true }
 impl Rights: const READ: Rights = Rights { read: true, write: false, execute: false }

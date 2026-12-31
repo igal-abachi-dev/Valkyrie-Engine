@@ -601,7 +601,12 @@ impl Gpu {
         self.add_texture(desc, resource.expect("made above"), true)
     }
 
-    fn add_texture(&mut self, desc: &TextureDesc, resource: ID3D12Resource, placed: bool) -> Result<Texture> {
+    pub(crate) fn add_texture(
+        &mut self,
+        desc: &TextureDesc,
+        resource: ID3D12Resource,
+        placed: bool,
+    ) -> Result<Texture> {
         name(&resource, &desc.name);
         let bytes = self.texture_memory(desc)?.0;
         let read = self.resources.views.take()?;

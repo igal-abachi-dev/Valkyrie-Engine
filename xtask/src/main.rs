@@ -15,6 +15,7 @@ usage: cargo xtask <command>
   doctor                     check compilers, Windows SDK and graphics driver
   check                      format, lints, tests, licences, unsafe code, interfaces, backlog
   interface --accept         accept a changed public interface
+  pictures --accept          accept changed pictures in tests/images, on a PC with a card
   bench [name] [--accept] [--force]
                              measure speed five times, on an idle PC
   tasks [NAME.. | --all | --self-test] [--model M]
@@ -28,6 +29,7 @@ fn main() {
         ["doctor"] => doctor::doctor(),
         ["check"] => check::all(),
         ["interface", "--accept"] => check::interface::accept(&util::root()),
+        ["pictures", "--accept"] => accept_pictures(),
         ["bench", rest @ ..] => bench::bench(rest),
         ["tasks", rest @ ..] => tasks::tasks(rest),
         _ => {
@@ -39,4 +41,12 @@ fn main() {
         eprintln!("error: {failure}");
         std::process::exit(1);
     }
+}
+
+/// Writes the reference pictures anew. The check itself is a test, so `check` runs it.
+fn accept_pictures() -> util::Result {
+    let mut command = std::process::Command::new("cargo");
+    command.current_dir(util::root()).args(["test", "-q", "-p", "valkyrie-engine", "--test", "references"]);
+    command.env("VALKYRIE_ACCEPT_PICTURES", "1");
+    util::run(&mut command, "see the test's message")
 }

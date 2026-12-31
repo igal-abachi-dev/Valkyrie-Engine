@@ -84,7 +84,8 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `engine.no_pictures` | No picture can be taken. | A PC without Windows or a DirectX 12 card | Take pictures on a Windows PC with such a card. |
 | `engine.no_scene` | The scene file cannot be read. | A wrong path | Give an existing .valk file. |
 | `engine.no_session` | No session of this name runs, or it went away. | `--connect x` with no server | Start `valk serve --name x`. |
-| `engine.no_such_mode` | A run mode that is not built yet. | Window mode | Use null or offscreen. |
+| `engine.no_such_mode` | A run mode this system does not have. | Window mode on Linux | Use null. |
+| `engine.no_window` | No window can be made. | `valk play` with no Windows desktop | Run on a Windows desktop, or use the null mode. |
 | `engine.no_thread` | The system refused a thread for the simulation. | Too many programs running | Close some and start again. |
 | `engine.pipe_failed` | A connection could not be taken. | A client that left at once | Connect again. |
 | `engine.pipe_taken` | Another session has the name. | Two servers called `dev` | Choose another name. |

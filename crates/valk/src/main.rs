@@ -18,6 +18,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use valkyrie_control::Rights;
+use valkyrie_engine::Play;
 
 const HELP: &str = "\
 valk <command> [--scene FILE | --connect NAME] [--json]
@@ -41,6 +42,8 @@ valk <command> [--scene FILE | --connect NAME] [--json]
   mcp                           Model Context Protocol on stdin and stdout
   new DIR                       a new game: code, scene, data files, test and notes
   dev --game DIR [--name NAME]  serve a game and reload it when its files change
+  play [--size WxH] [--full-screen] [--no-vsync] [--journal OUT.json] [--ticks N]
+                                play in a window; F1 flies, F11 full screen, Alt+F4 closes
 
   --game DIR (a game folder in place of the built-in playground), --seed N, --threads N,
   --folder DIR (where tools may read and write files; the game folder unless given)
@@ -360,6 +363,43 @@ fn merge(args: &Args) -> Result<End, Problem> {
     Ok(if merged.conflicts.is_empty() { End::Done } else { End::CheckFailed })
 }
 
+/// Plays in a window until it is closed. With `--journal` what was pressed is kept, and
+/// `valk replay` runs it again without any keyboard.
+fn play(args: &Args, ticks: Option<u64>) -> Result<End, Problem> {
+    let begin = start(args)?;
+    let mut options = Play { ticks, ..Play::default() };
+    if let Some(size) = args.get("size") {
+        let both = size.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?]));
+        options.size = both.ok_or_else(|| format!("--size takes WIDTHxHEIGHT, such as 1920x1080; not {size}"))?;
+    }
+    options.full_screen = args.flag("full-screen");
+    options.wait_for_screen = !args.flag("no-vsync");
+    options.hidden = args.flag("hidden");
+    let mut local = Local::new(&begin, "player")?;
+    if let Some(game) = &begin.game {
+        options.title = game
+            .canonicalize()
+            .ok()
+            .and_then(|g| Some(g.file_name()?.to_string_lossy().into_owned()))
+            .unwrap_or(options.title);
+    }
+    let played =
+        valkyrie_engine::play(&mut local.session, &options).map_err(|e| vec![valkyrie_control::error_json(&e)])?;
+    let mut said = json!({"ticks": played.ticks, "frames": played.frames,
+        "slowest_frame_ms": (played.slowest_frame.as_secs_f64() * 1e4).round() / 10.0,
+        "dropped_ms": (played.dropped.as_secs_f64() * 1e4).round() / 10.0});
+    if let Some(path) = args.get("journal") {
+        let (_, name) = file_in(args, path)?;
+        local.folder = PathBuf::from(path)
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map_or_else(|| ".".into(), PathBuf::from);
+        said["journal"] = local.call("journal_save", &json!({ "path": name }), &mut progress)?;
+    }
+    show(args, &said);
+    Ok(End::Done)
+}
+
 fn run(args: &Args) -> Result<End, Problem> {
     let asked = args.words.first().map(String::as_str).filter(|_| !args.flag("help"));
     let Some(command) = asked else {
@@ -514,6 +554,7 @@ fn run(args: &Args) -> Result<End, Problem> {
             show(args, &json!({"created": folder.to_string_lossy(), "files": files}));
             Ok(End::Done)
         }
+        "play" => play(args, ticks),
         "mcp" => {
             let begin = start(args)?;
             let mut backend = backend(args, &begin)?;

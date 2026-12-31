@@ -537,6 +537,30 @@ fn input_and_tuning_change_through_commands_and_replay() {
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+#[test]
+fn what_a_player_presses_is_recorded_and_replays() {
+    use valkyrie_engine::Playable;
+    let settings = Settings { input: Some(r#"{"jump": {"keys": ["Space"]}}"#.into()), ..Settings::default() };
+    let mut s = Session::new(settings, Arc::new(Empty), Vec::new()).unwrap();
+    assert_eq!((s.rate(), s.bindings()[0].name.as_str()), (60, "jump"));
+    for tick in 0..12 {
+        if tick == 3 {
+            s.press("jump", 1.0).unwrap();
+        }
+        if tick == 8 {
+            s.press("jump", 0.0).unwrap();
+        }
+        Playable::tick(&mut s).unwrap();
+    }
+    assert_eq!((s.tick(), Playable::snapshot(&mut s).unwrap().tick), (12, 12));
+    assert_eq!(ok(&mut s, "verify", json!({}))["same"], true);
+    assert_eq!(s.journal().to_text().matches("\"jump\"").count(), 2, "the press and the release");
+
+    // A press of something the game has no control for stops the play, loudly.
+    s.press("fly", 1.0).unwrap();
+    assert_eq!(Playable::tick(&mut s).unwrap_err().code(), "input.no_such_action");
+}
+
 /// A game whose only system panics, and which can be reloaded.
 struct Broken;
 

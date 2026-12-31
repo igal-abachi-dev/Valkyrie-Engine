@@ -45,6 +45,8 @@ mod frame;
 mod pipeline;
 #[cfg(windows)]
 mod resource;
+#[cfg(windows)]
+mod surface;
 
 pub use desc::{BufferDesc, Category, Cull, Format, MeshPipelineDesc, State, TextureDesc};
 pub use shader::{Profile, ShaderError, Shaders};
@@ -59,3 +61,5 @@ pub use frame::{PassTime, Ticket};
 pub use pipeline::Pipeline;
 #[cfg(windows)]
 pub use resource::{Accel, AccelInstance, Buffer, Heap, Res, Texture, Triangles};
+#[cfg(windows)]
+pub use surface::Surface;

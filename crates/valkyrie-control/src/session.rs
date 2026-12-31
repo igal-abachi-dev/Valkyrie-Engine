@@ -333,6 +333,11 @@ impl Session {
         self.core.engine.capture(shot)
     }
 
+    /// What there is to draw, for a window. Looking changes nothing that a replay or a hash sees.
+    pub(crate) fn picture_of(&mut self) -> Result<valkyrie_engine::Snapshot> {
+        valkyrie_engine::snapshot(self.core.engine.world_mut())
+    }
+
     /// The engine, for its schedule and its game.
     pub fn engine(&self) -> &Engine {
         &self.core.engine

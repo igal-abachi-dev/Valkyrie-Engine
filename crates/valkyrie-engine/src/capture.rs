@@ -51,7 +51,7 @@ pub struct Photo {
 }
 
 /// A camera for a game that has none: from the south and above, far enough to see everything.
-fn framing(snapshot: &Snapshot) -> Camera {
+pub(crate) fn framing(snapshot: &Snapshot) -> Camera {
     let mut low = [f64::INFINITY; 3];
     let mut high = [f64::NEG_INFINITY; 3];
     for thing in &snapshot.things {

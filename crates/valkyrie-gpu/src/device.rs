@@ -99,6 +99,7 @@ pub struct MemoryUse {
 /// ```
 pub struct Gpu {
     pub(crate) device: ID3D12Device5,
+    pub(crate) factory: IDXGIFactory6,
     pub(crate) queue: ID3D12CommandQueue,
     pub(crate) list: ID3D12GraphicsCommandList6,
     fence: ID3D12Fence,
@@ -270,6 +271,7 @@ impl Gpu {
             }
             Ok(Gpu {
                 device,
+                factory,
                 queue,
                 list,
                 fence,
@@ -370,10 +372,16 @@ impl Gpu {
     /// Submits the closed command list and returns the value that says it is done.
     pub(crate) fn submit(&mut self) -> Result<u64> {
         let list: ID3D12CommandList = self.list.cast().map_err(|e| failed("the command list", e))?;
-        self.submitted += 1;
         // SAFETY: the list is closed, and what it names is kept until the fence says so.
+        unsafe { self.queue.ExecuteCommandLists(&[Some(list)]) };
+        self.signal()
+    }
+
+    /// Marks the end of what is in the queue now, and gives the number to wait for.
+    pub(crate) fn signal(&mut self) -> Result<u64> {
+        self.submitted += 1;
+        // SAFETY: the queue and the fence are alive.
         unsafe {
-            self.queue.ExecuteCommandLists(&[Some(list)]);
             self.queue.Signal(&self.fence, self.submitted).map_err(|e| self.lost(e))?;
             self.device.GetDeviceRemovedReason().map_err(|e| self.lost(e))?;
         }

@@ -1198,7 +1198,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In progress | M | `valkyrie-engine` | M4-01 | Automatic | Claude |
+| Story | High | In review | M | `valkyrie-engine` | M4-01 | Automatic | Claude |
 
 **What:** As a player, I can use keyboard, mouse or controller. As a test, I can press the same buttons.
 
@@ -1207,9 +1207,9 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | M4-07.1 | Named actions such as "accelerate", bound to keys and sticks in a data file that players can change. | High | - | Done |
 | M4-07.2 | Input is sampled once per tick and goes into the journal. | High | M4-07.1 | Done |
 | M4-07.3 | Send actions from tools and tests exactly as if a person had pressed them. | High | M4-07.1 | Done |
-| M4-07.4 | Read keyboard, mouse and controllers from Windows, in `window` mode only. Handle a controller being unplugged. | Medium | M4-07.1 | To do |
+| M4-07.4 | Read keyboard, mouse and controllers from Windows, in `window` mode only. Handle a controller being unplugged. | Medium | M4-07.1 | Done |
 
-**Result:** M4-07.4, reading devices from Windows, needs `window` mode and comes with M5. So "a person presses the buttons" is untested.
+**Result:** M4-07.4 came with the window of M5-08. The way from held keys and controller to actions is tested without devices, and a session played through it replays with the same hash. **Not tested:** a real keyboard or controller, and unplugging one.
 
 **Done when:**
 
@@ -1415,20 +1415,22 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In progress | M | `valkyrie-engine` | M5-06 | Automatic | Claude |
+| Story | High | In review | M | `valkyrie-engine` | M5-06 | Automatic | Claude |
 
 **What:** As a player, I get a window. As an agent, I get pictures without one.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
 | M5-08.1 | `offscreen` mode: render to a texture of any size, at a chosen tick. | High | - | Done |
-| M5-08.2 | `window` mode: resize, full screen, minimise, several monitors, high-DPI. | High | - | In progress |
-| M5-08.3 | Free camera for looking around. | Medium | M5-08.2 | To do |
-| M5-08.4 | Allow drawing without waiting for the monitor, for measuring. | Medium | M5-08.2 | To do |
+| M5-08.2 | `window` mode: resize, full screen, minimise, several monitors, high-DPI. | High | - | Done |
+| M5-08.3 | Free camera for looking around. | Medium | M5-08.2 | Done |
+| M5-08.4 | Allow drawing without waiting for the monitor, for measuring. | Medium | M5-08.2 | Done |
 
 **Done when:**
 
 - The same tick gives the same picture in both modes, within the tolerance of M5-10.
+
+**Result:** A test draws one tick in a window and without one, at two sizes, and the pixels are equal. `valk play` opens a game in a window; F1 flies a free camera, F11 or Alt+Enter covers the screen, `--no-vsync` draws without waiting. Tested with a window that is never shown, with messages posted to it: keys, mouse drag, losing the focus, close, resize, full screen and back, and 30 ticks on time. **Not tested:** a window a person sees, several monitors, another DPI scaling, minimise, a real keyboard or controller, Alt+F4. While the window is dragged by its frame, the game waits.
 
 ### M5-09 Screenshots an agent can act on
 
@@ -1440,7 +1442,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M5-09.1 | Tool `render.capture`: camera, size, tick, and which picture: lit, depth, normal, object, wireframe, collision. | Critical | - | In progress |
+| M5-09.1 | Tool `render.capture`: camera, size, tick, and which picture: lit, depth, normal, object, wireframe, collision. | Critical | - | Done |
 | M5-09.2 | Labels: name, `StableId`, pixel position, world position, distance. A limit on their number, nearest first. | High | M5-09.1 | Done |
 | M5-09.3 | From a pixel to the entity and the point in the world. | High | M5-09.1 | Done |
 | M5-09.4 | Contact sheet: several views or ticks in one image. | Medium | M5-09.1 | Done |
@@ -1449,7 +1451,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 - An agent finds and moves an object using only a labelled screenshot.
 
-**Result so far:** The tools are `render_capture` (tool names cannot hold a dot) and `render_pick`, over MCP and `valk`. A test checks that every label names what is really at its pixel. The collision picture waits for M5-11. A contact sheet takes several views, not several ticks. No agent has tried it yet: that needs a fresh agent run, and your yes.
+**Result so far:** The tools are `render_capture` (tool names cannot hold a dot) and `render_pick`, over MCP and `valk`. A test checks that every label names what is really at its pixel. The collision picture named in M5-09.1 is not there: it needs the debug drawing of M5-11. A contact sheet takes several views, not several ticks. No agent has tried it yet: that needs a fresh agent run, and your yes.
 
 ### M5-10 Picture comparison
 

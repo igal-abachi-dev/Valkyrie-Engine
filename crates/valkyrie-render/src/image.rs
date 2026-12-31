@@ -1,5 +1,5 @@
-//! A picture in memory, and PNG files of it. The files are written without compression, which
-//! every program reads and needs no code we do not have.
+//! A picture in memory, and PNG files of it, with no code but our own. Only the kinds of PNG that
+//! the engine writes can be read.
 
 use crate::deflate::{compress, expand};
 use valkyrie_core::{Error, Result};

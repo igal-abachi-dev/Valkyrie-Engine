@@ -2,6 +2,7 @@
 //! and changes only through commands, so that a test presses buttons exactly as a person does,
 //! and a replay needs no devices.
 
+use crate::devices::{is_pad_name, key_code};
 use serde_json::{Map, Value as Json};
 use valkyrie_core::{Error, Hasher64, Result, hash_str};
 use valkyrie_ecs::{FieldKind, Record, Records, Resource};
@@ -88,6 +89,15 @@ impl Input {
             let entry = entry.as_object().ok_or_else(|| bad_file(format!("`{name}` is not an object")))?;
             if let Some(key) = entry.keys().find(|k| !["docs", "keys", "negative", "pad"].contains(&k.as_str())) {
                 return Err(bad_file(format!("`{name}` has no `{key}`")));
+            }
+            // A misspelled key would simply never be pressed.
+            for (list, known) in [("keys", false), ("negative", false), ("pad", true)] {
+                for given in names(entry, list, name)? {
+                    let fits = if known { is_pad_name(&given) } else { key_code(&given).is_some() };
+                    if !fits {
+                        return Err(bad_file(format!("`{name}.{list}` names `{given}`, which is not a {list} name")));
+                    }
+                }
             }
             input.bindings.push(Binding {
                 name: name.clone(),

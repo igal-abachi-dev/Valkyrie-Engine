@@ -81,10 +81,13 @@ fn readers_see_only_finished_ticks() {
 }
 
 #[test]
-fn a_mode_that_is_not_there_says_so() {
+fn the_window_mode_is_there_on_windows_only() {
     let settings = Settings { mode: Mode::Window, ..Default::default() };
-    let error = Engine::start(settings, Arc::new(Empty)).err().unwrap();
-    assert_eq!(error.code(), "engine.no_such_mode");
+    let started = Engine::start(settings, Arc::new(Empty));
+    match cfg!(windows) {
+        true => assert!(started.is_ok()),
+        false => assert_eq!(started.err().unwrap().code(), "engine.no_such_mode"),
+    }
 }
 
 #[test]

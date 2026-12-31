@@ -26,6 +26,7 @@
 //! ```
 
 mod camera;
+mod compare;
 mod deflate;
 mod image;
 mod mesh;
@@ -47,6 +48,7 @@ mod reload;
 mod visibility;
 
 pub use camera::{Camera, Instance};
+pub use compare::{Comparison, Tolerance, compare};
 pub use image::Image;
 pub use mesh::{CLUSTER_TRIANGLES, CLUSTER_VERTICES, Cluster, MeshId, MeshRange, Meshes, Vertex};
 pub use shapes::{Shape, Shapes};
@@ -57,7 +59,7 @@ pub use timeline::{Blend, Blender, Picture, Snapshot, Thing, Timeline};
 #[cfg(windows)]
 pub use graph::{Executor, Graph, PassBuilder, PassContext, PassReport, Report, ResourceId};
 #[cfg(windows)]
-pub use offscreen::Offscreen;
+pub use offscreen::{Offscreen, Screen};
 #[cfg(windows)]
 pub use painter::{Paint, Painter};
 #[cfg(windows)]

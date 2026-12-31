@@ -20,6 +20,7 @@ impl Commands<'_>: fn storage_index(&self, of: impl Into<Res>) -> Result<u32>
 impl Commands<'_>: fn targets(&mut self, pass: &RasterPass) -> Result<()>
 impl Default for Settings
 impl Drop for Gpu
+impl Drop for Surface
 impl Format: fn bytes(self) -> u32
 impl Format: fn is_depth(self) -> bool
 impl From<Accel> for Res
@@ -30,15 +31,18 @@ impl Gpu: fn adapter(&self) -> &Adapter
 impl Gpu: fn arrived(&self, ticket: Ticket) -> bool
 impl Gpu: fn begin_frame(&mut self) -> Result<()>
 impl Gpu: fn compute_pipeline(&mut self, name: &str, shader: &[u8]) -> Result<Pipeline>
+impl Gpu: fn copy_texture(&mut self, from: Texture, to: Texture) -> Result<()>
 impl Gpu: fn create_buffer(&mut self, desc: &BufferDesc) -> Result<Buffer>
 impl Gpu: fn create_heap(&mut self, bytes: u64) -> Result<Heap>
 impl Gpu: fn create_instances_accel(&mut self, label: &str, instances: u32) -> Result<Accel>
+impl Gpu: fn create_surface(&mut self, window: isize, size: [u32; 2]) -> Result<Surface>
 impl Gpu: fn create_texture(&mut self, desc: &TextureDesc) -> Result<Texture>
 impl Gpu: fn create_texture_in(&mut self, heap: Heap, offset: u64, desc: &TextureDesc) -> Result<Texture>
 impl Gpu: fn create_triangles_accel(&mut self, label: &str, triangles: &Triangles) -> Result<Accel>
 impl Gpu: fn destroy_accel(&mut self, handle: Accel) -> Result<()>
 impl Gpu: fn destroy_buffer(&mut self, handle: Buffer) -> Result<()>
 impl Gpu: fn destroy_heap(&mut self, handle: Heap) -> Result<()>
+impl Gpu: fn destroy_surface(&mut self, mut surface: Surface) -> Result<()>
 impl Gpu: fn destroy_texture(&mut self, handle: Texture) -> Result<()>
 impl Gpu: fn end_frame(&mut self) -> Result<()>
 impl Gpu: fn memory(&self) -> MemoryUse
@@ -47,10 +51,12 @@ impl Gpu: fn messages(&mut self) -> Vec<String>
 impl Gpu: fn open(settings: &Settings) -> Result<Gpu>
 impl Gpu: fn pass<R>(&mut self, name: &str, record: impl FnOnce(&mut Commands) -> Result<R>) -> Result<R>
 impl Gpu: fn pass_times(&self) -> &[PassTime]
+impl Gpu: fn present(&mut self, surface: &mut Surface, wait_for_screen: bool) -> Result<()>
 impl Gpu: fn read_buffer(&mut self, buffer: Buffer) -> Result<Ticket>
 impl Gpu: fn read_index(&self, of: impl Into<Res>) -> Result<u32>
 impl Gpu: fn read_texture(&mut self, texture: Texture) -> Result<Ticket>
 impl Gpu: fn replace_pipeline(&mut self, kept: Pipeline, new: Pipeline) -> Result<()>
+impl Gpu: fn resize_surface(&mut self, surface: &mut Surface, size: [u32; 2]) -> Result<()>
 impl Gpu: fn simulate_bad_recording(&mut self)
 impl Gpu: fn simulate_loss(&mut self)
 impl Gpu: fn storage_index(&self, of: impl Into<Res>) -> Result<u32>
@@ -67,6 +73,9 @@ impl Shaders: fn compile(&self, file: &str, entry: &str, profile: Profile) -> Re
 impl Shaders: fn fingerprint(&self, file: &str, entry: &str, profile: Profile) -> u64
 impl Shaders: fn folder(&self) -> &Path
 impl Shaders: fn new(folder: impl Into<PathBuf>) -> Result<Shaders>
+impl Surface: fn back_buffer(&self) -> Result<Texture>
+impl Surface: fn size(&self) -> [u32; 2]
+impl Surface: fn wait(&self)
 impl TextureDesc: fn new(name: impl Into<String>, width: u32, height: u32, format: Format) -> Self
 impl TextureDesc: fn storage(mut self) -> Self
 impl TextureDesc: fn target(mut self) -> Self
@@ -88,6 +97,7 @@ struct resource::AccelInstance { shape: Accel, transform: [[f32; 4]; 3], id: u32
 struct resource::Triangles { vertices: Buffer, vertex_count: u32, stride: u32, indices: Buffer, index_count: u32 } derives(Clone, Copy, PartialEq, Eq, Debug)
 struct shader::ShaderError { file: String, line: u32, column: u32, message: String } derives(Clone, PartialEq, Eq, Debug)
 struct shader::Shaders { .. } derives(Clone, Debug)
+struct surface::Surface { .. }
 use : commands::{ Commands, RasterPass }
 use : desc::{ BufferDesc, Category, Cull, Format, MeshPipelineDesc, State, TextureDesc }
 use : device::{ Adapter, Gpu, MemoryUse, Settings }
@@ -95,3 +105,4 @@ use : frame::{ PassTime, Ticket }
 use : pipeline::Pipeline
 use : resource::{ Accel, AccelInstance, Buffer, Heap, Res, Texture, Triangles }
 use : shader::{ Profile, ShaderError, Shaders }
+use : surface::Surface

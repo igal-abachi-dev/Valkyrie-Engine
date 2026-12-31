@@ -770,6 +770,20 @@ fn seen_at(x: f64, size: f64) -> Json {
 }
 
 #[cfg(windows)]
+#[cfg(windows)]
+#[test]
+fn a_session_played_in_a_window_replays_without_one() {
+    let dir = folder("play");
+    let played =
+        valk(&dir, &["play", "--hidden", "--ticks", "20", "--journal", "j.json", "--scene", &town(), "--json"]);
+    assert_eq!(played.status.code(), Some(0), "{}", String::from_utf8_lossy(&played.stderr));
+    let said: Json = serde_json::from_str(text(&played).trim()).unwrap();
+    assert_eq!(said["ticks"], 20);
+    assert!(said["frames"].as_u64().unwrap() > 0, "{said}");
+    let replayed = valk(&dir, &["replay", "j.json", "--scene", &town(), "--json"]);
+    assert_eq!(replayed.status.code(), Some(0), "{}", text(&replayed));
+}
+
 #[test]
 fn an_agent_gets_a_labelled_picture_and_finds_what_it_shows() {
     let dir = folder("pictures");

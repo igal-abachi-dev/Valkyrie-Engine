@@ -22,19 +22,51 @@
 #![deny(unsafe_code)]
 
 mod capture;
+mod devices;
 #[cfg(windows)]
 mod input;
 mod live;
+mod play;
 mod tuning;
 mod view;
+#[cfg(windows)]
+mod window;
 
 pub use capture::{Photo, Shot};
 pub use input::{ActionState, Binding, Input};
 pub use live::{Live, Pace, Ticking};
+pub use play::{Play, Playable, Played};
 pub use tuning::{Tunable, TunedValue, Tuning};
-pub use valkyrie_render::{Camera, Capture, Image, Look};
+pub use valkyrie_render::{Camera, Capture, Image, Look, Snapshot};
 pub use view::{Model, Viewpoint, snapshot};
 pub mod pipe;
+
+/// Runs a game in a window until it is closed, or until [`Play::ticks`] have run.
+///
+/// Keys and controller reach the game as its actions, once per tick. F1 flies a free camera
+/// (W A S D, Q and E, Shift, and the mouse with its right button), F11 or Alt+Enter covers the
+/// screen, Alt+F4 closes. While the window is dragged by its frame, the game waits.
+///
+/// Errors: `engine.no_window` without a Windows desktop, and whatever the card or a tick gives.
+///
+/// ```no_run
+/// use valkyrie_engine::{Empty, Engine, Play, Settings, play};
+///
+/// let mut engine = Engine::start(Settings::default(), std::sync::Arc::new(Empty))?;
+/// let played = play(&mut engine, &Play::default())?;
+/// println!("{} ticks, {} pictures", played.ticks, played.frames);
+/// # Ok::<(), valkyrie_core::Error>(())
+/// ```
+pub fn play(game: &mut dyn Playable, options: &Play) -> valkyrie_core::Result<Played> {
+    #[cfg(windows)]
+    return window::run(game, options);
+    #[cfg(not(windows))]
+    {
+        let _ = (game, options);
+        let fix = "run it on a Windows PC, or use the null mode";
+        Err(Error::new("engine.no_window", "windows are only made on Windows", fix))
+    }
+}
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -53,7 +85,7 @@ pub enum Mode {
     /// Pictures without a window: the card is opened at start, so that a PC without one says
     /// so at once. Ticks run as in `Null`.
     Offscreen,
-    /// A window. Not available yet.
+    /// A window, run with [`play`]. Only on Windows; ticks run as in `Null`.
     Window,
 }
 
@@ -299,7 +331,7 @@ impl Engine {
 
     /// Like [`Engine::start`], with every error.
     pub fn start_all(settings: Settings, game: Arc<dyn Game>) -> std::result::Result<Self, Vec<Error>> {
-        if settings.mode == Mode::Window {
+        if settings.mode == Mode::Window && !cfg!(windows) {
             let fix = "use the null or the offscreen mode";
             let message = format!("the {:?} mode is not available", settings.mode);
             return Err(vec![Error::new("engine.no_such_mode", message, fix)]);

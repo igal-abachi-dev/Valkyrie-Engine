@@ -1,0 +1,55 @@
+valk 1
+
+entity 0000000000000001
+  Model.shape = 0
+
+  Model.size = [20, 0.2, 20]
+
+  Model.colour = [0.35, 0.35, 0.35]
+
+  Transform.position = [0, -0.1, 0]
+
+entity 0000000000000002
+  Model.shape = 0
+
+  Model.size = [10, 3, 0.3]
+
+  Model.colour = [0.75, 0.7, 0.6]
+
+  Transform.position = [0, 1.5, -5]
+
+entity 0000000000000003
+  Model.shape = 0
+
+  Model.size = [1.5, 1.5, 1.5]
+
+  Model.colour = [0.8, 0.2, 0.15]
+
+  Transform.position = [-2.5, 0.75, -1]
+
+  Transform.rotation = [0, 0.38268343, 0, 0.92387953]
+
+entity 0000000000000004
+  Model.shape = 1
+
+  Model.colour = [0.9, 0.8, 0.2]
+
+  Transform.position = [0.5, 0.5, 0]
+
+entity 0000000000000005
+  Model.shape = 2
+
+  Model.size = [0.4, 2.5, 0.4]
+
+  Model.colour = [0.2, 0.6, 0.3]
+
+  Transform.position = [3, 1.25, -2]
+
+entity 0000000000000006
+  Model.shape = 3
+
+  Model.size = [3, 1, 3]
+
+  Model.colour = [0.2, 0.35, 0.7]
+
+  Transform.position = [2.5, 0.01, 2]
