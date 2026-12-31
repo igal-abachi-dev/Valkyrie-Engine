@@ -1057,7 +1057,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In review | M | `valkyrie-physics` | M3-03 | Automatic | Claude |
+| Story | High | Done | M | `valkyrie-physics` | M3-03 | Automatic | Claude |
 
 **What:** As a game maker, I can build a moving thing from several shapes, keep a body in a plane, and hang things on springs. Found while checking that many kinds of games can be built.
 
@@ -2655,7 +2655,7 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
 | M9-07.1 | First test: a hill with a road across it, in picture and physics. | Medium | - | To do |
-| M9-07.2 | Terrain in chunks with detail levels and blended materials. | Medium | M9-07.1 | To do |
+| M9-07.2 | Terrain in chunks with detail levels and blended materials, from a height image or map data. | Medium | M9-07.1 | To do |
 | M9-07.3 | Plants placed by rules and a painted map, the same every time. | Medium | M9-07.1 | To do |
 | M9-07.4 | Wind, and grass that costs nothing in the ray tracing scene. | Medium | M9-07.3 | To do |
 
