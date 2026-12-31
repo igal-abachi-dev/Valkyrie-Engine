@@ -94,7 +94,8 @@ fn pairs(curve: &Curve) -> ([[f32; 2]; 4], u32) {
 fn from(d: &VehicleDesc) -> Design {
     let wheels = (d.wheels[..d.n_wheels as usize].iter().zip(0u32..))
         .map(|(w, number)| {
-            let ((longitudinal, longitudinal_points), (lateral, lateral_points)) = (pairs(&w.longitudinal), pairs(&w.lateral));
+            let ((longitudinal, longitudinal_points), (lateral, lateral_points)) =
+                (pairs(&w.longitudinal), pairs(&w.lateral));
             Wheel {
                 number,
                 position: w.position,

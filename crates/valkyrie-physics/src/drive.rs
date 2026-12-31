@@ -312,7 +312,7 @@ impl<'a> Driving<'a> {
     /// }
     /// ```
     pub fn set_asleep(&mut self, id: StableId, asleep: bool) {
-        self.on(id, |scene, handle| scene.set_sleep(handle, asleep, if asleep { 0.0 } else { 0.4 }));
+        self.on(id, |scene, handle| scene.set_sleep(handle, asleep, if asleep { 0.0 } else { 0.4 }, true));
     }
 
     fn on(&mut self, id: StableId, change: impl FnOnce(&mut crate::scene::Scene, i32)) {

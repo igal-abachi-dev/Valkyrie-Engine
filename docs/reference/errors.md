@@ -76,6 +76,18 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `engine.pipe_taken` | Another session has the name. | Two servers called `dev` | Choose another name. |
 | `engine.stopped` | A tick failed earlier; no more run. | Stepping after a system error | Start again from before it. |
 | `engine.system_panicked` | A system panicked. | A bug in the game | Fix the system. |
+| `physics.across_areas` | A joint holds bodies of two physics areas. | A rope from one area into the next | Keep joined bodies inside one area. |
+| `physics.bad_character` | A character has a size or a number PhysX cannot use. | `Character.radius` 0 | Give real numbers and sizes above 0. |
+| `physics.bad_joint` | A joint names no first body, names an entity without a shape, or joins two fixed things. | `Joint.first` left empty | Set `first` and `second` to entities with shapes, one of them a RigidBody. |
+| `physics.bad_shape` | A shape has no size, too few points, or points PhysX cannot use. | `SphereShape.radius` 0 | See the fix in the message. |
+| `physics.mesh_moves` | A mesh or a height field has a RigidBody. | A moving `MeshShape` | Use a box or a hull for what moves. |
+| `physics.no_start` | PhysX could not make a scene. | No memory left | Free memory and start again. |
+| `physics.not_finite` | A position, speed or impulse is not a number. | `Velocity.linear` of nan | Write real numbers. |
+| `physics.not_registered` | A game added the physics systems without registering physics. | A bug in the game | Call `valkyrie_physics::register`. |
+| `physics.parented_body` | A moving body has a Parent. | A `RigidBody` on a child | Remove the Parent, or make the body kinematic. |
+| `physics.physx_error` | PhysX reported an error during a step. | A joint in an impossible state | Look at what changed in the last ticks. |
+| `physics.two_joints` | An entity has two kinds of joint. | `HingeJoint` and `BallJoint` | Keep one. |
+| `physics.two_shapes` | An entity has two shapes. | `BoxShape` and `SphereShape` | Give each shape its own entity. |
 | `scene.bad_prefab_path` | A prefab path leaves the prefab folder. | `../x` | Write it like `props/lamp`. |
 | `scene.computed_component` | A scene writes a computed component. | A `GlobalTransform` line | Remove the line. |
 | `scene.missing_parent` | A parent in a scene does not exist. | `Parent.entity` of a deleted ID | Point it at an entity that exists. |
@@ -98,3 +110,8 @@ Every error has a code, a message and a fix. Tools return them as data.
 | `scene.unknown_prefab` | A prefab file is not there. | A moved prefab | Put it in the scene's folder. |
 | `scene.upgrade_first` | A prefab holds old data that must be rewritten first. | Applying to an old prefab | Upgrade and save the prefab. |
 | `scene.wrong_type` | A value in a scene does not fit the field. | Text for a number | Give the field's type. |
+| `vehicle.bad_input` | A VehicleInput value is out of its range. | `throttle` 2 | throttle, brake, handbrake and clutch are 0 to 1; steer and the tracks -1 to 1. |
+| `vehicle.bad_setup` | A vehicle names a wheel it does not have, or has a number it cannot use. | A differential of wheel 4 on a two-wheeler | See the fix in the message. |
+| `vehicle.bad_wheels` | A vehicle's wheels are not numbered 0 to n-1. | Two wheels numbered 0 | Give it 1 to 24 child wheels numbered 0, 1, 2, ... |
+| `vehicle.no_body` | A vehicle has no body. | A `Vehicle` without a `RigidBody` | Give the chassis a BoxShape or HullShape and a RigidBody. |
+| `vehicle.no_control` | A control is used that this vehicle does not have. | `throttle` on a tank | See the fix in the message. `call vehicle` makes one that is ready to drive. |

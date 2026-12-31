@@ -55,11 +55,12 @@ mod query;
 mod scene;
 mod sync;
 
-pub use drive::{Driver, Driving, GroundHit, Motion, Sweep, SweepShape, add_driver};
 pub use components::{
-    BoxShape, CapsuleShape, Character, CharacterControl, CharacterState, CollisionLayers, GravityArea, HeightFieldShape,
-    HullShape, Impulse, MassProperties, MeshShape, PhysicsArea, RigidBody, Sleep, SphereShape, Surface, Trigger, Velocity,
+    BoxShape, CapsuleShape, Character, CharacterControl, CharacterState, CollisionLayers, GravityArea,
+    HeightFieldShape, HullShape, Impulse, MassProperties, MeshShape, PhysicsArea, RigidBody, Sleep, SphereShape,
+    Surface, Trigger, Velocity,
 };
+pub use drive::{Driver, Driving, GroundHit, Motion, Sweep, SweepShape, add_driver};
 pub use events::{Contact, JointBroke, TriggerEvent};
 pub use joints::{BallJoint, DistanceJoint, HingeJoint, Joint, SliderJoint};
 pub use query::{Hit, Probe, Ray};
@@ -251,11 +252,14 @@ fn with_cache(world: &mut World, work: impl FnOnce(&mut World, &mut sync::Cache)
 /// valkyrie_physics::add_systems(&mut Schedule::new());
 /// ```
 pub fn add_systems(schedule: &mut Schedule) {
-    schedule.add_exclusive("physics.sync", |world| with_cache(world, |w, c| sync::sync(w, c).map(drop))).in_stage(Stage::Prepare);
+    schedule
+        .add_exclusive("physics.sync", |world| with_cache(world, |w, c| sync::sync(w, c).map(drop)))
+        .in_stage(Stage::Prepare);
     schedule
         .add_exclusive("physics.step", |world| {
             let seconds = world.clock().step_seconds() as f32;
-            let drivers: Vec<Driver> = world.resource::<Physics>().map_or_else(Vec::new, |p| p.drivers.values().copied().collect());
+            let drivers: Vec<Driver> =
+                world.resource::<Physics>().map_or_else(Vec::new, |p| p.drivers.values().copied().collect());
             with_cache(world, |w, c| sync::step(w, c, &drivers, seconds))
         })
         .in_stage(Stage::Physics);

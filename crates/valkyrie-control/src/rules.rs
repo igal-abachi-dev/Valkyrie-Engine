@@ -207,7 +207,7 @@ impl Rule {
             Check::InsideWorld { limit } => {
                 for (id, position) in positions(world)? {
                     if position.iter().any(|p| p.is_nan() || p.abs() > *limit) {
-                        broken.push((id, format!("Transform.position = {position:?}, outside {limit} m")));
+                        broken.push((id, format!("GlobalTransform.position = {position:?}, outside {limit} m")));
                     }
                 }
             }
@@ -231,11 +231,12 @@ impl Rule {
     }
 }
 
+/// Places in the world. `Transform` is relative to the parent, and jumps when that changes.
 fn positions(world: &World) -> Result<BTreeMap<StableId, [f64; 3]>> {
-    if world.registry().named("Transform").is_err() {
+    if world.registry().named("GlobalTransform").is_err() {
         return Ok(BTreeMap::new());
     }
-    let all = world.column_values("Transform", "position")?;
+    let all = world.column_values("GlobalTransform", "position")?;
     Ok(all
         .into_iter()
         .filter_map(|(id, value)| match value {

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use valkyrie_core::{Error, Hasher64, Quat, Result, StableId};
-use valkyrie_ecs::{Changed, Component, Entity, Resource, With, World};
+use valkyrie_ecs::{Changed, Component, Entity, Resource, With, Without, World};
 
 /// Place, turn and size, relative to the parent, or to the world without one.
 #[derive(Component, Clone, Copy, PartialEq, Debug)]
@@ -163,7 +163,27 @@ pub fn propagate(world: &mut World) -> Result<()> {
     let now = world.change_stamp();
 
     let mut moved: BTreeSet<StableId> = BTreeSet::new();
-    world.query_since::<StableId, Changed<Transform>>(since)?.for_each_page(|ids| moved.extend(ids));
+    // Most things that move have no parent: their place comes from their own page alone, so
+    // pages are done side by side. Only those whose place changed matter to their children.
+    let carried: Vec<StableId> = world
+        .query_since::<(StableId, &Transform, &mut GlobalTransform), (Without<Parent>, Changed<Transform>)>(since)?
+        .par_map_pages(|(ids, locals, mut globals)| {
+            let mut carried = Vec::new();
+            for (row, (id, local)) in ids.iter().zip(locals).enumerate() {
+                let global = compose(&GlobalTransform::default(), local);
+                if globals[row] != global {
+                    globals[row] = global;
+                    carried.push(*id);
+                }
+            }
+            carried
+        })
+        .concat();
+    world.query_since::<StableId, (With<Parent>, Changed<Transform>)>(since)?.for_each_page(|ids| moved.extend(ids));
+    // What has no GlobalTransform yet is given one below.
+    world
+        .query_since::<StableId, (Without<Parent>, Without<GlobalTransform>, Changed<Transform>)>(since)?
+        .for_each_page(|ids| moved.extend(ids));
     let mut reparented = false;
     world.query_since::<StableId, Changed<Parent>>(since)?.for_each_page(|ids| {
         reparented = true;
@@ -204,6 +224,11 @@ pub fn propagate(world: &mut World) -> Result<()> {
 
     let mut known = BTreeMap::new();
     let mut work: Vec<StableId> = moved.iter().copied().collect();
+    let tree = world.resource::<Tree>().expect("inserted above");
+    if !tree.children.is_empty() {
+        let below = carried.iter().filter_map(|id| tree.children.get(id)).flatten();
+        work.extend(below.filter(|c| !moved.contains(c)));
+    }
     while let Some(id) = work.pop() {
         let Some(entity) = world.entity(id) else { continue };
         // Also finds loops, so that a loop of bare parents cannot go round for ever.

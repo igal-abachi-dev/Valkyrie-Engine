@@ -451,3 +451,56 @@ fn the_scenes_written_in_the_guides_load() {
     }
     assert!(loaded >= 1);
 }
+
+/// Each vehicle is made and driven with the commands an agent has: no source, no scene file.
+#[test]
+fn an_agent_can_make_and_drive_every_vehicle() {
+    let dir = folder("vehicles");
+    let mut mcp = Mcp::start(&dir, &["--scene", &town()]);
+    let ground = json!({"op": "spawn", "components": {
+        "Transform": {"position": [0.0, -1.0, 500.0]}, "BoxShape": {"half": [200.0, 1.0, 200.0]}}});
+    assert_eq!(mcp.tool("edit", json!({"commands": [ground]}))["isError"], false);
+    let kinds = ["car", "car_with_anti_roll_bars", "motorcycle", "tank"];
+    let calls: Vec<Json> = (kinds.iter().zip(0..))
+        .map(|(kind, i)| {
+            let args = json!({"kind": kind, "x": i * 20, "y": 0.7, "z": 400, "heading": 0});
+            json!({"op": "call", "name": "vehicle", "args": args})
+        })
+        .collect();
+    let made = mcp.tool("edit", json!({"commands": calls}));
+    assert_eq!(made["isError"], false, "{made}");
+
+    let found = |mcp: &mut Mcp| -> Vec<(String, f64)> {
+        let query = json!({"with": ["Vehicle"], "fields": ["Transform.position"]});
+        let answer = mcp.tool("query", query);
+        let entities = answer["structuredContent"]["items"].as_array().unwrap_or_else(|| panic!("{answer}"));
+        (entities.iter())
+            .map(|e| (e["id"].as_str().unwrap().to_string(), e["Transform.position"][2].as_f64().unwrap()))
+            .collect()
+    };
+    let before = found(&mut mcp);
+    assert_eq!(before.len(), 4);
+    let drive: Vec<Json> = (before.iter().zip(kinds))
+        .flat_map(|((id, _), kind)| {
+            let fields: &[&str] = if kind == "tank" { &["left_track", "right_track"] } else { &["throttle"] };
+            fields.iter().map(
+                move |field| json!({"op": "set", "id": id, "field": format!("VehicleInput.{field}"), "value": 0.6}),
+            )
+        })
+        .collect();
+    assert_eq!(mcp.tool("edit", json!({"commands": drive}))["isError"], false);
+    assert_eq!(mcp.tool("step", json!({"seconds": 4}))["isError"], false);
+    for ((id, at), (_, was)) in found(&mut mcp).iter().zip(&before) {
+        assert!(at - was > 5.0, "{id} drove {} m", at - was);
+    }
+    // The same commands, replayed, give the same World.
+    let verified = mcp.tool("call", json!({"name": "verify"}));
+    assert_eq!(verified["isError"], false, "{verified}");
+
+    let wrong = mcp.tool(
+        "edit",
+        json!({"commands": [
+        {"op": "call", "name": "vehicle", "args": {"kind": "boat", "x": 0, "y": 1, "z": 0, "heading": 0}}]}),
+    );
+    assert_eq!(wrong["structuredContent"]["errors"][0]["code"], "api.bad_argument", "{wrong}");
+}

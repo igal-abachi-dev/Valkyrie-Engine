@@ -1,7 +1,7 @@
 //! The engine as a game drives it.
 
 use std::sync::Arc;
-use valkyrie_ecs::{Component, Query, Schedule, World};
+use valkyrie_ecs::{Component, Query, Schedule, Text, World};
 use valkyrie_engine::{Empty, Engine, Game, InStage, Mode, SceneSource, Settings, Stage};
 
 /// Counts up once per tick.
@@ -202,4 +202,46 @@ fn a_reader_asked_for_after_a_failure_does_not_see_half_a_tick() {
     engine.tick().unwrap_err();
     let seen = engine.reader().latest();
     assert!(seen.world.is_empty() || value(&seen.world) == 0);
+}
+
+/// Text written anew every tick.
+#[derive(Component, Clone, Copy, Default)]
+struct Label {
+    /// The text.
+    text: Text,
+}
+
+struct Relabel;
+
+impl Game for Relabel {
+    fn name(&self) -> &str {
+        "relabel"
+    }
+
+    fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
+        world.register::<Label>().map(drop)
+    }
+
+    fn systems(&self, schedule: &mut Schedule) {
+        schedule.add_exclusive("relabel", |world| {
+            let tick = world.clock().tick().0;
+            let text = world.stores_mut().add_text(&format!("tick {tick}"));
+            world.query::<&mut Label>()?.for_each_page(|mut labels| labels.iter_mut().for_each(|l| l.text = text));
+            Ok(())
+        });
+    }
+}
+
+#[test]
+fn text_nothing_points_to_is_freed_as_the_engine_runs() {
+    let mut engine = Engine::start(Settings::default(), Arc::new(Relabel)).expect("starts");
+    let entity = engine.world_mut().spawn((Label::default(),)).expect("spawns");
+    let mut replay = engine.fork().expect("forks");
+    engine.step(1000).expect("runs");
+    assert!(engine.world().stores().len() <= 120, "{} texts are kept", engine.world().stores().len());
+    // The text in use is still there, and freeing changes nothing that can be compared.
+    let kept = engine.world().get::<Label>(entity).expect("labelled").text;
+    assert!(engine.world().stores().text(kept).is_some_and(|t| t.starts_with("tick ")));
+    replay.step(1000).expect("runs");
+    assert_eq!(replay.world().state_hash(), engine.world().state_hash());
 }

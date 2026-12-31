@@ -1,13 +1,19 @@
 //! The driving tests of spike 14, run through the engine's components.
+//!
+//! The numbers are what this module gives. They were the spike's (`results.txt`, within 2 % of
+//! Jolt) until the tyres were given their peak grip at low slip, which stops a wheel spinning
+//! one tick and gripping the next. Lines that moved say what the spike had.
 
 mod common;
 
 use common::*;
 use valkyrie_core::{Quat, Vec3};
+use valkyrie_physics::{HeightFieldShape, MeshShape};
+use valkyrie_scene::Transform;
 use valkyrie_vehicle::{Design, VehicleInput, VehicleState};
 
 #[test]
-fn a_car_drives_as_in_the_spike() {
+fn a_car_keeps_its_driving_numbers() {
     let mut t = Table::default();
     let car = Design::car();
     {
@@ -23,12 +29,12 @@ fn a_car_drives_as_in_the_spike() {
         let start = r.state(0);
         let time = r.accelerate(27.78).unwrap_or(-1.0);
         let fast = r.state(0);
-        t.row("0 to 100 km/h, s", time, 8.55, 0.05);
+        t.row("0 to 100 km/h, s", time, 10.30, 0.05); // spike 8.55
         t.row("sideways wander while accelerating, m", (fast.position.x - start.position.x).abs(), 0.004, 0.05);
-        t.row("gear at 100 km/h", fast.gear as f32, 3.0, 0.0);
+        t.row("gear at 100 km/h", fast.gear as f32, 5.0, 0.0); // spike 3
         let (distance, time) = r.stop();
-        t.row("braking 100 km/h to stop, m", distance, 51.8, 0.5);
-        t.row("braking 100 km/h to stop, s", time, 3.72, 0.05);
+        t.row("braking 100 km/h to stop, m", distance, 48.08, 0.5); // spike 51.8
+        t.row("braking 100 km/h to stop, s", time, 3.45, 0.05); // spike 3.72
     }
     {
         let mut r = settled(0.0, &car, 0.67);
@@ -84,10 +90,7 @@ fn a_car_drives_as_in_the_spike() {
         r.drive(10.0, pedals(0.0, 0.0, 1.0));
         t.row("parked on a 20 deg hill for 10 s: rolled, m", (r.state(0).position.z - a.position.z).abs(), 0.166, 0.03);
         r.drive(20.0, pedals(1.0, 0.0, 0.0));
-        // The spike's 9.4 m was with an engine that could pass its limiter; this one cannot.
-        let climbed = r.state(0).position.z - a.position.z;
-        println!("   then drives up the hill for 20 s: {climbed:.1} m (spike 9.4 m, without the limiter)");
-        assert!(climbed > 5.0, "it cannot climb: {climbed} m");
+        t.row("then drives up the hill for 20 s, m", r.state(0).position.z - a.position.z, 128.3, 2.0); // spike 9.4
     }
     {
         let mut design = Design::car();
@@ -97,7 +100,7 @@ fn a_car_drives_as_in_the_spike() {
         let mut r = settled(20.0, &design, 0.67);
         let a = r.state(0);
         r.drive(8.0, pedals(1.0, 0.0, 0.0));
-        t.row("20 deg hill in first gear only, 8 s, m", r.state(0).position.z - a.position.z, 51.1, 1.0);
+        t.row("20 deg hill in first gear only, 8 s, m", r.state(0).position.z - a.position.z, 73.69, 1.0); // spike 51.1
     }
     {
         let mut r = settled(0.0, &car, 0.67);
@@ -106,7 +109,7 @@ fn a_car_drives_as_in_the_spike() {
         let b = r.state(0);
         t.row("reverse for 5 s: speed, m/s", b.speed(), -13.0, 0.3);
         t.row("reverse for 5 s: gear", b.gear as f32, -1.0, 0.0);
-        t.row("reverse for 5 s: distance, m", a.position.z - b.position.z, 39.6, 0.8);
+        t.row("reverse for 5 s: distance, m", a.position.z - b.position.z, 46.0, 0.8); // spike 39.6
     }
     {
         let mut design = Design::car();
@@ -115,7 +118,7 @@ fn a_car_drives_as_in_the_spike() {
         r.drive(3.0, pedals(1.0, 0.0, 0.0));
         t.row("manual gearbox left in neutral: speed, m/s", r.state(0).speed().abs(), 0.0, 0.05);
     }
-    for (what, limited, spike) in [("limited slip", true, 6.5), ("open differentials", false, 5.0)] {
+    for (what, limited, spike) in [("limited slip", true, 10.47), ("open differentials", false, 5.06)] {
         let mut design = Design::car();
         if !limited {
             design.differentials.centre_limited_slip = f32::MAX;
@@ -132,9 +135,9 @@ fn a_car_drives_as_in_the_spike() {
 }
 
 #[test]
-fn a_car_meets_kerbs_ramps_and_loose_things_as_in_the_spike() {
+fn kerbs_ramps_and_loose_things_keep_their_numbers() {
     let mut t = Table::default();
-    for (what, cast, bump, after) in [("ray", 0, 0.21, 11.2), ("sphere", 1, 1.23, 8.1), ("cylinder", 2, 0.20, 10.9)] {
+    for (what, cast, bump, after) in [("ray", 0, 0.20, 8.51), ("sphere", 1, 0.78, 8.16), ("cylinder", 2, 0.75, 8.22)] {
         let mut design = Design::car();
         design.vehicle.cast = cast;
         design.vehicle.cast_radius = 0.15;
@@ -173,9 +176,9 @@ fn a_car_meets_kerbs_ramps_and_loose_things_as_in_the_spike() {
             worst = worst.max(s.tilt());
             highest = highest.max(s.position.y);
         }
-        t.row("10 deg ramp at 72 km/h: time in the air, s", air as f32 * DT, 0.93, 0.08);
-        t.row("ramp: highest point, m", highest, 3.11, 0.15);
-        t.row("ramp: worst tilt, deg", worst, 25.0, 4.0);
+        t.row("10 deg ramp at 72 km/h: time in the air, s", air as f32 * DT, 0.97, 0.08);
+        t.row("ramp: highest point, m", highest, 3.19, 0.15);
+        t.row("ramp: worst tilt, deg", worst, 23.0, 4.0);
         t.row("ramp: wheels down at the end", r.state(0).wheels_on_ground as f32, 4.0, 0.0);
     }
     {
@@ -184,7 +187,7 @@ fn a_car_meets_kerbs_ramps_and_loose_things_as_in_the_spike() {
         r.car(&Design::car(), Vec3::new(0.0, 0.67, 0.0));
         r.drive(2.0, pedals(0.0, 0.0, 1.0));
         r.drive(7.0, pedals(0.5, 0.0, 0.0));
-        t.row("pushing a 200 kg box for 7 s: box moved, m", r.motion(crate_).0.z - 20.0, 27.1, 2.0);
+        t.row("pushing a 200 kg box for 7 s: box moved, m", r.motion(crate_).0.z - 20.0, 25.5, 2.0); // spike 27.1
     }
     {
         let mut r = Rig::new(0.0, 1);
@@ -213,7 +216,7 @@ fn a_car_meets_kerbs_ramps_and_loose_things_as_in_the_spike() {
 }
 
 #[test]
-fn settings_do_what_they_did_in_the_spike() {
+fn settings_keep_their_numbers() {
     let mut t = Table::default();
     let with = |change: &dyn Fn(&mut Design)| {
         let mut design = Design::car();
@@ -235,7 +238,7 @@ fn settings_do_what_they_did_in_the_spike() {
                 wheel.wheel_up = (Quat::from_rotation_z(lean) * Vec3::Y).to_array();
             }
         });
-        t.row("cambered wheels: 0 to 100 km/h, s", r.accelerate(27.78).unwrap_or(-1.0), 8.52, 0.05);
+        t.row("cambered wheels: 0 to 100 km/h, s", r.accelerate(27.78).unwrap_or(-1.0), 10.30, 0.05); // spike 8.52
     }
     {
         let mut r = with(&|d| {
@@ -258,19 +261,19 @@ fn settings_do_what_they_did_in_the_spike() {
         change(&mut r, &|v| v.own_gravity = [0.0, -0.4 * G, 0.0]);
         r.drive(4.0, pedals(0.0, 0.0, 1.0));
         t.row("own gravity at 40 %: height, m", r.state(0).position.y, 0.611, 0.01);
-        t.row("own gravity at 40 %: 0 to 50 km/h, s", r.accelerate(13.89).unwrap_or(-1.0), 4.57, 0.1);
+        t.row("own gravity at 40 %: 0 to 50 km/h, s", r.accelerate(13.89).unwrap_or(-1.0), 4.35, 0.1); // spike 4.57
     }
     {
         let mut r = with(&|_| {});
         change(&mut r, &|v| v.check_ground_every = 4);
-        t.row("ground checked every 4th step: 0 to 100, s", r.accelerate(27.78).unwrap_or(-1.0), 8.55, 0.05);
-        t.row("ground checked every 4th step: braking, m", r.stop().0, 51.8, 0.5);
+        t.row("ground checked every 4th step: 0 to 100, s", r.accelerate(27.78).unwrap_or(-1.0), 10.30, 0.05); // spike 8.55
+        t.row("ground checked every 4th step: braking, m", r.stop().0, 48.08, 0.5); // spike 51.8
     }
     {
         let mut r = with(&|_| {});
         change(&mut r, &|v| v.grip = 0.5);
         r.accelerate(20.0).ok();
-        t.row("half grip: braking from 72 km/h, m", r.stop().0, 47.1, 0.5);
+        t.row("half grip: braking from 72 km/h, m", r.stop().0, 44.78, 0.5); // spike 47.1
     }
     {
         let mut r = Rig::new(0.0, 1);
@@ -279,13 +282,13 @@ fn settings_do_what_they_did_in_the_spike() {
         change(&mut r, &|v| v.ground_friction = false);
         r.drive(2.0, pedals(0.0, 0.0, 1.0));
         r.drive(5.0, pedals(0.5, 0.0, 0.0));
-        t.row("ice, ground friction ignored: speed after 5 s, m/s", r.state(0).speed(), 9.3, 0.2);
+        t.row("ice, ground friction ignored: speed after 5 s, m/s", r.state(0).speed(), 10.72, 0.2); // spike 9.3
     }
     t.check();
 }
 
 #[test]
-fn a_motorcycle_leans_and_stays_up_as_in_the_spike() {
+fn a_motorcycle_leans_and_stays_up() {
     let mut t = Table::default();
     let design = Design::motorcycle();
     let new = || settled(0.0, &design, 0.85);
@@ -296,12 +299,12 @@ fn a_motorcycle_leans_and_stays_up_as_in_the_spike() {
     }
     {
         let mut r = new();
-        t.row("0 to 100 km/h, s", r.accelerate(27.78).unwrap_or(-1.0), 7.87, 0.05);
+        t.row("0 to 100 km/h, s", r.accelerate(27.78).unwrap_or(-1.0), 7.52, 0.05); // spike 7.87
         t.row("gear at the end", r.state(0).gear as f32, 2.0, 0.0);
         let (distance, time) = r.stop();
-        t.row("braking to stop, m", distance, 62.2, 1.0);
+        t.row("braking to stop, m", distance, 60.22, 1.0); // spike 62.2
         t.row("braking to stop, s", time, 4.83, 0.1);
-        t.row("after braking: lean, deg", r.state(0).tilt(), 5.5, 0.6);
+        t.row("after braking: lean, deg", r.state(0).tilt(), 6.37, 0.6); // spike 5.5
     }
     for (speed, radius, lean, after) in [(8.0, 5.2, 33.1, 3.5), (16.0, 14.3, 40.4, 3.7)] {
         let mut r = new();
@@ -316,7 +319,7 @@ fn a_motorcycle_leans_and_stays_up_as_in_the_spike() {
 }
 
 #[test]
-fn a_tank_drives_and_turns_as_in_the_spike() {
+fn a_tank_drives_and_turns() {
     let mut t = Table::default();
     let design = Design::tank();
     let brake = tracks(0.0, 0.0, 1.0);
@@ -348,7 +351,8 @@ fn a_tank_drives_and_turns_as_in_the_spike() {
         t.row("braking to stop, m", r.state(0).position.distance(from), 12.9, 0.4);
         t.row("braking to stop, s", ticks as f32 * DT, 1.20, 0.05);
     }
-    for (what, left, rate, speed) in [("turning on the spot", -1.0, 178.5, 0.0), ("one track at 60 %", 0.6, 74.5, 8.9)] {
+    for (what, left, rate, speed) in [("turning on the spot", -1.0, 178.5, 0.0), ("one track at 60 %", 0.6, 74.5, 8.9)]
+    {
         let mut r = new(0.0);
         r.drive(8.0, tracks(left, 1.0, 0.0));
         let s = r.state(0);
@@ -377,11 +381,12 @@ fn traffic(threads: usize) -> Vec<u32> {
         }
         r.step();
     }
-    (0..200).flat_map(|i| {
-        let s = r.state(i);
-        [s.position, s.velocity].into_iter().flat_map(|v| v.to_array()).map(f32::to_bits)
-    })
-    .collect()
+    (0..200)
+        .flat_map(|i| {
+            let s = r.state(i);
+            [s.position, s.velocity].into_iter().flat_map(|v| v.to_array()).map(f32::to_bits)
+        })
+        .collect()
 }
 
 #[test]
@@ -434,4 +439,122 @@ fn an_engine_stays_under_its_limiter() {
     let speed = r.state(0).speed();
     assert!(r.world().get::<VehicleState>(car).is_some());
     assert!(speed <= fastest * design.wheels[0].radius * 1.02, "{speed} m/s with the engine at its limit");
+}
+
+/// A road of triangles with its surface at `height(z)`. Its seams lie 0.795 m apart across,
+/// which puts the car's wheels exactly on two of them, and 1 m apart along.
+fn road(r: &mut Rig, height: impl Fn(f32) -> f32) {
+    const ACROSS: u32 = 17;
+    const ALONG: u32 = 421;
+    let points: Vec<[f32; 3]> = (0..ALONG)
+        .flat_map(|row| (0..ACROSS).map(move |column| (row, column)))
+        .map(|(row, column)| {
+            let z = row as f32 - 10.0;
+            [(column as f32 - 8.0) * 0.795, height(z), z]
+        })
+        .collect();
+    let triangles: Vec<u32> = (0..ALONG - 1)
+        .flat_map(|row| (0..ACROSS - 1).map(move |column| row * ACROSS + column))
+        .flat_map(|at| [at, at + ACROSS, at + 1, at + 1, at + ACROSS, at + ACROSS + 1])
+        .collect();
+    let world = r.world();
+    let mesh =
+        MeshShape { points: world.stores_mut().add_list(&points), triangles: world.stores_mut().add_list(&triangles) };
+    world.spawn((Transform::default(), mesh)).expect("a road");
+}
+
+/// What a road is made of, under the same drive.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Ground {
+    /// One box: what the others are held against.
+    Box,
+    /// The seamed triangle road of [`road`].
+    Mesh,
+    /// A height field with a point every 0.795 m.
+    HeightField,
+}
+
+/// The same road as a height field.
+fn height_field(r: &mut Rig, height: impl Fn(f32) -> f32) {
+    const COLUMNS: u32 = 17;
+    const ROWS: u32 = 530;
+    const SPACING: f32 = 0.795;
+    let heights: Vec<f32> = (0..ROWS)
+        .flat_map(|row| (0..COLUMNS).map(move |_| row))
+        .map(|row| height(row as f32 * SPACING - 10.0))
+        .collect();
+    let world = r.world();
+    let field = HeightFieldShape {
+        columns: COLUMNS,
+        rows: ROWS,
+        spacing: SPACING,
+        heights: world.stores_mut().add_list(&heights),
+    };
+    let corner = Transform { position: [f64::from(-8.0 * SPACING), 0.0, -10.0], ..Transform::default() };
+    world.spawn((corner, field)).expect("a road");
+}
+
+/// Drives at 20 m/s along a road and returns the most the car moved up or down against the
+/// road's own rise, the ticks on which a wheel was off it, and how far it strayed sideways.
+fn along_a_road(design: &Design, ground: Ground, height: impl Fn(f32) -> f32 + Copy) -> (f32, u32, f32) {
+    let mut r = Rig::new(0.0, 1);
+    // The floor lies 1 m under the road, so that only the road carries the car.
+    match ground {
+        Ground::Box => {
+            r.fixed([7.0, 0.5, 220.0], Vec3::new(0.0, 0.5, 200.0), Quat::IDENTITY, 1.0);
+        }
+        Ground::Mesh => road(&mut r, move |z| 1.0 + height(z)),
+        Ground::HeightField => height_field(&mut r, move |z| 1.0 + height(z)),
+    }
+    r.car(design, Vec3::new(0.0, 1.67, 0.0));
+    r.drive(2.0, pedals(0.0, 0.0, 1.0));
+    r.accelerate(20.0).ok();
+    let (mut bump, mut lifted, mut strayed) = (0.0f32, 0, 0.0f32);
+    for _ in 0..3000 {
+        if r.state(0).position.z >= 300.0 {
+            break;
+        }
+        let hold = ((20.0 - r.state(0).speed()) * 0.3).clamp(0.0, 0.8);
+        r.drive(DT, pedals(hold, 0.0, 0.0));
+        let s = r.state(0);
+        let z = s.position.z;
+        let rise = (height(z + 0.5) - height(z - 0.5)) * s.velocity.z;
+        bump = bump.max((s.velocity.y - rise).abs());
+        lifted += u32::from(s.wheels_on_ground < design.wheels.len() as u32);
+        strayed = strayed.max(s.position.x.abs());
+    }
+    assert!(r.state(0).position.z >= 300.0, "it did not get to the end: {}", r.state(0).position.z);
+    (bump, lifted, strayed)
+}
+
+#[test]
+fn wheels_do_not_catch_on_the_seams_of_a_road() {
+    let casts = [("ray", 0u8), ("sphere", 1), ("cylinder", 2)];
+    for (what, design) in [("car", Design::car()), ("motorcycle", Design::motorcycle())] {
+        for (cast, kind) in casts {
+            let mut design = design.clone();
+            design.vehicle.cast = kind;
+            let (floor_bump, _, floor_strayed) = along_a_road(&design, Ground::Box, |_| 0.0);
+            for ground in [Ground::Mesh, Ground::HeightField] {
+                let (bump, lifted, strayed) = along_a_road(&design, ground, |_| 0.0);
+                println!(
+                    "{what}, {cast} cast, {ground:?}: bump {bump:.3} (box {floor_bump:.3}) m/s, \
+                     lifted {lifted} ticks, strayed {strayed:.3} (box {floor_strayed:.3}) m"
+                );
+                let fine = bump < floor_bump + 0.05 && lifted == 0 && strayed < floor_strayed + 0.5;
+                assert!(fine, "{what}, {cast} cast, {ground:?}: {bump} m/s, {lifted} ticks, {strayed} m");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_road_that_rises_and_falls_keeps_the_wheels_on_it() {
+    // Rises and dips of 30 cm every 60 m.
+    let waves = |z: f32| 0.3 * (z * std::f32::consts::TAU / 60.0).sin();
+    for ground in [Ground::Mesh, Ground::HeightField] {
+        let (bump, lifted, strayed) = along_a_road(&Design::car(), ground, waves);
+        println!("waves, {ground:?}: bump {bump:.3} m/s, lifted {lifted} ticks, strayed {strayed:.3} m");
+        assert!(bump < 0.6 && lifted == 0 && strayed < 0.5, "{ground:?}: {bump} m/s, {lifted} ticks, {strayed} m");
+    }
 }

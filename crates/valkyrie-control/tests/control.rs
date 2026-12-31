@@ -3,9 +3,9 @@
 use serde_json::{Value as Json, json};
 use std::sync::Arc;
 use valkyrie_control::{Action, Answer, Around, Caller, Command, Limits, Rights, Rule, Session, Values, call};
-use valkyrie_ecs::{Component, Log, Query, Random, Schedule, Value, World};
+use valkyrie_ecs::{Commands, Component, Entity, Log, Query, Random, Schedule, StableId, Time, Value, With, World};
 use valkyrie_engine::{Game, InStage, Settings, Stage};
-use valkyrie_scene::{Raw, Transform};
+use valkyrie_scene::{Parent, Raw, Transform};
 
 /// Gives light.
 #[derive(Component, Clone, Copy, Default)]
@@ -413,4 +413,86 @@ fn a_wrong_field_says_which_fields_there_are() {
     // To show, a component alone means all its fields.
     let rows = ok(&mut s, "query", json!({"fields": ["Lamp"]}));
     assert_eq!(rows["items"][0]["Lamp.watts"], 0.0);
+}
+
+/// Hangs a child on the first lamp at tick 2, or lets what drifts ride on entity 1 at tick 5.
+struct Hang {
+    ride: bool,
+}
+
+impl Game for Hang {
+    fn name(&self) -> &str {
+        "hang"
+    }
+
+    fn register(&self, world: &mut World) -> valkyrie_core::Result<()> {
+        world.register::<Lamp>()?;
+        world.register::<Drift>().map(drop)
+    }
+
+    fn systems(&self, schedule: &mut Schedule) {
+        fn hang(mut q: Query<StableId, With<Lamp>>, time: Time, mut commands: Commands) {
+            if time.tick.0 == 2 {
+                q.for_each_page(|ids| {
+                    commands.spawn((Transform::default(), Parent { entity: ids[0] }));
+                });
+            }
+        }
+        fn ride(mut q: Query<(Entity, &mut Transform), With<Drift>>, time: Time, mut commands: Commands) {
+            if time.tick.0 == 5 {
+                q.for_each_page(|(entities, mut places)| {
+                    places[0].position = [0.0, 1.0, 0.0];
+                    commands.insert(entities[0], Parent { entity: StableId::new(1) });
+                });
+            }
+        }
+        if self.ride {
+            schedule.add("ride", ride).in_stage(Stage::Game);
+        } else {
+            schedule.add("hang", hang).in_stage(Stage::Game);
+        }
+    }
+}
+
+fn hanging(ride: bool) -> Session {
+    Session::new(Settings::default(), Arc::new(Hang { ride }), Vec::new()).unwrap()
+}
+
+#[test]
+fn a_refused_undo_changes_nothing() {
+    let mut s = hanging(false);
+    let lamp = json!({"op": "spawn", "components": {"Lamp": {}, "Transform": {}}});
+    ok(&mut s, "edit", json!({"commands": [lamp]}));
+    ok(&mut s, "step", json!({"ticks": 5}));
+    let before = s.world().state_hash();
+    // The lamp has a child by now, so taking its spawn back would leave an orphan.
+    assert_eq!(tool(&mut s, &Caller::local("me"), "undo", json!({})), Err(vec!["scene.missing_parent".into()]));
+    assert_eq!(s.world().state_hash(), before);
+    ok(&mut s, "step", json!({"ticks": 5}));
+    assert_eq!(ok(&mut s, "verify", json!({}))["same"], true);
+}
+
+fn placed(id: &str, x: f64, y: f64, more: Json) -> Json {
+    let mut parts = json!({"Transform": {"position": [x, y, 0]}});
+    parts.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+    json!({"op": "spawn", "id": id, "components": parts})
+}
+
+#[test]
+fn rules_about_places_measure_in_the_world_not_from_the_parent() {
+    let (car, crate_) = ("0000000000000001", "0000000000000002");
+
+    // Loading a crate onto a car changes its numbers but not its place.
+    let mut s = hanging(true);
+    let commands = [placed(car, 100.0, 0.0, json!({})), placed(crate_, 100.0, 1.0, json!({"Drift": {}}))];
+    ok(&mut s, "edit", json!({ "commands": commands }));
+    ok(&mut s, "rule_add", json!({"rule": {"name": "fast", "check": "speed", "max": 20}}));
+    assert_eq!(ok(&mut s, "step", json!({"ticks": 10}))["ran"], 10);
+
+    // 900 m from a parent that is itself at 900 m is 1800 m out.
+    let mut s = hanging(true);
+    let commands = [placed(car, 900.0, 0.0, json!({})), placed(crate_, 900.0, 0.0, json!({"Parent": {"entity": car}}))];
+    ok(&mut s, "edit", json!({ "commands": commands }));
+    ok(&mut s, "rule_add", json!({"rule": {"name": "in", "check": "inside_world", "limit": 1000}}));
+    assert_eq!(ok(&mut s, "step", json!({}))["failures"][0]["entity"], crate_);
 }

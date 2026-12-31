@@ -321,6 +321,7 @@ dependencies = [
  "valkyrie-engine",
  "valkyrie-physics",
  "valkyrie-scene",
+ "valkyrie-vehicle",
 ]
 
 [[package]]

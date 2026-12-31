@@ -23,6 +23,9 @@ Processor only. Tag `110.3-omni-and-physx-5.9.1`. Only `valkyrie-physics` touche
 
 - **Joined bodies do not collide by default.** Set `PxConstraintFlag::eCOLLISION_ENABLED` for welded pieces.
 - **Capsules lie along x.** Rotate the shape for an upright one.
+- **A cylinder (`PxConvexCore`) swept against a triangle mesh finds it only now and then.** Against triangles, sweep a prism
+  (`vp_cast_wheel`), take the triangle's normal when the prism's is within one of its sides, and take the middle of the line
+  it touches along.
 - **Characters** need `PxCapsuleClimbingMode::eCONSTRAINED`, or they climb a 60 cm ledge. They need a behaviour callback returning `eCCT_CAN_RIDE_ON_OBJECT`, or moving platforms leave them behind.
 - **Pushing:** push loose objects through their centre, or they tip over.
 - **Crowds:** 1,000 character controllers took 9 to 12 ms. Use something cheaper.

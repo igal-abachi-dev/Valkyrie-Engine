@@ -188,23 +188,23 @@ pub fn settled(slope: f32, design: &Design, height: f32) -> Rig {
     rig
 }
 
-/// What a test measured beside what spike 14 recorded for this module (`results.txt`).
+/// What a test measured beside what was recorded for it.
 #[derive(Default)]
 pub struct Table(Vec<(String, f32, f32, f32)>);
 
 impl Table {
-    /// Within 2 % of the spike's number, or within `slack` when that is more.
-    pub fn row(&mut self, what: &str, got: f32, spike: f32, slack: f32) {
-        self.0.push((what.to_owned(), got, spike, (spike.abs() * 0.02).max(slack)));
+    /// Within 2 % of the recorded number, or within `slack` when that is more.
+    pub fn row(&mut self, what: &str, got: f32, recorded: f32, slack: f32) {
+        self.0.push((what.to_owned(), got, recorded, (recorded.abs() * 0.02).max(slack)));
     }
 
     pub fn check(self) {
         let mut off = 0;
-        for (what, got, spike, most) in &self.0 {
-            let fine = (got - spike).abs() <= *most;
+        for (what, got, recorded, most) in &self.0 {
+            let fine = (got - recorded).abs() <= *most;
             off += usize::from(!fine);
-            println!("{} {what:58} {got:9.3}  spike {spike:9.3}", if fine { "  " } else { "!!" });
+            println!("{} {what:58} {got:9.3}  recorded {recorded:9.3}", if fine { "  " } else { "!!" });
         }
-        assert_eq!(off, 0, "{off} of {} rows differ from the spike", self.0.len());
+        assert_eq!(off, 0, "{off} of {} rows differ from the recorded numbers", self.0.len());
     }
 }

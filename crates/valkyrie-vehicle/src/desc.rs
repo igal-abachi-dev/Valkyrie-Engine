@@ -213,7 +213,14 @@ pub struct LeanDesc {
 
 impl Default for LeanDesc {
     fn default() -> Self {
-        LeanDesc { max_lean: 45f32.to_radians(), spring: 5000.0, damping: 1000.0, integration: 0.0, integration_decay: 4.0, smoothing: 0.8 }
+        LeanDesc {
+            max_lean: 45f32.to_radians(),
+            spring: 5000.0,
+            damping: 1000.0,
+            integration: 0.0,
+            integration_decay: 4.0,
+            smoothing: 0.8,
+        }
     }
 }
 
@@ -230,7 +237,15 @@ pub struct TrackDesc {
 
 impl Default for TrackDesc {
     fn default() -> Self {
-        TrackDesc { inertia: 10.0, angular_damping: 0.5, brake_torque: 15000.0, ratio: 6.0, driven_wheel: 0, n_wheels: 0, wheels: [0; 12] }
+        TrackDesc {
+            inertia: 10.0,
+            angular_damping: 0.5,
+            brake_torque: 15000.0,
+            ratio: 6.0,
+            driven_wheel: 0,
+            n_wheels: 0,
+            wheels: [0; 12],
+        }
     }
 }
 

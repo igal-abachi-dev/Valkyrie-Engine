@@ -38,7 +38,10 @@ fn main() {
         .arg(format!("/Fo{}", object.display()))
         .arg("--")
         .arg(root.join("shim.cpp")));
-    run(Command::new(librarian).arg("/nologo").arg(format!("/out:{}", out.join("valkyrie_shim.lib").display())).arg(&object));
+    run(Command::new(librarian)
+        .arg("/nologo")
+        .arg(format!("/out:{}", out.join("valkyrie_shim.lib").display()))
+        .arg(&object));
     println!("cargo:rustc-link-search=native={}", out.display());
     println!("cargo:rustc-link-search=native={}", folder.display());
     println!("cargo:rustc-link-lib=static=valkyrie_shim");

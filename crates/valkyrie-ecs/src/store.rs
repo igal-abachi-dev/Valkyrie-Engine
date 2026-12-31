@@ -1,7 +1,9 @@
 //! Side stores: text and lists live here, and components hold a small handle.
 //!
 //! An entry never changes; a new value is a new entry. Entries that no component points to are
-//! freed by [`crate::World::collect_garbage`].
+//! freed by [`crate::World::collect_garbage`], which the engine calls between ticks, once a
+//! second at 60 ticks a second. So keep a handle in a component: one held anywhere else, such as
+//! in a resource or a system, stops working.
 
 use crate::field::Item;
 use std::any::Any;

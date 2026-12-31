@@ -156,7 +156,8 @@ int32_t vp_add_body(vp_scene*, const vp_body*, const vp_shape*);
 void vp_remove_body(vp_scene*, int32_t handle);
 void vp_set_pose(vp_scene*, int32_t handle, const vp_pose*);
 void vp_set_velocity(vp_scene*, int32_t handle, const float linear[3], const float angular[3]);
-void vp_set_sleep(vp_scene*, int32_t handle, uint32_t asleep, float time_left);
+// `report`: the next step's states include the body although it sleeps.
+void vp_set_sleep(vp_scene*, int32_t handle, uint32_t asleep, float time_left, uint32_t report);
 void vp_set_target(vp_scene*, int32_t handle, const vp_pose*);      // kinematic bodies
 void vp_accelerate(vp_scene*, int32_t handle, const float acceleration[3]);  // wakes nothing
 void vp_set_weightless(vp_scene*, int32_t handle, uint32_t weightless);

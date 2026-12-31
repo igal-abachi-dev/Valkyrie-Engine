@@ -228,7 +228,7 @@ unsafe extern "C" {
     pub fn vp_remove_body(scene: *mut Scene, handle: i32);
     pub fn vp_set_pose(scene: *mut Scene, handle: i32, pose: *const Pose);
     pub fn vp_set_velocity(scene: *mut Scene, handle: i32, linear: *const f32, angular: *const f32);
-    pub fn vp_set_sleep(scene: *mut Scene, handle: i32, asleep: u32, time_left: f32);
+    pub fn vp_set_sleep(scene: *mut Scene, handle: i32, asleep: u32, time_left: f32, report: u32);
     pub fn vp_set_target(scene: *mut Scene, handle: i32, pose: *const Pose);
     pub fn vp_set_weightless(scene: *mut Scene, handle: i32, weightless: u32);
     pub fn vp_set_gravity(scene: *mut Scene, gravity: *const f32);

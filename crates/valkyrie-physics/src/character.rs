@@ -62,7 +62,8 @@ pub(crate) fn step(world: &mut World, cache: &mut Cache, places: &Places, second
         let c = w.character;
         let numbers = [c.radius, c.half_height, c.step_height, c.slope_limit, c.gravity];
         let input = w.control.walk.iter().chain([&w.control.jump, &w.state.rise]);
-        if !numbers.iter().chain(&c.up).chain(input).all(|x| x.is_finite()) || !(c.radius > 0.0 && c.half_height > 0.0) {
+        if !numbers.iter().chain(&c.up).chain(input).all(|x| x.is_finite()) || !(c.radius > 0.0 && c.half_height > 0.0)
+        {
             let fix = "set Character and CharacterControl to real numbers, with sizes above 0";
             return Err(Error::new("physics.bad_character", "the character cannot be moved", fix).with_entity(w.id));
         }

@@ -40,6 +40,28 @@ struct Errors final : PxErrorCallback {
 PxDefaultAllocator g_allocator;
 Errors g_errors;
 PxPhysics* g_physics = nullptr;
+// A prism of radius 1 and half length 1 along x, near enough a cylinder. Wheels sweep it against
+// triangles, where PhysX's own cylinder (a convex core) finds contacts only now and then.
+PxConvexMesh* g_cylinder = nullptr;
+constexpr PxU32 SIDES = 48;
+
+PxConvexMesh* make_cylinder() {
+    PxVec3 points[2 * SIDES];
+    for (PxU32 i = 0; i < SIDES; ++i) {
+        const float angle = PxTwoPi * float(i) / float(SIDES);
+        const float y = PxCos(angle), z = PxSin(angle);
+        points[2 * i] = PxVec3(-1.0f, y, z);
+        points[2 * i + 1] = PxVec3(1.0f, y, z);
+    }
+    PxConvexMeshDesc desc;
+    desc.points.count = 2 * SIDES;
+    desc.points.stride = sizeof(PxVec3);
+    desc.points.data = points;
+    desc.flags = PxConvexFlag::eCOMPUTE_CONVEX;
+    desc.vertexLimit = 255;
+    const PxCookingParams cooking{g_physics->getTolerancesScale()};
+    return PxCreateConvexMesh(cooking, desc, g_physics->getPhysicsInsertionCallback());
+}
 
 // PhysX allows one foundation in a process, and it lives as long as the process.
 PxPhysics* physics() {
@@ -49,6 +71,7 @@ PxPhysics* physics() {
         if (!foundation) return;
         g_physics = PxCreatePhysics(PX_PHYSICS_VERSION, *foundation, PxTolerancesScale());
         if (g_physics) PxInitExtensions(*g_physics, nullptr);
+        if (g_physics) g_cylinder = make_cylinder();
     });
     return g_physics;
 }
@@ -404,7 +427,7 @@ void vp_set_velocity(vp_scene* s, int32_t handle, const float linear[3], const f
     body->setAngularVelocity(vec(angular));
 }
 
-void vp_set_sleep(vp_scene* s, int32_t handle, uint32_t asleep, float time_left) {
+void vp_set_sleep(vp_scene* s, int32_t handle, uint32_t asleep, float time_left, uint32_t report) {
     Body& b = s->bodies[size_t(handle)];
     if (b.motion != VP_DYNAMIC) return;
     PxRigidDynamic* body = static_cast<PxRigidDynamic*>(b.actor);
@@ -412,7 +435,9 @@ void vp_set_sleep(vp_scene* s, int32_t handle, uint32_t asleep, float time_left)
         body->putToSleep();
     else
         body->setWakeCounter(time_left);
-    b.was_asleep = asleep != 0;
+    // A sleeping body is left out of what a step reports. When the caller's own record does not
+    // yet say that it sleeps, it is reported once, so that it comes to say so.
+    b.was_asleep = asleep != 0 && report == 0;
 }
 
 void vp_set_target(vp_scene* s, int32_t handle, const vp_pose* pose) {
@@ -603,12 +628,19 @@ uint32_t vp_breaks(vp_scene* s, const uint64_t** keys) {
 
 namespace {
 
-// What a query passes through: triggers and the one entity it is told to ignore.
+// What a query passes through: triggers, the one entity it is told to ignore, and, when asked,
+// every shape made of triangles or every shape that is not.
 struct Skip final : PxQueryFilterCallback {
     uint64_t ignore = 0;
     PxQueryHitType::Enum kind = PxQueryHitType::eBLOCK;
+    enum { ANY, TRIANGLES, SOLIDS } only = ANY;
     PxQueryHitType::Enum preFilter(const PxFilterData&, const PxShape* shape, const PxRigidActor* actor, PxHitFlags&) override {
         if ((shape->getFlags() & PxShapeFlag::eTRIGGER_SHAPE) || (ignore && key_of(actor) == ignore)) return PxQueryHitType::eNONE;
+        if (only != ANY) {
+            const PxGeometryType::Enum type = shape->getGeometry().getType();
+            const bool triangles = type == PxGeometryType::eTRIANGLEMESH || type == PxGeometryType::eHEIGHTFIELD;
+            if (triangles != (only == TRIANGLES)) return PxQueryHitType::eNONE;
+        }
         return kind;
     }
     PxQueryHitType::Enum postFilter(const PxFilterData&, const PxQueryHit&, const PxShape*, const PxRigidActor*) override {
@@ -617,6 +649,24 @@ struct Skip final : PxQueryFilterCallback {
 };
 
 const PxQueryFlags EVERYTHING = PxQueryFlag::eSTATIC | PxQueryFlag::eDYNAMIC | PxQueryFlag::ePREFILTER;
+
+// The normal of a hit of the prism on triangles. The prism cannot tell a direction finer than its
+// sides, and now and then reports one of them in place of the road's: within that angle the
+// triangle's own normal is the right one.
+PxVec3 road_normal(const PxSweepHit& hit) {
+    if (hit.distance <= 0.0f) return hit.normal;
+    const PxTransform pose = PxShapeExt::getGlobalPose(*hit.shape, *hit.actor);
+    const PxGeometry& geometry = hit.shape->getGeometry();
+    PxTriangle triangle;
+    if (geometry.getType() == PxGeometryType::eTRIANGLEMESH)
+        PxMeshQuery::getTriangle(static_cast<const PxTriangleMeshGeometry&>(geometry), pose, hit.faceIndex, triangle);
+    else
+        PxMeshQuery::getTriangle(static_cast<const PxHeightFieldGeometry&>(geometry), pose, hit.faceIndex, triangle);
+    PxVec3 normal;
+    triangle.normal(normal);
+    if (normal.dot(hit.normal) < 0.0f) normal = -normal;
+    return normal.dot(hit.normal) > PxCos(PxTwoPi / float(SIDES)) ? normal : hit.normal;
+}
 
 // Keeps the touching hit with the smallest key among those at the same distance.
 template <class Hit>
@@ -807,11 +857,29 @@ void vp_cast_wheel(vp_scene* s, const vp_wheel_cast* cast, vp_ground* out) {
         } else {
             // PhysX's own cylinder (axis along x), with the edges rounded as Jolt rounds them.
             const float round = 0.1f * PxMin(cast->radius, cast->half_width);
-            const PxConvexCoreGeometry geometry(
+            const PxConvexCoreGeometry cylinder(
                 PxConvexCore::Cylinder(2.0f * (cast->half_width - round), cast->radius - round), round);
-            s->scene->sweep(geometry, pose, along, cast->length, hits, flags, data, &skip);
+            skip.only = Skip::SOLIDS;
+            s->scene->sweep(cylinder, pose, along, cast->length, hits, flags, data, &skip);
         }
         for (PxU32 i = 0; i < hits.getNbTouches(); ++i) consider(hits.getTouch(i));
+        // Against triangles that cylinder finds the ground only now and then, so a prism is swept.
+        if (cast->kind == VP_CAST_CYLINDER && g_cylinder) {
+            PxSweepBufferN<32> on_triangles;
+            const PxConvexMeshGeometry prism(g_cylinder, PxMeshScale(PxVec3(cast->half_width, cast->radius, cast->radius)));
+            skip.only = Skip::TRIANGLES;
+            s->scene->sweep(prism, pose, along, cast->length, on_triangles, flags, data, &skip);
+            for (PxU32 i = 0; i < on_triangles.getNbTouches(); ++i) {
+                PxSweepHit hit = on_triangles.getTouch(i);
+                hit.normal = road_normal(hit);
+                // Lying flat, the prism touches along a line, and PhysX picks any point of it: a
+                // force there would twist a two-wheeler to one side. The tyre's middle is meant.
+                const PxVec3 axle = pose.q.getBasisVector0();
+                if (hit.distance > 0.0f && PxAbs(hit.normal.dot(axle)) < PxSin(PxTwoPi / 360.0f))
+                    hit.position -= axle * (hit.position - from).dot(axle);
+                consider(hit);
+            }
+        }
     }
     if (!kept_actor) return;
     out->key = key_of(kept_actor);

@@ -112,7 +112,12 @@ pub(crate) struct Cache {
 
 impl Cache {
     pub fn new() -> Self {
-        Cache { areas: BTreeMap::new(), bodies: BTreeMap::new(), joints: BTreeMap::new(), characters: Default::default() }
+        Cache {
+            areas: BTreeMap::new(),
+            bodies: BTreeMap::new(),
+            joints: BTreeMap::new(),
+            characters: Default::default(),
+        }
     }
 
     fn remove_joint(&mut self, id: StableId) {
@@ -182,8 +187,7 @@ fn inside(centre: [f64; 3], radius: f64, at: [f64; 3]) -> bool {
 
 impl Places {
     pub(crate) fn read(world: &mut World) -> Result<Self> {
-        let mut places =
-            Places { areas: Vec::new(), follow: BTreeMap::new(), gravity: GRAVITY, local: Vec::new() };
+        let mut places = Places { areas: Vec::new(), follow: BTreeMap::new(), gravity: GRAVITY, local: Vec::new() };
         let mut areas: Vec<(StableId, [f64; 3], PhysicsArea)> = Vec::new();
         world.query::<(StableId, &Transform, &PhysicsArea)>()?.for_each_page(|(ids, at, area)| {
             areas.extend(ids.iter().zip(at.iter().zip(area)).map(|(&id, (t, a))| (id, t.position, *a)));
@@ -330,7 +334,12 @@ fn wanted(world: &mut World) -> Result<Vec<Wanted>> {
             return Err(wrong("physics.mesh_moves", w.id, message, "remove its RigidBody, or use a box or a hull"));
         }
         let finite = w.held.position.iter().all(|x| x.is_finite())
-            && w.held.rotation.iter().chain(&w.held.velocity.linear).chain(&w.held.velocity.angular).all(|x| x.is_finite());
+            && w.held
+                .rotation
+                .iter()
+                .chain(&w.held.velocity.linear)
+                .chain(&w.held.velocity.angular)
+                .all(|x| x.is_finite());
         if !finite {
             let message = "its place or speed is not a number".into();
             return Err(wrong("physics.not_finite", w.id, message, "set its Transform and Velocity to real numbers"));
@@ -497,9 +506,9 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
                     next.next();
                 }
                 let tracked = cache.areas[&area].bodies[handle as usize].as_ref().expect("in step with `bodies`");
-                next.peek().filter(|w| w.id == id).is_none_or(|w| {
-                    w.make != tracked.make || places.area_of(w.held.position) != area
-                })
+                next.peek()
+                    .filter(|w| w.id == id)
+                    .is_none_or(|w| w.make != tracked.make || places.area_of(w.held.position) != area)
             })
             .map(|(&id, _)| id)
             .collect()
@@ -537,7 +546,7 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
                 area.scene.set_velocity(handle, w.held.velocity.linear, w.held.velocity.angular);
             }
             if was.sleep != w.held.sleep {
-                area.scene.set_sleep(handle, w.held.sleep.asleep, w.held.sleep.time_left);
+                area.scene.set_sleep(handle, w.held.sleep.asleep, w.held.sleep.time_left, false);
             }
             continue;
         }
@@ -563,7 +572,7 @@ pub(crate) fn sync(world: &mut World, cache: &mut Cache) -> Result<Places> {
         let tracked = area.bodies[handle as usize].as_ref().expect("just added");
         if tracked.make.body.is_some_and(|b| !b.kinematic) {
             let sleep = tracked.held.sleep;
-            area.scene.set_sleep(handle, sleep.asleep, sleep.time_left);
+            area.scene.set_sleep(handle, sleep.asleep, sleep.time_left, false);
         }
     }
 
@@ -675,7 +684,9 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
             second
         };
         let moves = |handle: i32| {
-            cache.areas[&area].bodies[handle as usize].as_ref().is_some_and(|t| t.make.body.is_some_and(|b| !b.kinematic))
+            cache.areas[&area].bodies[handle as usize]
+                .as_ref()
+                .is_some_and(|t| t.make.body.is_some_and(|b| !b.kinematic))
         };
         if !moves(first) && (second < 0 || !moves(second)) {
             let message = "a joint needs at least one moving body".into();
@@ -688,11 +699,8 @@ fn joints(world: &mut World, cache: &mut Cache) -> Result<()> {
         let turn = frame.to_array();
         let other_turn = (Quat::from_array(joint.rest_turn).conjugate() * frame).to_array();
         let at_second = WorldPos::new(joint.anchor_second[0], joint.anchor_second[1], joint.anchor_second[2]);
-        let second_position = if second < 0 {
-            at_second.to_local(scene.origin)
-        } else {
-            joint.anchor_second.map(|x| x as f32)
-        };
+        let second_position =
+            if second < 0 { at_second.to_local(scene.origin) } else { joint.anchor_second.map(|x| x as f32) };
         let mut out = ffi::Joint {
             key: id.get(),
             kind: ffi::FIXED,

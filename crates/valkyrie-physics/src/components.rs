@@ -284,7 +284,14 @@ pub struct Character {
 
 impl Default for Character {
     fn default() -> Self {
-        Character { radius: 0.3, half_height: 0.6, step_height: 0.3, slope_limit: 0.79, up: [0.0, 1.0, 0.0], gravity: 9.81 }
+        Character {
+            radius: 0.3,
+            half_height: 0.6,
+            step_height: 0.3,
+            slope_limit: 0.79,
+            up: [0.0, 1.0, 0.0],
+            gravity: 9.81,
+        }
     }
 }
 

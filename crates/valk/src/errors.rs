@@ -108,4 +108,9 @@ pub const ERRORS: &[(&str, &str, &str, &str)] = &[
     ("scene.unknown_prefab", "A prefab file is not there.", "A moved prefab", "Put it in the scene's folder."),
     ("scene.upgrade_first", "A prefab holds old data that must be rewritten first.", "Applying to an old prefab", "Upgrade and save the prefab."),
     ("scene.wrong_type", "A value in a scene does not fit the field.", "Text for a number", "Give the field's type."),
+    ("vehicle.bad_input", "A VehicleInput value is out of its range.", "`throttle` 2", "throttle, brake, handbrake and clutch are 0 to 1; steer and the tracks -1 to 1."),
+    ("vehicle.bad_setup", "A vehicle names a wheel it does not have, or has a number it cannot use.", "A differential of wheel 4 on a two-wheeler", "See the fix in the message."),
+    ("vehicle.bad_wheels", "A vehicle's wheels are not numbered 0 to n-1.", "Two wheels numbered 0", "Give it 1 to 24 child wheels numbered 0, 1, 2, ..."),
+    ("vehicle.no_body", "A vehicle has no body.", "A `Vehicle` without a `RigidBody`", "Give the chassis a BoxShape or HullShape and a RigidBody."),
+    ("vehicle.no_control", "A control is used that this vehicle does not have.", "`throttle` on a tank", "See the fix in the message. `call vehicle` makes one that is ready to drive."),
 ];

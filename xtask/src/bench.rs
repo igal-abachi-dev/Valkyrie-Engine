@@ -30,9 +30,10 @@ struct Benchmark {
     seed: u64,
 }
 
-const BENCHMARKS: [Benchmark; 2] = [
+const BENCHMARKS: [Benchmark; 3] = [
     Benchmark { name: "save", package: "valkyrie-save", example: "measure", arguments: &["--bench"], seed: 1 },
     Benchmark { name: "workload", package: "valkyrie-ecs", example: "workload", arguments: &["--bench"], seed: 1 },
+    Benchmark { name: "vehicles", package: "valkyrie-vehicle", example: "traffic", arguments: &["--bench"], seed: 1 },
 ];
 
 /// One measured value over the five runs.

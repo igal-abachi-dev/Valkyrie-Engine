@@ -104,9 +104,11 @@ impl Scene {
         unsafe { ffi::vp_set_velocity(self.raw(), handle, linear.as_ptr(), angular.as_ptr()) }
     }
 
-    pub fn set_sleep(&mut self, handle: i32, asleep: bool, time_left: f32) {
+    /// `report`: the next step reports the body although it sleeps, because the World does not
+    /// say so yet.
+    pub fn set_sleep(&mut self, handle: i32, asleep: bool, time_left: f32, report: bool) {
         // SAFETY: a live handle.
-        unsafe { ffi::vp_set_sleep(self.raw(), handle, u32::from(asleep), time_left) }
+        unsafe { ffi::vp_set_sleep(self.raw(), handle, u32::from(asleep), time_left, u32::from(report)) }
     }
 
     pub fn set_weightless(&mut self, handle: i32, weightless: bool) {

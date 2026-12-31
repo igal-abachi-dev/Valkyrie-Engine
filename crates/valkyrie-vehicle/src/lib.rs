@@ -27,8 +27,8 @@ mod model;
 mod presets;
 
 pub use components::{
-    AntiRollBars, Differentials, Gearbox, LeanControl, Tracks, Vehicle, VehicleEngine, VehicleInput, VehicleState, Wheel,
-    WheelState,
+    AntiRollBars, Differentials, Gearbox, LeanControl, Tracks, Vehicle, VehicleEngine, VehicleInput, VehicleState,
+    Wheel, WheelState,
 };
 pub use design::{Design, spawn};
 

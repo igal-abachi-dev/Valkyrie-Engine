@@ -2,6 +2,129 @@
 
 # Components of the playground
 
+## AntiRollBars
+
+Bars that hold two wheels of an axle level.  ``` use valkyrie_vehicle::AntiRollBars;  assert_eq!(AntiRollBars::default().count, 0); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `count` | U32 | 1 | 0.0 to 4.0 | How many are used. |
+| `left` | Array(I32, 4) | 1 |  | The left wheel's number. |
+| `right` | Array(I32, 4) | 1 |  | The right wheel's number. |
+| `stiffness` | Array(F32, 4) | N/m | 0.0 to  | Force per metre of difference between the two. |
+
+## BallJoint
+
+The joint turns every way, like a shoulder or a rope link. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `cone` | F32 | rad | 0.0 to 3.14 | How far the second body may swing from the axis; 0 swings freely. |
+
+## BoxShape
+
+A solid box. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `half` | Array(F32, 3) | m | 0.001 to  | Half the width, height and depth. |
+| `offset` | Array(F32, 3) | m |  | From the entity's position to the centre of the box. |
+
+## CapsuleShape
+
+An upright cylinder with round ends. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `radius` | F32 | m | 0.001 to  | Of the cylinder and its round ends. |
+| `half_height` | F32 | m | 0.001 to  | Half the length of the cylinder, without the ends. |
+| `offset` | Array(F32, 3) | m |  | From the entity's position to the centre. |
+
+## Character
+
+A person or creature that walks: a capsule that slides along walls, climbs low steps and stands on moving things. Its `Transform` is the middle of the capsule. It is not a `RigidBody` and has no shape component. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `radius` | F32 | m | 0.05 to  | Of the capsule. |
+| `half_height` | F32 | m | 0.001 to  | Half the length of the capsule's cylinder, without the round ends. |
+| `step_height` | F32 | m | 0.0 to  | Ledges up to this height are walked onto. |
+| `slope_limit` | F32 | rad | 0.0 to 1.57 | Ground steeper than this is not walked up. |
+| `up` | Array(F32, 3) | 1 |  | Which way is up for it. |
+| `gravity` | F32 | m/s2 |  | Its own gravity, against `up`. |
+
+## CharacterControl
+
+What a character is asked to do. Game code and agents write it. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `walk` | Array(F32, 3) | m/s |  | Where to walk, along the ground. Its part along `up` is ignored. |
+| `jump` | F32 | m/s | 0.0 to  | Set above 0 to jump at that speed. Cleared once the character has left the ground. |
+
+## CharacterState
+
+What a character is doing. Physics writes it. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `rise` | F32 | m/s |  | Speed along `up`: above 0 rising, below 0 falling. |
+| `grounded` | Bool |  |  | Standing on something. |
+| `ceiling` | Bool |  |  | Its head is against something. |
+| `wall` | Bool |  |  | Its side is against something. |
+| `standing_on` | Id |  |  | What it stands on. |
+
+## CollisionLayers
+
+Which other shapes a shape touches. Without it, it is in layer 0 and touches every layer. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `layer` | U32 | 1 | 0.0 to 31.0 | The layer this shape is in, 0 to 31. |
+| `ignores` | U32 | 1 |  | One bit for each layer this shape passes through: bit 3 is layer 3. |
+
+## Differentials
+
+How engine torque reaches the wheels: up to four differentials.  ``` use valkyrie_vehicle::Differentials;  assert_eq!(Differentials::default().count, 0); // nothing is driven ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `count` | U32 | 1 | 0.0 to 4.0 | How many are used. |
+| `left` | Array(I32, 4) | 1 |  | The left wheel's number; -1 for none. |
+| `right` | Array(I32, 4) | 1 |  | The right wheel's number; -1 for none. |
+| `ratio` | Array(F32, 4) | 1 |  | Final drive ratio. |
+| `split` | Array(F32, 4) | 1 |  | Part of the torque that goes to the right wheel, 0 to 1. |
+| `limited_slip` | Array(F32, 4) | 1 |  | Fastest wheel over slowest at which all torque goes to the slower one; very large for an open differential. |
+| `torque_ratio` | Array(F32, 4) | 1 |  | This differential's part of the engine's torque, 0 to 1. |
+| `centre_limited_slip` | F32 | 1 |  | The same limit between the differentials. |
+
+## DistanceJoint
+
+The two anchors stay within a distance of each other, like a chain that may hang slack. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `min` | F32 | m | 0.0 to  | Smallest distance. |
+| `max` | F32 | m | 0.0 to  | Largest distance. |
+
+## Gearbox
+
+The gearbox and clutch.  ``` use valkyrie_vehicle::Gearbox;  assert!(Gearbox::default().automatic); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `automatic` | Bool |  |  | Shifts by itself. Otherwise `VehicleInput.gear` and `.clutch` choose. |
+| `forward` | Array(F32, 8) | 1 |  | Ratios of the forward gears, first first. |
+| `forward_gears` | U32 | 1 | 0.0 to 8.0 | How many forward gears there are. |
+| `reverse` | Array(F32, 4) | 1 |  | Ratios of the reverse gears, negative. |
+| `reverse_gears` | U32 | 1 | 0.0 to 4.0 | How many reverse gears there are; 0 means it cannot reverse. |
+| `switch_time` | F32 | s | 0.0 to  | How long a shift takes. |
+| `clutch_release_time` | F32 | s | 0.001 to  | How long the clutch takes to close after a shift. |
+| `switch_latency` | F32 | s | 0.0 to  | The least time between two shifts. |
+| `shift_up_rpm` | F32 | rev/min |  | Shifts up above this engine speed. |
+| `shift_down_rpm` | F32 | rev/min |  | Shifts down below this engine speed. |
+| `clutch_strength` | F32 | 1 | 0.0 to  | How hard the clutch pulls engine and wheels together. |
+
 ## GlobalTransform
 
 The place in the world, computed by [`propagate`] from [`Transform`] and [`Parent`]. Never write it, and it is not saved in scenes. Version 1.
@@ -12,6 +135,15 @@ The place in the world, computed by [`propagate`] from [`Transform`] and [`Paren
 | `rotation` | Array(F32, 4) | 1 |  | A unit quaternion: x, y, z, w. |
 | `scale` | Array(F32, 3) | 1 |  | Size along each axis. |
 
+## GravityArea
+
+The gravity of the world, or of a part of it. Without any, gravity is 9.81 m/s2 downward. An area with a radius of 0 is everywhere; the others win where they reach, the one with the smallest radius first. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `acceleration` | Array(F32, 3) | m/s2 |  | How fast a free body speeds up. |
+| `radius` | F32 | m | 0.0 to  | How far from the entity's position it reaches; 0 for everywhere. |
+
 ## Health
 
 How much harm something can take. Version 1.
@@ -20,6 +152,62 @@ How much harm something can take. Version 1.
 |---|---|---|---|---|
 | `points` | F32 | points |  | Points left. |
 
+## HeightFieldShape
+
+Ground as heights on a grid, for the fixed world only. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `columns` | U32 | 1 | 2.0 to  | Points along x, at least 2. |
+| `rows` | U32 | 1 | 2.0 to  | Points along z, at least 2. |
+| `spacing` | F32 | m | 0.001 to  | From one point to the next, along x and along z. |
+| `heights` | List(F32) | m |  | `columns * rows` heights, row by row along z, starting at the entity's position. |
+
+## HingeJoint
+
+The joint turns around its axis, like a door or a wheel. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `lower` | F32 | rad |  | Smallest angle. Equal to or above `upper`, the hinge turns freely. |
+| `upper` | F32 | rad |  | Largest angle. |
+| `motor_speed` | F32 | rad/s |  | Speed a motor drives it at. |
+| `motor_torque` | F32 | N*m | 0.0 to  | Strength of the motor; 0 for no motor. |
+
+## HullShape
+
+The smallest solid without dents that holds a set of points. At most 255 corners remain. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `points` | List(Array(F32, 3)) | m |  | The points, from the entity's position. At least 4 that do not lie in one plane. |
+
+## Impulse
+
+A push applied once, at the next step, then cleared. Set it to kick something, or add to it to sum several pushes. It wakes the body. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `linear` | Array(F32, 3) | N*s |  | Change of momentum through the centre of mass. |
+| `angular` | Array(F32, 3) | N*m*s |  | Change of turning momentum about the centre of mass. |
+
+## Joint
+
+Holds two bodies together. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `first` | Id |  |  | The first body. |
+| `second` | Id |  |  | The second body; none fixes the first to the world. |
+| `anchor_first` | Array(F32, 3) | m |  | Where the joint is on the first body. |
+| `anchor_second` | Array(F64, 3) | m |  | Where it is on the second body, or in the world when there is none. |
+| `rest_turn` | Array(F32, 4) | 1 | -1.0 to 1.0 | How the second body is turned against the first when the joint is at rest. |
+| `axis` | Array(F32, 3) | 1 |  | The axis of a hinge or a slider, on the first body. |
+| `break_force` | F32 | N | 0.0 to  | Pull that breaks it; 0 never breaks. |
+| `break_torque` | F32 | N*m | 0.0 to  | Twist that breaks it; 0 never breaks. |
+| `no_contact` | Bool |  |  | The two bodies pass through each other. They touch unless this is set. |
+| `broken` | Bool |  |  | Set by physics when it has broken. Clear it to mend it. |
+
 ## Lamp
 
 A light. Version 1.
@@ -27,6 +215,37 @@ A light. Version 1.
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
 | `watts` | F32 | W | 0.0 to 1000.0 | Power drawn. |
+
+## LeanControl
+
+How a motorcycle keeps its balance and leans into turns.  ``` use valkyrie_vehicle::LeanControl;  assert!(LeanControl::default().max_lean > 0.0); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `max_lean` | F32 | rad | 0.0 to  | The furthest it leans. |
+| `spring` | F32 | 1 | 0.0 to  | Pull towards the wanted lean. |
+| `damping` | F32 | 1 | 0.0 to  | Damping of that pull. |
+| `integration` | F32 | 1 | 0.0 to  | Correction of a lasting error. |
+| `integration_decay` | F32 | 1/s | 0.0 to  | How fast that correction is forgotten in the air. |
+| `smoothing` | F32 | 1 | 0.0 to 1.0 | Smoothing of the wanted lean, 0 to 1. |
+
+## MassProperties
+
+Where the weight of a body sits and how hard it is to turn, when its shape alone does not say: a car is heavy low down. Only with a `RigidBody`. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `centre` | Array(F32, 3) | m |  | The centre of mass, from the entity's position, before it is turned. |
+| `inertia` | Array(F32, 3) | kg*m2 | 0.0 to  | Resistance to turning about each of the body's own axes; all three above 0. |
+
+## MeshShape
+
+A surface of triangles, for the fixed world only: an entity with it cannot have a [`RigidBody`]. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `points` | List(Array(F32, 3)) | m |  | The corners, from the entity's position. |
+| `triangles` | List(U32) | 1 |  | Three indices into `points` for each triangle. Seen from the solid side they turn left. |
 
 ## Name
 
@@ -44,6 +263,15 @@ The entity this one hangs on. Version 1.
 |---|---|---|---|---|
 | `entity` | Id |  |  | The parent's ID. |
 
+## PhysicsArea
+
+A part of the world far from the rest, simulated on its own around its own centre, so that positions stay exact there. Bodies of different areas do not touch. A small game needs none. The entity's position is the area's centre. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `radius` | F32 | m | 0.0 to  | How far the area reaches; 0 is the area that holds everything outside the others. |
+| `follow` | Id |  |  | The area's centre of precision moves with this entity, such as the player. |
+
 ## Poison
 
 Loses health over time. Version 1.
@@ -51,6 +279,73 @@ Loses health over time. Version 1.
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
 | `per_second` | F32 | points/s | 0.0 to  | Points lost each second. |
+
+## RigidBody
+
+Makes a shape move: it falls, is pushed and pushes. A moving body has no `Parent`. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `mass` | F32 | kg | 0.0 to  | Mass. 0 works it out from the size of the shape and the density. |
+| `density` | F32 | kg/m3 | 0.001 to  | Used when `mass` is 0. |
+| `kinematic` | Bool |  |  | Moved by its `Transform` alone: it pushes other bodies and nothing pushes it. |
+| `linear_damping` | F32 | 1/s | 0.0 to  | How fast movement dies down. |
+| `angular_damping` | F32 | 1/s | 0.0 to  | How fast turning dies down. |
+| `weightless` | Bool |  |  | Gravity does not act on it. |
+| `always_awake` | Bool |  |  | It never goes to sleep, so it costs the same when it lies still. |
+
+## Sleep
+
+Whether a body is at rest. Physics keeps it, so that a scene built again goes on the same. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `asleep` | Bool |  |  | At rest: not simulated until something touches it. |
+| `time_left` | F32 | s | 0.0 to  | Time of stillness left before it may fall asleep. |
+
+## SliderJoint
+
+The joint slides along its axis. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `lower` | F32 | m |  | Smallest way along the axis. Equal to or above `upper`, it slides freely. |
+| `upper` | F32 | m |  | Largest way along the axis. |
+| `motor_speed` | F32 | m/s |  | Speed a motor drives it at. |
+| `motor_force` | F32 | N | 0.0 to  | Strength of the motor; 0 for no motor. |
+
+## SphereShape
+
+A ball. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `radius` | F32 | m | 0.001 to  | From the centre to the surface. |
+| `offset` | Array(F32, 3) | m |  | From the entity's position to the centre. |
+
+## Surface
+
+What a shape's surface is like. Without it: friction 0.6, bounce 0.1. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `friction` | F32 | 1 | 0.0 to  | Grip: 0 slides like ice, 1 and above grips like rubber. |
+| `restitution` | F32 | 1 | 0.0 to 1.0 | Bounce: 0 stops dead, 1 comes back as fast as it arrived. |
+
+## Tracks
+
+The two tracks of a tracked vehicle: left first.  ``` use valkyrie_vehicle::Tracks;  assert_eq!(Tracks::default().count, [0, 0]); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `inertia` | Array(F32, 2) | kg*m2 | 0.001 to  | Resistance of a track to changing speed. |
+| `angular_damping` | Array(F32, 2) | 1/s | 0.0 to  | How fast a track slows by itself. |
+| `brake_torque` | Array(F32, 2) | N*m | 0.0 to  | The most braking torque. |
+| `ratio` | Array(F32, 2) | 1 |  | Gear ratio between the gearbox and the driven wheel. |
+| `driven_wheel` | Array(U32, 2) | 1 |  | The number of the driven wheel. |
+| `count` | Array(U32, 2) | 1 | 0.0 to 12.0 | How many wheels each track has. |
+| `left` | Array(U32, 12) | 1 |  | The numbers of the left track's wheels. |
+| `right` | Array(U32, 12) | 1 |  | The numbers of the right track's wheels. |
 
 ## Transform
 
@@ -62,13 +357,87 @@ Place, turn and size, relative to the parent, or to the world without one. Versi
 | `rotation` | Array(F32, 4) | 1 | -1.0 to 1.0 | A unit quaternion: x, y, z, w. |
 | `scale` | Array(F32, 3) | 1 |  | Size along each axis. |
 
-## Velocity
+## Trigger
 
-Moves in a straight line. Version 1.
+The shape is not solid; it reports what enters and leaves it. Boxes, spheres, capsules and hulls only. Version 1.
 
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
-| `linear` | Array(F32, 3) | m/s |  | Movement along x, y and z. |
+
+## Vehicle
+
+What kind of vehicle an entity is. The chassis also needs a `Transform`, a box or hull shape and a dynamic `RigidBody`; its wheels are child entities with a [`Wheel`].  Axes: y up, z forward, so a vehicle's right is -x.  ``` use valkyrie_vehicle::Vehicle;  assert_eq!(Vehicle::default().grip, 1.0); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `kind` | U8 | 1 | 0.0 to 2.0 | 0: wheeled. 1: motorcycle. 2: tracked. |
+| `cast` | U8 | 1 | 0.0 to 2.0 | How wheels find the ground. 0: ray. 1: sphere. 2: cylinder. |
+| `cast_radius` | F32 | m | 0.0 to  | Radius of the sphere when `cast` is 1. |
+| `max_pitch_roll` | F32 | rad | 0.0 to  | Pitch and roll beyond this are pushed back; 3.15 or more turns it off. |
+| `grip` | F32 | 1 | 0.0 to  | Multiplies what the tyres can give: 1 is the tyre's own curve. |
+| `ground_friction` | Bool |  |  | Whether the ground's friction counts, as the geometric mean with the tyre's. |
+| `own_gravity` | Array(F32, 3) | m/s^2 |  | Gravity of its own, for loops, walls and small planets; all zero for the world's. |
+| `check_ground_every` | U32 | ticks | 0.0 to  | Looks for the ground every this many ticks and predicts in between, to save time in crowds; 1 looks every tick. |
+
+## VehicleEngine
+
+The engine of a vehicle.  ``` use valkyrie_vehicle::VehicleEngine;  assert!(VehicleEngine::default().max_rpm > VehicleEngine::default().min_rpm); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `max_torque` | F32 | N*m | 0.0 to  | The most torque it gives. |
+| `min_rpm` | F32 | rev/min | 0.0 to  | Idle speed. |
+| `max_rpm` | F32 | rev/min | 0.0 to  | The limiter. |
+| `inertia` | F32 | kg*m2 | 0.001 to  | Resistance of the engine to changing speed. |
+| `angular_damping` | F32 | 1/s | 0.0 to  | How fast it slows by itself. |
+| `torque` | Array(Array(F32, 2), 4) | 1 |  | Torque curve: pairs of speed as a part of `max_rpm` and torque as a part of `max_torque`, in rising order of speed. |
+| `torque_points` | U32 | 1 | 0.0 to 4.0 | How many of the pairs are used. |
+
+## VehicleInput
+
+What the driver asks. All zero asks nothing. Anything else wakes a parked vehicle.  Throttle never means reverse and braking never selects it: `reverse` does. A control the vehicle does not have is an error.  ``` use valkyrie_vehicle::VehicleInput;  let backing_up = VehicleInput { throttle: 0.3, reverse: true, ..VehicleInput::default() }; # let _ = backing_up; ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `throttle` | F32 | 1 | 0.0 to 1.0 | The accelerator. Cars and motorcycles. |
+| `brake` | F32 | 1 | 0.0 to 1.0 | The brake. All vehicles. |
+| `reverse` | Bool |  |  | Drives backwards. Needs a reverse gear. |
+| `steer` | F32 | 1 | -1.0 to 1.0 | Right is positive. Cars and motorcycles. |
+| `handbrake` | F32 | 1 | 0.0 to 1.0 | The handbrake. A vehicle without one on any wheel refuses it; a tracked vehicle brakes. |
+| `left_track` | F32 | 1 | -1.0 to 1.0 | Drive of the left track, backwards when negative. Tracked vehicles. Opposite signs turn on the spot; both zero is no drive. |
+| `right_track` | F32 | 1 | -1.0 to 1.0 | Drive of the right track. |
+| `gear` | I32 | 1 |  | The gear of a manual gearbox: -1 reverse, 0 neutral. |
+| `clutch` | F32 | 1 | 0.0 to 1.0 | How far the clutch of a manual gearbox is engaged. |
+
+## VehicleState
+
+Engine, gearbox and balance of a vehicle as they run. The engine writes it.  ``` use valkyrie_vehicle::VehicleState;  assert_eq!(VehicleState::default().gear, 0); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `rpm` | F32 | rev/min |  | Engine speed. |
+| `gear` | I32 | 1 |  | The gear: -1 reverse, 0 neutral. |
+| `clutch` | F32 | 1 |  | How far the clutch is engaged, 0 to 1. |
+| `switch_left` | F32 | s |  | Time left of a shift. |
+| `release_left` | F32 | s |  | Time left until the clutch has closed. |
+| `latency_left` | F32 | s |  | Time left until it may shift again. |
+| `steps` | U32 | 1 |  | Ticks driven. |
+| `previous_dt` | F32 | s |  | Length of the last tick. |
+| `track_velocity` | Array(F32, 2) | rad/s |  | Speed of each track. |
+| `target_lean` | Array(F32, 3) | 1 |  | The way up a motorcycle leans towards. |
+| `lean_integral` | F32 | 1 |  | The lasting lean error added up. |
+| `lean_applied` | F32 | 1 |  | The balancing push already given in this tick. |
+| `wheels_on_ground` | U32 | 1 |  | How many wheels touch the ground. |
+| `still` | U32 | 1 |  | Ticks it has stood still with nothing asked of it; after 60 it is put to sleep. |
+
+## Velocity
+
+How something moves. For a body, physics writes it after each step; write it to set the body going. A game may move things without a `RigidBody` by it too. Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `linear` | Array(F32, 3) | m/s |  | Of the centre of mass. |
+| `angular` | Array(F32, 3) | rad/s |  | Around each axis. |
 
 ## Wander
 
@@ -77,3 +446,60 @@ Changes its own velocity by chance. Version 1.
 | Field | Type | Units | Range | About |
 |---|---|---|---|---|
 | `push` | F32 | m/s^2 | 0.0 to  | The most the speed along x and z changes in one second. |
+
+## Wheel
+
+One wheel, on a child entity of the vehicle. Its `Transform` is written each tick to show where the wheel is.  ``` use valkyrie_vehicle::Wheel;  assert_eq!(Wheel::default().suspension_direction, [0.0, -1.0, 0.0]); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `number` | U32 | 1 |  to 23.0 | Its number in the vehicle, from 0 without gaps. Differentials and tracks name it. |
+| `position` | Array(F32, 3) | m |  | Where the suspension is fixed, from the chassis entity's position. |
+| `suspension_direction` | Array(F32, 3) | 1 |  | Which way the suspension stretches, length 1. |
+| `steering_axis` | Array(F32, 3) | 1 |  | What it steers about, length 1. |
+| `radius` | F32 | m | 0.01 to  | Radius of the tyre. |
+| `width` | F32 | m | 0.01 to  | Width of the tyre. |
+| `suspension_min` | F32 | m | 0.0 to  | Shortest the suspension gets. |
+| `suspension_max` | F32 | m | 0.0 to  | Longest the suspension gets. |
+| `preload` | F32 | m | 0.0 to  | How far the spring is compressed at its longest. |
+| `spring_mode` | U8 | 1 |  to 1.0 | 0: `spring` is a frequency in Hz and `damper` a damping ratio. 1: stiffness in N/m and damping in N*s/m. |
+| `spring` | F32 | Hz or N/m | 0.0 to  | The spring, as `spring_mode` says. |
+| `damper` | F32 | 1 or N*s/m | 0.0 to  | The damper, as `spring_mode` says. |
+| `inertia` | F32 | kg*m2 | 0.001 to  | Resistance of the wheel to changing speed. |
+| `angular_damping` | F32 | 1/s | 0.0 to  | How fast it slows by itself. |
+| `max_steer` | F32 | rad | 0.0 to  | The furthest it steers; 0 for a wheel that does not. |
+| `brake_torque` | F32 | N*m | 0.0 to  | Torque of the brake at `VehicleInput.brake` 1. |
+| `handbrake_torque` | F32 | N*m | 0.0 to  | Torque of the handbrake at 1; 0 for a wheel without one. |
+| `longitudinal` | Array(Array(F32, 2), 4) | 1 |  | Forward friction against slip ratio: pairs in rising order of slip. |
+| `longitudinal_points` | U32 | 1 | 0.0 to 4.0 | How many pairs of `longitudinal` are used. |
+| `lateral` | Array(Array(F32, 2), 4) | 1 |  | Sideways friction against slip angle in degrees. |
+| `lateral_points` | U32 | 1 | 0.0 to 4.0 | How many pairs of `lateral` are used. |
+| `track_longitudinal` | F32 | 1 | 0.0 to  | Forward friction of a wheel in a track. |
+| `track_lateral` | F32 | 1 | 0.0 to  | Sideways friction of a wheel in a track. |
+| `wheel_up` | Array(F32, 3) | 1 |  | The wheel's own up before steering; tilting it gives camber. |
+| `wheel_forward` | Array(F32, 3) | 1 |  | The wheel's own forward before steering; turning it gives toe. |
+| `force_point` | Array(F32, 3) | m |  | Where suspension and tyre forces act, from the chassis, when `use_force_point`. |
+| `use_force_point` | Bool |  |  | Otherwise they act where the wheel touches the ground. |
+
+## WheelState
+
+A wheel as it runs. The engine writes it.  ``` use valkyrie_vehicle::WheelState;  assert!(!WheelState::default().on_ground); ``` Version 1.
+
+| Field | Type | Units | Range | About |
+|---|---|---|---|---|
+| `angular_velocity` | F32 | rad/s |  | How fast it spins. |
+| `angle` | F32 | rad |  | How far it has turned. |
+| `steer` | F32 | rad |  | How far it is steered; positive turns left. |
+| `suspension_length` | F32 | m |  | How long the suspension is. |
+| `on_ground` | Bool |  |  | Whether it touches the ground. |
+| `ground` | Id |  |  | What it stands on. |
+| `point` | Array(F64, 3) | m |  | Where it touches. |
+| `normal` | Array(F32, 3) | 1 |  | The ground's normal there. |
+| `lateral` | Array(F32, 3) | 1 |  | The tyre's sideways direction there. |
+| `ground_friction` | F32 | 1 |  | The ground's friction. |
+| `suspension_impulse` | F32 | N*s |  | Push of the spring in the last tick. |
+| `stop_impulse` | F32 | N*s |  | Push of the suspension's end stop in the last tick. |
+| `longitudinal_impulse` | F32 | N*s |  | Push of the tyre forwards in the last tick. |
+| `lateral_impulse` | F32 | N*s |  | Push of the tyre sideways in the last tick. |
+| `longitudinal_slip` | F32 | 1 |  | Slip ratio of the tyre. |
+| `lateral_slip` | F32 | rad |  | Angle between where the wheel points and where it moves. |

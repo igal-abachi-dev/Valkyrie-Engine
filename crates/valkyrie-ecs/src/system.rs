@@ -12,7 +12,10 @@ use valkyrie_core::{Error, Result, Rng, ThreadPool, Tick};
 /// One thing a system asks the World for.
 pub(crate) enum Access {
     Query(QueryPlan),
-    Resource { index: usize, write: bool },
+    Resource {
+        index: usize,
+        write: bool,
+    },
     Stream(String),
     /// The whole World, for an exclusive system.
     Everything,

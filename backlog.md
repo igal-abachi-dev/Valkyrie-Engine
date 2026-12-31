@@ -898,10 +898,12 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | M3-09.4 | Fix the flicker at the rev limiter on hills. | Medium | M3-09.1 | To do |
 | M3-09.5 | Drive over real road meshes: seams between triangles, kerbs, slopes. Wheels must not catch on seams. | High | M3-09.1 | To do |
 | M3-09.6 | Check the agent's four reports: car turns wide, weak braking in low gear, motorcycle spins at about 30 m/s, no published figures. | Medium | M3-09.1 | To do |
+| M3-09.7 | Bring the fixed model back towards the spike's numbers without the flicker coming back: first the cars' shift points (0 to 100 km/h is 10.3 s, was 8.55 s). | Medium | M3-09.4 | To do |
 
 **Done when:**
 
-- Driving results stay within 2% of the spike's table.
+- Driving results stay within 2% of the numbers recorded in the tests. They were the spike's table until the flicker was
+  fixed (decided by the person, 31 December 2026); the lines that moved say what the spike had.
 - 200 cars take no longer than in the spike (0.84 ms on 8 threads), within the known spread.
 
 ### M3-10 Vehicle controls that cannot be misread

@@ -218,7 +218,12 @@ fn rays_and_shapes_find_the_nearest_thing_and_ties_go_to_the_smaller_id() {
     assert_eq!(hits[0].unwrap().entity, ids[1]);
     assert!((hits[0].unwrap().distance - 8.0).abs() < 1e-4);
     assert_eq!(hits[1].unwrap().entity, ids[2]);
-    let found = valkyrie_physics::overlaps(e.world(), Probe::Sphere { radius: 0.5 }, &[from, WorldPos::new(1.0, 1.0, 0.0)], u32::MAX);
+    let found = valkyrie_physics::overlaps(
+        e.world(),
+        Probe::Sphere { radius: 0.5 },
+        &[from, WorldPos::new(1.0, 1.0, 0.0)],
+        u32::MAX,
+    );
     assert_eq!(found.unwrap(), [vec![], vec![ids[1], ids[2]]]);
     let swept = valkyrie_physics::sweeps(e.world(), Probe::Sphere { radius: 0.5 }, &[ray]).unwrap();
     assert!((swept[0].unwrap().distance - 7.5).abs() < 1e-3, "{swept:?}");

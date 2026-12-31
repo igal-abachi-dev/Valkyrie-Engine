@@ -189,7 +189,13 @@ impl Transmission {
         }
         let old = self.gear;
         if self.gear == 0 || forward * (self.gear as f32) < 0.0 {
-            self.gear = if forward > 0.0 { 1 } else if forward < 0.0 { -1 } else { 0 };
+            self.gear = if forward > 0.0 {
+                1
+            } else if forward < 0.0 {
+                -1
+            } else {
+                0
+            };
         } else if self.latency_left == 0.0 {
             if can_shift_up && rpm > d.shift_up_rpm {
                 if self.gear < 0 {
@@ -291,7 +297,11 @@ impl Vehicle {
         for bar in &self.desc.anti_roll[..self.desc.n_anti_roll as usize] {
             let (l, r) = (bar.left as usize, bar.right as usize);
             let both = self.wheels[l].contact.is_some() && self.wheels[r].contact.is_some();
-            let impulse = if both { (self.wheels[r].suspension_length - self.wheels[l].suspension_length) * bar.stiffness * dt } else { 0.0 };
+            let impulse = if both {
+                (self.wheels[r].suspension_length - self.wheels[l].suspension_length) * bar.stiffness * dt
+            } else {
+                0.0
+            };
             self.wheels[l].anti_roll = -impulse;
             self.wheels[r].anti_roll = impulse;
         }
@@ -328,7 +338,8 @@ impl Vehicle {
         let lean_up = body.rotation * Vec3::Y;
         let limit = self.desc.max_pitch_roll.cos();
         let tilt_axis = up.cross(lean_up).normalize_or_zero();
-        let limited = self.desc.max_pitch_roll < std::f32::consts::PI && up.dot(lean_up) < limit && tilt_axis != Vec3::ZERO;
+        let limited =
+            self.desc.max_pitch_roll < std::f32::consts::PI && up.dot(lean_up) < limit && tilt_axis != Vec3::ZERO;
         let mut tilt_impulse = 0.0f32;
 
         for _ in 0..ITERATIONS {
@@ -425,7 +436,8 @@ impl Vehicle {
 
         let along = |d: &WheelDesc| (Vec3::from(d.position) + Vec3::from(d.suspension_direction) * d.suspension_max).z;
         let wheels = &self.desc.wheels[..self.wheels.len()];
-        let wheelbase = wheels.iter().map(along).fold(f32::MIN, f32::max) - wheels.iter().map(along).fold(f32::MAX, f32::min);
+        let wheelbase =
+            wheels.iter().map(along).fold(f32::MIN, f32::max) - wheels.iter().map(along).fold(f32::MAX, f32::min);
         let factor = wheelbase * lean.max_lean.tan() * gravity.length();
         let speed = body.velocity.dot(forward);
         let speed_squared = speed * speed;
@@ -487,9 +499,17 @@ impl Vehicle {
             let (right, wheel_forward) = (body.rotation * right, body.rotation * wheel_forward);
 
             let (probe, length, offset) = match cast {
-                CAST_SPHERE => (Probe::Sphere { radius: cast_radius }, d.suspension_max + d.radius - cast_radius, cast_radius - d.radius),
+                CAST_SPHERE => (
+                    Probe::Sphere { radius: cast_radius },
+                    d.suspension_max + d.radius - cast_radius,
+                    cast_radius - d.radius,
+                ),
                 CAST_CYLINDER => (
-                    Probe::Cylinder { radius: d.radius, half_width: 0.5 * d.width, rotation: Quat::from_rotation_arc(Vec3::X, right) },
+                    Probe::Cylinder {
+                        radius: d.radius,
+                        half_width: 0.5 * d.width,
+                        rotation: Quat::from_rotation_arc(Vec3::X, right),
+                    },
                     d.suspension_max,
                     0.0,
                 ),
@@ -561,10 +581,13 @@ impl Vehicle {
                     let middle = if d.use_force_point != 0 {
                         Vec3::from(d.force_point)
                     } else {
-                        Vec3::from(d.position) + 0.5 * (d.suspension_min + d.suspension_max) * Vec3::from(d.suspension_direction)
+                        Vec3::from(d.position)
+                            + 0.5 * (d.suspension_min + d.suspension_max) * Vec3::from(d.suspension_direction)
                     };
                     let lever = middle.cross(Vec3::NEG_Y);
-                    let local = Mat3::from_quat(body.rotation).transpose() * body.inverse_inertia * Mat3::from_quat(body.rotation);
+                    let local = Mat3::from_quat(body.rotation).transpose()
+                        * body.inverse_inertia
+                        * Mat3::from_quat(body.rotation);
                     let mass = 1.0 / (body.inverse_mass + lever.dot(local * lever));
                     let omega = std::f32::consts::TAU * d.spring;
                     stiffness = mass * omega * omega;
@@ -670,7 +693,8 @@ impl Vehicle {
             let clutch_ratio = ratio * d.ratio;
             match (d.left, d.right) {
                 (l, r) if l >= 0 && r >= 0 => {
-                    let (left, right) = split(d, self.wheels[l as usize].angular_velocity, self.wheels[r as usize].angular_velocity);
+                    let (left, right) =
+                        split(d, self.wheels[l as usize].angular_velocity, self.wheels[r as usize].angular_velocity);
                     add((l as usize, clutch_ratio, share * left));
                     add((r as usize, clutch_ratio, share * right));
                 }
@@ -688,7 +712,8 @@ impl Vehicle {
             let last = size - 1;
             let (mut a, mut b) = ([0.0f32; 81], [0.0f32; 9]);
             let count = drive.len() as f32;
-            let strength = if ratio != 0.0 { self.transmission.clutch * self.desc.transmission.clutch_strength } else { 0.0 };
+            let strength =
+                if ratio != 0.0 { self.transmission.clutch * self.desc.transmission.clutch_strength } else { 0.0 };
             let engine_dt = dt / engine.inertia;
             let scale = if self.previous_dt > 0.0 { dt / self.previous_dt } else { 0.0 };
             let mut estimated = [0.0f32; 8];
@@ -738,10 +763,13 @@ impl Vehicle {
             }
         }
         if !solved {
-            self.rpm = (self.rpm + RPM_PER_RADIAN_PER_SECOND * engine_torque * dt / engine.inertia).clamp(engine.min_rpm, engine.max_rpm);
+            self.rpm = (self.rpm + RPM_PER_RADIAN_PER_SECOND * engine_torque * dt / engine.inertia)
+                .clamp(engine.min_rpm, engine.max_rpm);
         }
 
-        let slipping = drive.iter().any(|&(w, _, share)| share > 0.0 && (self.wheels[w].contact.is_none() || self.wheels[w].longitudinal_slip > 0.1));
+        let slipping = drive.iter().any(|&(w, _, share)| {
+            share > 0.0 && (self.wheels[w].contact.is_none() || self.wheels[w].longitudinal_slip > 0.1)
+        });
         let can_shift_up = !slipping && self.rpm >= old_rpm;
         self.transmission.update(&self.desc.transmission, dt, self.rpm, self.input.forward, can_shift_up);
 
@@ -814,7 +842,9 @@ impl Vehicle {
         let tracks = self.desc.tracks;
         let by_ground = self.ground_friction;
         for (w, d) in self.wheels.iter_mut().zip(&self.desc.wheels) {
-            w.angular_velocity = self.track_velocity[w.track] * self.desc.wheels[tracks[w.track].driven_wheel as usize].radius / d.radius;
+            w.angular_velocity = self.track_velocity[w.track]
+                * self.desc.wheels[tracks[w.track].driven_wheel as usize].radius
+                / d.radius;
             w.angle = (w.angle + w.angular_velocity * dt) % std::f32::consts::TAU;
             w.brake_impulse = 0.0;
             (w.friction_long, w.friction_lat) = match w.contact {
@@ -831,20 +861,26 @@ impl Vehicle {
             for (t, track) in tracks.iter().enumerate() {
                 let speed = self.track_velocity[t] * track.ratio;
                 fastest = if forward { fastest.max(speed) } else { fastest.min(speed) };
-                can_apply |= track.wheels[..track.n_wheels as usize].iter().any(|&w| self.wheels[w as usize].contact.is_some());
+                can_apply |=
+                    track.wheels[..track.n_wheels as usize].iter().any(|&w| self.wheels[w as usize].contact.is_some());
             }
             self.rpm = (fastest * ratio * RPM_PER_RADIAN_PER_SECOND).clamp(engine.min_rpm, engine.max_rpm);
         } else {
             self.rpm = (self.rpm * (1.0 - engine.angular_damping * dt).max(0.0)).clamp(engine.min_rpm, engine.max_rpm);
             let throttle = if self.desc.transmission.automatic == 0 { self.input.forward.abs() } else { 0.0 };
             let torque = throttle * engine.max_torque * engine.torque.value(self.rpm / engine.max_rpm);
-            self.rpm = (self.rpm + RPM_PER_RADIAN_PER_SECOND * torque * dt / engine.inertia).clamp(engine.min_rpm, engine.max_rpm);
+            self.rpm = (self.rpm + RPM_PER_RADIAN_PER_SECOND * torque * dt / engine.inertia)
+                .clamp(engine.min_rpm, engine.max_rpm);
         }
         let can_shift_up = self.input.left_ratio * self.input.right_ratio > 0.0 && can_apply;
         self.transmission.update(&self.desc.transmission, dt, self.rpm, self.input.forward, can_shift_up);
 
         let ratio = self.transmission.ratio(&self.desc.transmission);
-        let torque = self.transmission.clutch * ratio * self.input.forward.abs() * engine.max_torque * engine.torque.value(self.rpm / engine.max_rpm);
+        let torque = self.transmission.clutch
+            * ratio
+            * self.input.forward.abs()
+            * engine.max_torque
+            * engine.torque.value(self.rpm / engine.max_rpm);
         if torque != 0.0 {
             for (t, track) in tracks.iter().enumerate() {
                 let steer = if t == 0 { self.input.left_ratio } else { self.input.right_ratio };
@@ -873,7 +909,11 @@ impl Vehicle {
             }
             if brake > 0.0 {
                 let members = &track.wheels[..track.n_wheels as usize];
-                let radius: f32 = members.iter().filter(|&&w| self.wheels[w as usize].contact.is_some()).map(|&w| self.desc.wheels[w as usize].radius).sum();
+                let radius: f32 = members
+                    .iter()
+                    .filter(|&&w| self.wheels[w as usize].contact.is_some())
+                    .map(|&w| self.desc.wheels[w as usize].radius)
+                    .sum();
                 if radius > 0.0 {
                     for &w in members {
                         if self.wheels[w as usize].contact.is_some() {

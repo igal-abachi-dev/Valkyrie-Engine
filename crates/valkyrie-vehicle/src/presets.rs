@@ -5,7 +5,13 @@ use valkyrie_core::Vec3;
 
 /// PhysX's four-wheel-drive example car, as in spike 12.
 pub fn car() -> VehicleDesc {
-    let mut d = VehicleDesc { mass: 2014.4, inertia: [3200.0, 3414.0, 750.0], half: [0.84, 0.65, 2.47], box_centre: [0.0, 0.28, -0.224], ..Default::default() };
+    let mut d = VehicleDesc {
+        mass: 2014.4,
+        inertia: [3200.0, 3414.0, 750.0],
+        half: [0.84, 0.65, 2.47],
+        box_centre: [0.0, 0.28, -0.224],
+        ..Default::default()
+    };
     for i in 0..4 {
         let front = i < 2;
         d.wheel(WheelDesc {
@@ -26,12 +32,25 @@ pub fn car() -> VehicleDesc {
             ..Default::default()
         });
     }
-    d.engine = EngineDesc { max_torque: 500.0, min_rpm: 100.0, max_rpm: 5730.0, inertia: 1.0, angular_damping: 0.15, torque: Curve::new(&[[0.0, 1.0], [1.0, 1.0]]) };
+    d.engine = EngineDesc {
+        max_torque: 500.0,
+        min_rpm: 100.0,
+        max_rpm: 5730.0,
+        inertia: 1.0,
+        angular_damping: 0.15,
+        torque: Curve::new(&[[0.0, 1.0], [1.0, 1.0]]),
+    };
     d.transmission.gears(&[4.0, 2.0, 1.5, 1.1, 1.0], &[-4.0]);
     d.transmission.shift_up_rpm = 3724.0;
     d.transmission.shift_down_rpm = 2865.0;
     for axle in 0..2 {
-        d.differential(DifferentialDesc { left: axle * 2, right: axle * 2 + 1, ratio: 4.0, torque_ratio: 0.5, ..Default::default() });
+        d.differential(DifferentialDesc {
+            left: axle * 2,
+            right: axle * 2 + 1,
+            ratio: 4.0,
+            torque_ratio: 0.5,
+            ..Default::default()
+        });
     }
     d
 }
@@ -57,8 +76,25 @@ pub fn motorcycle() -> VehicleDesc {
     };
     let caster = 30f32.to_radians().tan();
     let fork = Vec3::new(0.0, -1.0, caster).normalize();
-    d.wheel(WheelDesc { position: [0.0, 0.03, 0.75], suspension_direction: fork.to_array(), steering_axis: (-fork).to_array(), radius: 0.31, width: 0.05, max_steer: 30f32.to_radians(), brake_torque: 500.0, ..Default::default() });
-    d.wheel(WheelDesc { position: [0.0, 0.03, -0.75], radius: 0.31, width: 0.05, spring: 2.0, max_steer: 0.0, brake_torque: 250.0, ..Default::default() });
+    d.wheel(WheelDesc {
+        position: [0.0, 0.03, 0.75],
+        suspension_direction: fork.to_array(),
+        steering_axis: (-fork).to_array(),
+        radius: 0.31,
+        width: 0.05,
+        max_steer: 30f32.to_radians(),
+        brake_torque: 500.0,
+        ..Default::default()
+    });
+    d.wheel(WheelDesc {
+        position: [0.0, 0.03, -0.75],
+        radius: 0.31,
+        width: 0.05,
+        spring: 2.0,
+        max_steer: 0.0,
+        brake_torque: 250.0,
+        ..Default::default()
+    });
     d.engine = EngineDesc { max_torque: 150.0, min_rpm: 1000.0, max_rpm: 10000.0, ..Default::default() };
     d.transmission.gears(&[2.27, 1.63, 1.3, 1.09, 0.96, 0.88], &[-4.0]);
     d.transmission.shift_down_rpm = 2000.0;

@@ -248,6 +248,9 @@ impl Reader {
     }
 }
 
+/// Every this many ticks, text and lists that no component points to are freed.
+const COLLECT_EVERY: u64 = 60;
+
 /// A running engine.
 pub struct Engine {
     world: World,
@@ -322,6 +325,12 @@ impl Engine {
         // half changed afterwards, so the engine stops like after any other failure.
         let (world, schedule) = (&mut self.world, &mut self.schedule);
         let ran = catch_unwind(AssertUnwindSafe(|| {
+            // Before the tick: the events of the last one are cleared by it, and nothing else
+            // may point at text or a list from outside a component. Counted by the World's
+            // clock, so that a replay frees at the same ticks.
+            if world.clock().tick().0.is_multiple_of(COLLECT_EVERY) {
+                world.collect_garbage();
+            }
             valkyrie_scene::propagate(world)?;
             schedule.run(world)?;
             valkyrie_scene::propagate(world)

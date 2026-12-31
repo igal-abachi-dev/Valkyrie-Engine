@@ -273,6 +273,11 @@ One run each. For scale, Jolt and PhysX take 7 to 10 ms on the same scene.
 - **Differences left:** wheels find the ground with their axes fixed to y up, z forward. Filtering what wheels can hit is left to the host. On a loose object the car sits about 3 cm lower, because the module cannot see what holds the object up.
 - **Slower than Jolt** at 200 cars. Most of the 8-thread gap is PhysX's own step; our vehicle code is not yet optimised.
 - **Shared quirk:** at the rev limiter on a hill, wheel speed flips between two states on alternate steps, in Jolt too. Hill speeds differ by about 10 % because of it (46.7 m against 51.1 m in 8 s). Worth fixing in our module.
+  Found in M3-09 to be wider than hills: the tyre's grip was taken from the last step's slip, so a wheel that had just rolled had
+  almost none, spun for a step and gripped the next. The gearbox never found it both gripping and speeding up, so it held first
+  gear to the limiter, and a car climbed 9 m of a 20 degree hill in 20 s. Fixed in `valkyrie-vehicle` by giving a tyre its peak
+  grip at any slip below the peak: the car shifts at its set speed and climbs 128 m, and 0 to 100 km/h went from 8.55 to 10.30 s
+  because it now shifts where it was told to.
 - **Limits of the test:** flat ground, boxes and ramps. Not yet driven by a person or on real road meshes.
 
 **Our module in spike 9.** All 280 traffic cars now run on the module in PhysX's scene, and you can take over a car, a motorcycle or a tank. Checked without a window, with scripted keys:

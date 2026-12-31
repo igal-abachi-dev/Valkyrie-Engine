@@ -33,16 +33,61 @@ struct ReadWheel {
     state: WheelState,
 }
 
-struct Job {
-    id: StableId,
+/// One vehicle's tick: what goes into the model, and what came out of it.
+struct Job<'a> {
+    vehicle: &'a Read,
+    wheels: &'a [ReadWheel],
+    /// Boxed: a model is some 6 KB, and the list of jobs is walked several times.
+    done: Result<Option<Box<Ran>>>,
+}
+
+/// What a vehicle that ran has to write back.
+struct Ran {
     model: model::Vehicle,
+    effects: model::Effects,
     chassis: model::Body,
     gravity: Vec3,
     origin: [f64; 3],
-    state: VehicleState,
-    wheels: Vec<ReadWheel>,
     asked: bool,
-    effects: Option<model::Effects>,
+    /// Ticks it has stood still.
+    still: u32,
+    /// It was asleep and something woke it.
+    woken: bool,
+}
+
+/// Everything about a vehicle's tick that changes nothing: looking its body up, checking it and
+/// running the model. `None` when it is parked asleep or moved by something else.
+fn run(driving: &Driving<'_>, v: &Read, own: &[ReadWheel], dt: f32) -> Result<Option<Box<Ran>>> {
+    check(v, own)?;
+    let input = controls(v, own)?;
+    let (Some(origin), Some(motion)) = (driving.origin(v.id), driving.motion(v.id)) else {
+        let fix = "give the chassis a BoxShape or HullShape and a RigidBody";
+        return Err(wrong("vehicle.no_body", v.id, "the vehicle has no body".into(), fix));
+    };
+    if motion.inverse_mass == 0.0 {
+        return Ok(None); // kinematic: something else moves it
+    }
+    let asked = v.input != VehicleInput::default();
+    let mut still = v.state.still;
+    let woken = motion.asleep;
+    if woken {
+        // PhysX wakes a vehicle something touches, but wheels are not shapes: it must also wake
+        // when a loose thing it stands on moves.
+        let ground_moves = own
+            .iter()
+            .filter(|w| w.state.on_ground)
+            .any(|w| driving.motion(w.state.ground).is_some_and(|g| g.inverse_mass > 0.0 && !g.asleep));
+        if !asked && !ground_moves {
+            return Ok(None);
+        }
+        still = 0;
+    }
+    let chassis = body(driving, v.id);
+    let gravity = Vec3::from(driving.gravity(v.id));
+    let mut model = resume(v, own, input, origin);
+    let view = View { driving, vehicle: v.id, gravity };
+    let effects = model.step(&view, chassis, dt);
+    Ok(Some(Box::new(Ran { model, effects, chassis, gravity, origin, asked, still, woken })))
 }
 
 struct View<'a, 'b> {
@@ -67,7 +112,15 @@ impl model::Ground for View<'_, '_> {
         body(self.driving, id)
     }
 
-    fn cast(&self, probe: model::Probe, origin: Vec3, direction: Vec3, length: f32, up: Vec3, min_up: f32) -> Option<model::Hit> {
+    fn cast(
+        &self,
+        probe: model::Probe,
+        origin: Vec3,
+        direction: Vec3,
+        length: f32,
+        up: Vec3,
+        min_up: f32,
+    ) -> Option<model::Hit> {
         let shape = match probe {
             model::Probe::Ray => SweepShape::Ray,
             model::Probe::Sphere { radius } => SweepShape::Sphere { radius },
@@ -75,7 +128,14 @@ impl model::Ground for View<'_, '_> {
                 SweepShape::Cylinder { radius, half_width, rotation: rotation.to_array() }
             }
         };
-        let sweep = Sweep { shape, from: origin.to_array(), direction: direction.to_array(), length, up: up.to_array(), min_up };
+        let sweep = Sweep {
+            shape,
+            from: origin.to_array(),
+            direction: direction.to_array(),
+            length,
+            up: up.to_array(),
+            min_up,
+        };
         self.driving.sweep(self.vehicle, &sweep).map(|h| model::Hit {
             body: h.entity,
             distance: h.distance,
@@ -120,7 +180,18 @@ fn read(world: &mut World) -> Result<(Vec<Read>, Vec<ReadWheel>)> {
 
     let mut vehicles = Vec::new();
     world
-        .query::<(StableId, &Vehicle, &VehicleEngine, &Gearbox, &Differentials, &AntiRollBars, &LeanControl, &Tracks, &VehicleInput, &VehicleState)>()?
+        .query::<(
+            StableId,
+            &Vehicle,
+            &VehicleEngine,
+            &Gearbox,
+            &Differentials,
+            &AntiRollBars,
+            &LeanControl,
+            &Tracks,
+            &VehicleInput,
+            &VehicleState,
+        )>()?
         .for_each_page(|(ids, vehicle, engine, gearbox, differentials, anti_roll, lean, tracks, input, state)| {
             for row in 0..ids.len() {
                 vehicles.push(Read {
@@ -154,7 +225,12 @@ fn check(v: &Read, wheels: &[ReadWheel]) -> Result<()> {
     let numbered = wheels.iter().zip(0u32..).all(|(w, i)| w.wheel.number == i);
     if n == 0 || n > MOST_WHEELS || !numbered {
         let message = format!("its {n} wheels are not numbered 0 to {}", n.saturating_sub(1));
-        return Err(wrong("vehicle.bad_wheels", v.id, message, "give it 1 to 24 child wheels with Wheel.number 0, 1, 2, ..."));
+        return Err(wrong(
+            "vehicle.bad_wheels",
+            v.id,
+            message,
+            "give it 1 to 24 child wheels with Wheel.number 0, 1, 2, ...",
+        ));
     }
     let bad = |what: &str, fix: &str| Err(wrong("vehicle.bad_setup", v.id, what.into(), fix));
     let wheel = |i: i32| i >= 0 && (i as usize) < n;
@@ -186,7 +262,10 @@ fn check(v: &Read, wheels: &[ReadWheel]) -> Result<()> {
     }
     let e = &v.engine;
     if !(e.max_rpm > 0.0 && e.min_rpm <= e.max_rpm && e.inertia > 0.0) || e.torque_points > 4 {
-        return bad("VehicleEngine needs min_rpm <= max_rpm, inertia above 0 and at most 4 torque points", "see VehicleEngine");
+        return bad(
+            "VehicleEngine needs min_rpm <= max_rpm, inertia above 0 and at most 4 torque points",
+            "see VehicleEngine",
+        );
     }
     let sound = |w: &ReadWheel| {
         let w = &w.wheel;
@@ -202,16 +281,23 @@ fn check(v: &Read, wheels: &[ReadWheel]) -> Result<()> {
 fn controls(v: &Read, wheels: &[ReadWheel]) -> Result<desc::Input> {
     let i = &v.input;
     let in_range = |x: f32, low: f32| x >= low && x <= 1.0;
-    let ranges = [(i.throttle, 0.0), (i.brake, 0.0), (i.steer, -1.0), (i.handbrake, 0.0), (i.left_track, -1.0), (i.right_track, -1.0), (i.clutch, 0.0)];
+    let ranges = [
+        (i.throttle, 0.0),
+        (i.brake, 0.0),
+        (i.steer, -1.0),
+        (i.handbrake, 0.0),
+        (i.left_track, -1.0),
+        (i.right_track, -1.0),
+        (i.clutch, 0.0),
+    ];
     if !ranges.iter().all(|&(x, low)| in_range(x, low)) {
         let fix = "throttle, brake, handbrake and clutch are 0 to 1; steer and the tracks -1 to 1";
         return Err(wrong("vehicle.bad_input", v.id, "VehicleInput is out of range".into(), fix));
     }
     let tracked = v.vehicle.kind == 2;
     let name = ["car", "motorcycle", "tracked vehicle"][usize::from(v.vehicle.kind.min(2))];
-    let lacks = |control: &str, fix: &str| {
-        Err(wrong("vehicle.no_control", v.id, format!("this {name} has no {control}"), fix))
-    };
+    let lacks =
+        |control: &str, fix: &str| Err(wrong("vehicle.no_control", v.id, format!("this {name} has no {control}"), fix));
     if tracked {
         if i.throttle != 0.0 || i.reverse || i.steer != 0.0 {
             return lacks("throttle, reverse or steer", "drive with left_track and right_track, -1 to 1");
@@ -331,7 +417,8 @@ fn described(v: &Read, wheels: &[ReadWheel]) -> VehicleDesc {
     let bars = &v.anti_roll;
     d.n_anti_roll = bars.count as i32;
     for i in 0..bars.count as usize {
-        d.anti_roll[i] = desc::AntiRollBarDesc { left: bars.left[i], right: bars.right[i], stiffness: bars.stiffness[i] };
+        d.anti_roll[i] =
+            desc::AntiRollBarDesc { left: bars.left[i], right: bars.right[i], stiffness: bars.stiffness[i] };
     }
     let l = &v.lean;
     d.lean = desc::LeanDesc {
@@ -421,8 +508,7 @@ fn resume(v: &Read, wheels: &[ReadWheel], input: desc::Input, origin: [f64; 3]) 
     model
 }
 
-fn keep(job: &Job) -> VehicleState {
-    let m = &job.model;
+fn keep(m: &model::Vehicle, still: u32) -> VehicleState {
     VehicleState {
         rpm: m.rpm,
         gear: m.transmission.gear,
@@ -437,7 +523,7 @@ fn keep(job: &Job) -> VehicleState {
         lean_integral: m.lean_integral,
         lean_applied: m.lean_applied,
         wheels_on_ground: m.wheels.iter().filter(|w| w.contact.is_some()).count() as u32,
-        still: job.state.still,
+        still,
     }
 }
 
@@ -494,81 +580,62 @@ pub(crate) fn drive(world: &mut World, driving: &mut Driving<'_>) -> Result<()> 
         return Ok(());
     }
     let dt = driving.step_seconds();
-    let mut jobs = Vec::with_capacity(vehicles.len());
-    for v in &vehicles {
-        let from = wheels.partition_point(|w| w.parent < v.id);
-        let to = wheels.partition_point(|w| w.parent <= v.id);
-        let own = &wheels[from..to];
-        check(v, own)?;
-        let input = controls(v, own)?;
-        let (Some(origin), Some(motion)) = (driving.origin(v.id), driving.motion(v.id)) else {
-            let fix = "give the chassis a BoxShape or HullShape and a RigidBody";
-            return Err(wrong("vehicle.no_body", v.id, "the vehicle has no body".into(), fix));
-        };
-        if motion.inverse_mass == 0.0 {
-            continue; // kinematic: something else moves it
-        }
-        let asked = v.input != VehicleInput::default();
-        let mut state = v.state;
-        if motion.asleep {
-            // PhysX wakes a vehicle something touches, but wheels are not shapes: it must
-            // also wake when a loose thing it stands on moves.
-            let ground_moves = own.iter().filter(|w| w.state.on_ground).any(|w| {
-                driving.motion(w.state.ground).is_some_and(|g| g.inverse_mass > 0.0 && !g.asleep)
-            });
-            if !asked && !ground_moves {
-                continue;
-            }
-            driving.set_asleep(v.id, false);
-            state.still = 0;
-        }
-        jobs.push(Job {
-            id: v.id,
-            model: resume(v, own, input, origin),
-            chassis: body(driving, v.id),
-            gravity: Vec3::from(driving.gravity(v.id)),
-            origin,
-            state,
-            wheels: own.to_vec(),
-            asked,
-            effects: None,
-        });
-    }
+    let mut jobs: Vec<Job<'_>> = (vehicles.iter())
+        .map(|v| {
+            let from = wheels.partition_point(|w| w.parent < v.id);
+            let to = wheels.partition_point(|w| w.parent <= v.id);
+            Job { vehicle: v, wheels: &wheels[from..to], done: Ok(None) }
+        })
+        .collect();
 
     let shared = world.shared_pool();
     let pool: &ThreadPool = shared.as_deref().unwrap_or_else(|| ThreadPool::global());
     let seen: &Driving<'_> = driving;
-    pool.for_each(jobs.iter_mut().collect(), |job: &mut Job| {
-        let view = View { driving: seen, vehicle: job.id, gravity: job.gravity };
-        job.effects = Some(job.model.step(&view, job.chassis, dt));
+    // A few vehicles to a task: one alone is too little to be worth waking a thread for.
+    pool.for_each(jobs.chunks_mut(8).collect(), |jobs: &mut [Job<'_>]| {
+        for job in jobs {
+            job.done = run(seen, job.vehicle, job.wheels, dt);
+        }
     });
+    // The first mistake in ID order, before anything is written.
+    for job in &mut jobs {
+        if job.done.is_err() {
+            std::mem::replace(&mut job.done, Ok(None))?;
+        }
+    }
 
     for job in &mut jobs {
-        let Some(effects) = job.effects.take() else { continue };
-        let (linear, angular) = (job.chassis.velocity, job.chassis.angular);
-        let after = linear + effects.velocity + job.gravity * dt;
-        let still = !job.asked && job.model.idle() && linear.length() < 0.03 && angular.length() < 0.03 && after.length() < 0.03;
-        job.state.still = if still { job.state.still.saturating_add(1) } else { 0 };
-        if job.state.still > SLEEP_AFTER {
-            driving.set_asleep(job.id, true);
+        let Ok(Some(mut ran)) = std::mem::replace(&mut job.done, Ok(None)) else { continue };
+        let id = job.vehicle.id;
+        if ran.woken {
+            driving.set_asleep(id, false);
+        }
+        let (model, effects) = (&ran.model, std::mem::take(&mut ran.effects));
+        let (linear, angular) = (ran.chassis.velocity, ran.chassis.angular);
+        let after = linear + effects.velocity + ran.gravity * dt;
+        let still =
+            !ran.asked && model.idle() && linear.length() < 0.03 && angular.length() < 0.03 && after.length() < 0.03;
+        ran.still = if still { ran.still.saturating_add(1) } else { 0 };
+        if ran.still > SLEEP_AFTER {
+            driving.set_asleep(id, true);
         } else {
-            driving.change_velocity(job.id, effects.velocity.to_array(), effects.angular.to_array());
+            driving.change_velocity(id, effects.velocity.to_array(), effects.angular.to_array());
             if effects.shift != Vec3::ZERO {
-                driving.shift(job.id, effects.shift.to_array());
+                driving.shift(id, effects.shift.to_array());
             }
             for (ground, linear, angular) in effects.ground {
                 driving.change_velocity(ground, linear.to_array(), angular.to_array());
             }
         }
-        let state = keep(job);
-        if let Some(entity) = world.entity(job.id)
+        let state = keep(model, ran.still);
+        if let Some(entity) = world.entity(id)
             && state != job_state(world, entity)
             && let Some(kept) = world.get_mut::<VehicleState>(entity)
         {
             *kept = state;
         }
-        for (read, wheel) in job.wheels.iter().zip(&job.model.wheels) {
-            write_wheel(world, read, wheel, job.origin);
+        for (read, wheel) in job.wheels.iter().zip(&model.wheels) {
+            write_wheel(world, read, wheel, ran.origin);
         }
     }
     Ok(())

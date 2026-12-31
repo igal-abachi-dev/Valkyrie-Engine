@@ -251,7 +251,6 @@ impl World {
         }
     }
 
-
     /// Uses a pool of its own, for tests that compare thread counts.
     pub fn use_pool(&mut self, pool: Arc<ThreadPool>) {
         self.pool = Pool::Own(pool);
