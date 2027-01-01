@@ -83,6 +83,14 @@ pub struct Grade {
     pub grain: f32,
     /// How far red and blue part towards the edges, 0 to 1.
     pub fringe: f32,
+    /// The light on surfaces is cut into flat steps, each this many stops from the next, as in a
+    /// cartoon: 0 to 4. 0 leaves it smooth, and steps below 0.25 can hardly be told from that.
+    pub bands: f32,
+    /// Dark lines this many pixels wide where one thing ends in front of another and where a
+    /// surface turns sharply: 0 to 4. Below 1 the line is a pixel wide and fainter. Lines and
+    /// words drawn into the picture get none. The slow reference picture has neither this nor
+    /// `bands`.
+    pub outline: f32,
 }
 
 impl Default for Grade {
@@ -97,6 +105,8 @@ impl Default for Grade {
             vignette: 0.0,
             grain: 0.0,
             fringe: 0.0,
+            bands: 0.0,
+            outline: 0.0,
         }
     }
 }
@@ -126,6 +136,12 @@ impl Grade {
             row(self.tint, 0.0, 4.0, 1.0, within(self.saturation, 0.0, 2.0, 1.0)),
         ];
         (rows, within(self.contrast, 0.0, 2.0, 1.0))
+    }
+
+    /// The width of a light step in stops and of an outline in pixels, 0 for none of either.
+    pub(crate) fn drawn(&self) -> [f32; 2] {
+        // Not a number gives 0, which `clamp` would pass on.
+        [self.bands, self.outline].map(|v| if v > 0.0 { v.min(4.0) } else { 0.0 })
     }
 }
 
@@ -375,6 +391,15 @@ shader_struct! {
         rain: f32,
         emitters: u32, // the glowing things rays are aimed at
         emitter_count: u32,
+        holes: [u32; 4],
+        decal_grid: [f32; 4], // as `grid`
+        decals: u32,          // the pictures laid onto surfaces
+        decal_cells: u32,
+        decal_list: u32,
+        decal_count: u32,
+        bands: f32,   // the light steps of a cartoon look, in stops, or 0
+        outline: f32, // the width of its dark lines in pixels, or 0; below 1 they are faint
+        overlay_from: u32, // the first instance that is a line or a word
     }
 }
 

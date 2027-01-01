@@ -42,6 +42,8 @@ pub(crate) struct Traced {
     /// For each instance, where the triangles rays hit begin in the list of indices, and its
     /// place among those aimed at.
     pub first: ResourceId,
+    /// Where shaders find `first`.
+    pub first_index: u32,
     /// The glowing things rays are aimed at, and how many.
     pub emitters: ResourceId,
     /// Where shaders find that list.
@@ -58,6 +60,7 @@ struct Placement {
     fallback: Option<usize>,
     rows: [[f32; 4]; 3],
     mask: u8,
+    holes: bool,
 }
 
 /// The box of a glowing thing, from the rows that place it and its mesh's own box.
@@ -156,7 +159,8 @@ impl Rays {
                 (false, true) => MASK_ALL | MASK_LAMP,
                 (false, false) => MASK_ALL,
             };
-            placements.push(Placement { number: number as u32, mesh, fallback, rows, mask });
+            let holes = instance.material.cutout && instance.material.opacity >= 1.0;
+            placements.push(Placement { number: number as u32, mesh, fallback, rows, mask, holes });
             if mask == MASK_ALL {
                 let row = emitter(&instance.material, &rows, range.centre, geometry.halves()[mesh], number as u32);
                 glowing.push((weight_of(&row), row));
@@ -197,7 +201,13 @@ impl Rays {
             let Some((mesh, shape)) = ready else { continue };
             first[placement.number as usize][0] = ranges[mesh].index_first;
             // Which way a triangle faces does not matter to a ray here: both sides stop it.
-            scene.push(AccelInstance { shape, transform: placement.rows, id: placement.number, mask: placement.mask });
+            scene.push(AccelInstance {
+                shape,
+                transform: placement.rows,
+                id: placement.number,
+                mask: placement.mask,
+                holes: placement.holes,
+            });
         }
         self.report = RayReport { placed: scene.len(), built: build.len(), waiting: queue.len() - build.len() };
 
@@ -245,6 +255,7 @@ impl Rays {
         let traced = Traced {
             scene: graph.import("ray scene", accel),
             first: graph.import("ray triangles", buffer),
+            first_index: gpu.read_index(buffer)?,
             emitters: graph.import("glowing things", glow_buffer),
             emitter_index: gpu.read_index(glow_buffer)?,
             emitter_count: glowing.len() as u32,

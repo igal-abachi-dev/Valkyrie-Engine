@@ -156,6 +156,7 @@ shader_struct! {
         cluster_triangles: u32,
         vertices: u32,
         counts: u32,
+        indices: u32,
         pyramid: [[u32; 4]; 16],
     }
 }
@@ -171,12 +172,15 @@ shader_struct! {
         flags: u32,
         material: u32,
         variation: u32,
+        cut: u32,
+        cut_tile: f32,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decals::DecalRow;
     use crate::lights::{EmitterRow, FogRow, LampRow, Scene};
     use crate::material::MaterialRow;
     use crate::{Cluster, ShaderStruct, Vertex, header};
@@ -192,6 +196,7 @@ mod tests {
             MaterialRow::hlsl(),
             Scene::hlsl(),
             LampRow::hlsl(),
+            DecalRow::hlsl(),
             EmitterRow::hlsl(),
             FogRow::hlsl(),
         ];

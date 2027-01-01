@@ -96,6 +96,32 @@ fn self_test(valk: &Path, base: &Path) -> Result {
     if bad.is_empty() { Ok(()) } else { Err(Failure::new(bad.join("\n"), "fix the task or its check")) }
 }
 
+/// For the task that is to be solved by looking: why it was not, going by the agent's calls. Before
+/// its first change to the World it may neither query nor read the scene, and it must take a picture.
+fn not_by_looking(stream: &str) -> Option<&'static str> {
+    let mut pictured = false;
+    for event in stream.lines().filter_map(|l| serde_json::from_str::<Json>(l).ok()) {
+        for part in event["message"]["content"].as_array().into_iter().flatten() {
+            if part["type"] != "tool_use" {
+                continue;
+            }
+            let name = part["name"].as_str().unwrap_or_default().trim_start_matches("mcp__valkyrie__");
+            // A tool outside the core set is reached through `call`.
+            let name = if name == "call" { part["input"]["name"].as_str().unwrap_or(name) } else { name };
+            let input = part["input"].to_string();
+            pictured |= name == "render_capture" || input.contains("render_capture");
+            if name == "edit" || input.contains("valk.exe patch") {
+                return (!pictured).then_some("changed the World without having taken a picture");
+            }
+            let reads = matches!(name, "Read" | "Grep" | "Glob" | "Bash") && input.contains("town.valk");
+            if reads || name == "query" || input.contains("valk.exe query") {
+                return Some("looked the objects up instead of finding them in a picture");
+            }
+        }
+    }
+    (!pictured).then_some("never took a picture")
+}
+
 /// Runs one agent and reads what it did from its event stream.
 fn agent(task: &set::Task, workspace: &Path, base: &Path, model: &str) -> Result<Json> {
     let root = util::root();
@@ -163,8 +189,11 @@ fn agent(task: &set::Task, workspace: &Path, base: &Path, model: &str) -> Result
         }
     }
     let after = hashes(workspace)?;
+    // The files of a game task's game are there to be changed; everything else is not.
+    let own = game.then(|| workspace.join("course"));
     let changed: Vec<String> = before
         .iter()
+        .filter(|(path, _)| !own.as_ref().is_some_and(|own| path.starts_with(own)))
         .filter(|(path, hash)| after.get(*path) != Some(*hash))
         .map(|(path, _)| path.display().to_string())
         .collect();
@@ -186,6 +215,7 @@ fn agent(task: &set::Task, workspace: &Path, base: &Path, model: &str) -> Result
         "said": end["result"],
         "changed_protected": changed,
         "read_outside": outside,
+        "not_by_looking": (task.name == "13-find").then(|| not_by_looking(&stream)).flatten(),
     }))
 }
 
@@ -218,9 +248,11 @@ pub fn tasks(args: &[&str]) -> Result {
         let mut result = agent(task, &workspace, &base, model)?;
         let verdict = (task.check)(&set::Valk::new(&valk, &workspace));
         let clean = result["changed_protected"].as_array().is_some_and(Vec::is_empty);
-        let success = verdict.is_ok() && clean;
+        let unseen = result["not_by_looking"].as_str().map(str::to_string);
+        let success = verdict.is_ok() && clean && unseen.is_none();
         result["success"] = json!(success);
-        result["why_not"] = json!(verdict.err().or_else(|| (!clean).then(|| "changed a protected file".into())));
+        let cheated = (!clean).then(|| "changed a protected file".to_string()).or(unseen);
+        result["why_not"] = json!(verdict.err().or(cheated));
         println!(
             "{}  {}: {} turns, {} calls ({} failed), {} s, {} tokens, ${:.2}{}",
             if success { "PASS" } else { "FAIL" },
@@ -240,4 +272,26 @@ pub fn tasks(args: &[&str]) -> Result {
     }
     println!("{passed} of {run} passed; details in {}", results_folder.display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finding_by_looking_means_a_picture_and_no_query_before_the_change() {
+        let used = |name: &str, input: Json| {
+            json!({"message": {"content": [{"type": "tool_use", "name": name, "input": input}]}}).to_string()
+        };
+        let picture = used("mcp__valkyrie__render_capture", json!({}));
+        let change = used("mcp__valkyrie__edit", json!({}));
+        let diff = used("Bash", json!({"command": "diff town.valk answer.valk"}));
+        let of = |calls: &[&String]| not_by_looking(&calls.iter().map(|c| c.as_str()).collect::<Vec<_>>().join("\n"));
+        // Comparing the files once the change is made is no looking up.
+        assert_eq!(of(&[&picture, &change, &diff]), None);
+        assert!(of(&[&change]).is_some());
+        assert!(of(&[&picture, &used("mcp__valkyrie__query", json!({})), &change]).is_some());
+        assert!(of(&[&picture, &used("Read", json!({"file_path": "C:/x/town.valk"})), &change]).is_some());
+        assert!(of(&[&used("mcp__valkyrie__call", json!({"name": "query"})), &picture]).is_some());
+    }
 }

@@ -28,6 +28,7 @@ valkyrie-game-derive = { path = "crates/valkyrie-game-derive" }
 valkyrie-script = { path = "crates/valkyrie-script" }
 valkyrie-gpu = { path = "crates/valkyrie-gpu" }
 valkyrie-render = { path = "crates/valkyrie-render" }
+valkyrie-asset = { path = "crates/valkyrie-asset" }
 # Settled in the plan.
 glam = "0.34"
 # Only what running game code needs: no async, no GC, no component model, no cache, no WASI.

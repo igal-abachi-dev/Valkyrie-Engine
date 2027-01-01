@@ -114,6 +114,7 @@ void air_light(uint3 id : SV_DispatchThreadID)
     Frame f = frames[0];
     StructuredBuffer<Scene> scenes = ResourceDescriptorHeap[c.scene];
     Scene s = scenes[0];
+    holes = s.holes;
     RaytracingAccelerationStructure world = ResourceDescriptorHeap[c.first];
     StructuredBuffer<float4> before = ResourceDescriptorHeap[c.second];
     RWStructuredBuffer<float4> now = ResourceDescriptorHeap[c.third];

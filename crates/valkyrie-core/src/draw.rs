@@ -1,8 +1,25 @@
-//! Lines and words drawn into pictures to find out what is going on. They are only for show:
-//! nothing here is part of the World's hash, and nothing in a simulation may read them back.
+//! Lines and words drawn into pictures to find out what is going on, and the marks a game leaves
+//! on its surfaces. They are only for show: nothing here is part of the World's hash, and nothing
+//! in a simulation may read them back.
 
 use crate::abi::{Reader, Writer};
 use crate::{Error, Result};
+
+/// The outline of a decal that has no picture of its own.
+///
+/// ```
+/// assert_eq!(valkyrie_core::DecalShape::default(), valkyrie_core::DecalShape::Round);
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum DecalShape {
+    /// A disc with a soft rim: a bullet hole, a scorch mark, a stain.
+    #[default]
+    Round,
+    /// A disc with a ragged rim, each a little its own: thrown paint, mud, blood.
+    Splat,
+    /// A square with a sharp rim: a painted patch, a floor marking.
+    Square,
+}
 
 /// What to draw, at places of the World in metres.
 ///
@@ -50,6 +67,25 @@ pub enum Mark {
         /// fades to nothing towards its two sides.
         cover: f32,
     },
+    /// A mark laid onto whatever surface is there, such as a bullet hole or paint. Unlike a
+    /// patch it follows the shape of what it lies on. It is part of the picture: lit and hidden
+    /// as the surface is. It stays where it was put, also when what was under it moves away.
+    Decal {
+        /// Its middle, on the surface, in m.
+        at: [f64; 3],
+        /// Which way the surface faces there, of any length above 0. Surfaces that face more
+        /// than about 70 degrees away from this are left alone.
+        normal: [f32; 3],
+        /// Across, in m: drawn between 0.01 and 20. It reaches a quarter of this, at least
+        /// 0.05 m, to each side of the surface.
+        size: f32,
+        /// How it is turned about `normal`, in radians.
+        turn: f32,
+        /// Its outline.
+        shape: DecalShape,
+        /// How much of the surface's colour it hides, 0 to 1.
+        cover: f32,
+    },
     /// Words facing the eye, ten pixels high.
     Text {
         /// Where its lower left corner is, in m.
@@ -90,6 +126,9 @@ impl Drawing {
                 Mark::Patch { from, to, normal, width, cover } => {
                     points(from) && points(to) && numbers(normal) && width.is_finite() && cover.is_finite()
                 }
+                Mark::Decal { at, normal, size, turn, cover, .. } => {
+                    points(at) && numbers(normal) && numbers(&[*size, *turn, *cover])
+                }
             }
     }
 
@@ -125,6 +164,15 @@ impl Drawing {
                 into.f32(*width);
                 into.f32(*cover);
             }
+            Mark::Decal { at, normal, size, turn, shape, cover } => {
+                into.u8(5);
+                points(into, at);
+                normal.iter().for_each(|&v| into.f32(v));
+                into.f32(*size);
+                into.f32(*turn);
+                into.u8(*shape as u8);
+                into.f32(*cover);
+            }
         }
         self.colour.iter().for_each(|&v| into.f32(v));
         into.u32(self.ticks);
@@ -138,6 +186,9 @@ impl Drawing {
         fn three(r: &mut Reader<'_>) -> Result<[f32; 3]> {
             Ok([r.f32()?, r.f32()?, r.f32()?])
         }
+        fn unknown(message: String) -> Error {
+            Error::new("script.bad_bytes", message, "build the module with this engine's `valkyrie-game`")
+        }
         let mark = match from.u8()? {
             0 => Mark::Line { from: point(from)?, to: point(from)? },
             1 => {
@@ -150,14 +201,17 @@ impl Drawing {
                 let (start, to) = (point(from)?, point(from)?);
                 Mark::Patch { from: start, to, normal: three(from)?, width: from.f32()?, cover: from.f32()? }
             }
-            other => {
-                let message = format!("game code drew a mark of kind {other}");
-                return Err(Error::new(
-                    "script.bad_bytes",
-                    message,
-                    "build the module with this engine's `valkyrie-game`",
-                ));
+            5 => {
+                let (at, normal, size, turn) = (point(from)?, three(from)?, from.f32()?, from.f32()?);
+                let shape = match from.u8()? {
+                    0 => DecalShape::Round,
+                    1 => DecalShape::Splat,
+                    2 => DecalShape::Square,
+                    other => return Err(unknown(format!("game code drew a decal of shape {other}"))),
+                };
+                Mark::Decal { at, normal, size, turn, shape, cover: from.f32()? }
             }
+            other => return Err(unknown(format!("game code drew a mark of kind {other}"))),
         };
         Ok(Drawing { mark, colour: three(from)?, ticks: from.u32()? })
     }

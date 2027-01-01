@@ -38,6 +38,7 @@ Frame frame_of()
 Scene scene_of()
 {
     StructuredBuffer<Scene> scenes = ResourceDescriptorHeap[c.scene];
+    holes = scenes[0].holes;
     return scenes[0];
 }
 

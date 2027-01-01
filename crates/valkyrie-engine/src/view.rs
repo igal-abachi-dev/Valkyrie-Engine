@@ -4,7 +4,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
-use valkyrie_core::{Drawing, Hasher64, Mark, Mat3, Quat, Result, StableId, Vec3};
+use valkyrie_core::{DecalShape, Drawing, Hasher64, Mark, Mat3, Quat, Result, StableId, Vec3};
 use valkyrie_ecs::{Component, DRAWN_LINES, World};
 use valkyrie_render::{self as render, Camera, Lamp, Line, Note, Shape, Sky, Snapshot, Sun, Thing};
 use valkyrie_scene::GlobalTransform;
@@ -249,6 +249,12 @@ pub struct Grade {
     /// How far red and blue part towards the edges.
     #[field(units = "1", min = 0.0, max = 1.0)]
     pub fringe: f32,
+    /// A cartoon's flat light: its steps are this many stops apart. 0: the light stays smooth.
+    #[field(units = "1", min = 0.0, max = 4.0)]
+    pub bands: f32,
+    /// A cartoon's dark lines, this many pixels wide. 0: none.
+    #[field(units = "1", min = 0.0, max = 4.0)]
+    pub outline: f32,
     /// How far from its place it holds; 0: everywhere.
     #[field(units = "m", min = 0.0)]
     pub reach: f32,
@@ -270,6 +276,8 @@ impl Default for Grade {
             vignette: plain.vignette,
             grain: plain.grain,
             fringe: plain.fringe,
+            bands: plain.bands,
+            outline: plain.outline,
             reach: 0.0,
             soft: 2.0,
         }
@@ -391,6 +399,11 @@ pub(crate) fn add_drawings(snapshot: &mut Snapshot, drawings: &[Drawing]) -> u64
                     snapshot.things.push(strip);
                 }
             }
+            Mark::Decal { at, normal, size, turn, shape, cover } => {
+                if let Some(laid) = decal(*at, Vec3::from_array(*normal), *size, *turn, *shape, *cover, colour) {
+                    snapshot.decals.push(laid);
+                }
+            }
             Mark::Text { at, text } => {
                 let count = text.chars().count().min(80);
                 if letters + count <= LETTERS {
@@ -484,6 +497,33 @@ pub(crate) fn snapshot_and_left_out(world: &mut World) -> Result<(Snapshot, u64)
     Ok((snapshot, left_out))
 }
 
+/// The renderer's form of a decal mark, its own y along the surface's normal.
+fn decal(
+    at: [f64; 3],
+    normal: Vec3,
+    size: f32,
+    turn: f32,
+    shape: DecalShape,
+    cover: f32,
+    colour: [f32; 3],
+) -> Option<render::Decal> {
+    let up = normal.try_normalize()?;
+    // Any direction along the surface will do to start from: `turn` says the rest.
+    let aside = if up.y.abs() < 0.9 { up.cross(Vec3::Y) } else { up.cross(Vec3::Z) }.try_normalize()?;
+    let right = aside * turn.cos() + up.cross(aside) * turn.sin();
+    let size = within(size, 0.01, 20.0);
+    Some(render::Decal {
+        position: at,
+        rotation: Quat::from_mat3(Mat3::from_cols(right, up, right.cross(up))),
+        size: [size, (size * 0.5).max(0.1), size],
+        colour: colour.map(|c| c.clamp(0.0, 1.0)),
+        cover: within(cover, 0.0, 1.0),
+        roughness: None,
+        shape,
+        map: None,
+    })
+}
+
 /// A patch is drawn as a sheet a few millimetres thick, just off the surface it lies on. Its
 /// name is made from where it lies, so it keeps it from tick to tick. Like the IDs of entities
 /// it is one of 2^64, so that the two meeting is not to be expected.
@@ -552,6 +592,8 @@ fn grade(world: &mut World, eye: Option<[f64; 3]>) -> Result<render::Grade> {
             vignette: one(made.vignette, grade.vignette),
             grain: one(made.grain, grade.grain),
             fringe: one(made.fringe, grade.fringe),
+            bands: one(made.bands, grade.bands),
+            outline: one(made.outline, grade.outline),
         };
     }
     Ok(made)
@@ -814,5 +856,26 @@ mod material_tests {
         assert!(grade(&mut world, Some([0.0; 3])).unwrap().is_neutral());
         world.spawn((Grade::default(),)).unwrap();
         assert!(grade(&mut world, Some([0.0; 3])).unwrap().is_neutral());
+    }
+
+    #[test]
+    fn a_decal_mark_lies_along_its_surface() {
+        let mark = Mark::Decal {
+            at: [1.0, 2.0, 3.0],
+            normal: [0.0, 0.0, -2.0],
+            size: 0.4,
+            turn: 0.7,
+            shape: DecalShape::Splat,
+            cover: 3.0,
+        };
+        let flat =
+            Mark::Decal { at: [0.0; 3], normal: [0.0; 3], size: 1.0, turn: 0.0, shape: DecalShape::Round, cover: 1.0 };
+        let drawn = |mark| Drawing { mark, colour: [1.0, 0.0, 0.0], ticks: 1 };
+        let mut snapshot = Snapshot::default();
+        assert_eq!(add_drawings(&mut snapshot, &[drawn(mark), drawn(flat)]), 0);
+        // One with no way to face is left out.
+        let [laid] = snapshot.decals.as_slice() else { panic!("one decal") };
+        assert!((laid.rotation * Vec3::Y - Vec3::new(0.0, 0.0, -1.0)).length() < 1e-5);
+        assert_eq!((laid.position, laid.size, laid.cover), ([1.0, 2.0, 3.0], [0.4, 0.2, 0.4], 1.0));
     }
 }

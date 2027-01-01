@@ -52,14 +52,14 @@ impl DrawBuffer {
     }
 }
 
-/// The most patches kept, apart from the other drawings: of more, the oldest go first. Trimmed a
-/// few hundred at a time.
+/// The most marks on surfaces (patches and decals) kept, apart from the other drawings: of more,
+/// the oldest go first. Trimmed a few hundred at a time.
 const PATCHES: usize = 6_000;
 const PATCH_SLACK: usize = 256;
 
-/// What is drawn over the World just now. Patches, such as skid marks, have room of their own, so
-/// that they never crowd out lines and words: the newest 6,000 are kept. Not part of the state
-/// hash.
+/// What is drawn over the World just now. Marks on surfaces, such as skid marks and bullet holes,
+/// have room of their own, so that they never crowd out lines and words: the newest 6,000 are
+/// kept. Not part of the state hash.
 ///
 /// ```
 /// let world = valkyrie_ecs::World::new(0);
@@ -73,7 +73,7 @@ pub struct Drawings {
 }
 
 fn is_patch(drawing: &Drawing) -> bool {
-    matches!(drawing.mark, Mark::Patch { .. })
+    matches!(drawing.mark, Mark::Patch { .. } | Mark::Decal { .. })
 }
 
 impl Drawings {

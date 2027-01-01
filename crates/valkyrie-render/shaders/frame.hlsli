@@ -32,6 +32,8 @@ struct Placed
     uint flags;
     uint material;
     uint variation;
+    uint cut;
+    float cut_tile;
 };
 
 struct View
@@ -61,6 +63,7 @@ struct Frame
     uint cluster_triangles;
     uint vertices;
     uint counts;
+    uint indices;
     uint4 pyramid[16];
 };
 
@@ -112,6 +115,15 @@ struct Scene
     float rain;
     uint emitters;
     uint emitter_count;
+    uint4 holes;
+    float4 decal_grid;
+    uint decals;
+    uint decal_cells;
+    uint decal_list;
+    uint decal_count;
+    float bands;
+    float outline;
+    uint overlay_from;
 };
 
 struct LampRow
@@ -122,6 +134,20 @@ struct LampRow
     float reach;
     float3 aim;
     float bias;
+};
+
+struct DecalRow
+{
+    float3 position;
+    float cover;
+    float3 across;
+    uint shape;
+    float3 rise;
+    uint map;
+    float3 along;
+    uint seed;
+    float3 colour;
+    float roughness;
 };
 
 struct EmitterRow

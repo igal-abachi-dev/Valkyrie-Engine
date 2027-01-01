@@ -113,6 +113,59 @@ float2 drop_rings(float2 p, float seconds, uint salt)
     return from / max(out_to, 1e-4) * sin(x * 2.5) * exp(-x * x) * (1 - phase);
 }
 
+// Lays the decals that reach a point onto it, in the order given, so that a later one lies on top.
+// `spot` is the point as the camera has it, `face` which way its triangle faces and `pixel` how
+// wide a pixel is there, in m.
+void lay_decals(Scene s, float3 spot, float3 face, float pixel, inout float3 colour, inout float roughness)
+{
+    if (s.decal_count == 0)
+        return;
+    int2 cell = int2(floor((spot.xz - s.decal_grid.xy) / s.decal_grid.z));
+    int side = int(s.decal_grid.w);
+    if (any(cell < 0) || any(cell >= side))
+        return;
+    StructuredBuffer<uint2> cells = ResourceDescriptorHeap[s.decal_cells];
+    StructuredBuffer<uint> list = ResourceDescriptorHeap[s.decal_list];
+    StructuredBuffer<DecalRow> decals = ResourceDescriptorHeap[s.decals];
+    uint2 range = cells[cell.y * side + cell.x];
+    for (uint k = range.x; k < range.x + range.y; k++)
+    {
+        DecalRow d = decals[list[k]];
+        float3 from = spot - d.position;
+        float3 p = float3(dot(from, d.across), dot(from, d.rise), dot(from, d.along)); // -1 to 1 inside
+        if (any(abs(p) > 1) || dot(face, normalize(d.rise)) < 0.35)
+            continue;
+        float2 q = p.xz;
+        // A pixel, in the units of q.
+        float soft = pixel * max(length(d.across), length(d.along));
+        float4 paint = float4(d.colour, 1);
+        float alpha = 1;
+        if (d.map != NONE)
+        {
+            Texture2D<float4> map = ResourceDescriptorHeap[NonUniformResourceIndex(d.map)];
+            float width, height;
+            map.GetDimensions(width, height);
+            float level = log2(max(soft * 0.5 * max(width, height), 1.0));
+            paint *= map.SampleLevel(repeating, clamp(q * 0.5 + 0.5, 0.002, 0.998), level);
+        }
+        else if (d.shape == 2)
+            alpha = saturate((1 - max(abs(q.x), abs(q.y))) / max(soft, 0.01) + 0.5);
+        else if (d.shape == 1)
+        {
+            float angle = atan2(q.y, q.x);
+            float seed = (d.seed >> 20) * 0.00614;
+            float edge = 0.72 + 0.16 * sin(angle * 5 + seed) + 0.1 * sin(angle * 11 + seed * 2.3);
+            alpha = saturate((edge - length(q)) / max(soft, 0.02) + 0.5);
+        }
+        else
+            alpha = saturate((1 - length(q)) / max(soft, 0.3));
+        alpha *= d.cover * paint.a;
+        colour = lerp(colour, paint.rgb, alpha);
+        if (d.roughness >= 0)
+            roughness = lerp(roughness, d.roughness, alpha);
+    }
+}
+
 [numthreads(8, 8, 1)]
 void surfaces(uint3 id : SV_DispatchThreadID)
 {
@@ -272,6 +325,14 @@ void surfaces(uint3 id : SV_DispatchThreadID)
         roughness = lerp(roughness, 0.9, foam);
     }
 
+    // Pictures laid onto surfaces; water, and what gives its own colour, take none.
+    if (!m.unlit && m.waves == 0)
+    {
+        StructuredBuffer<Scene> scenes = ResourceDescriptorHeap[c.scene];
+        float pixel = seen_at * length(ray) * 2 * length(f.view.right.xyz) / f.width;
+        lay_decals(scenes[0], at[0], face, pixel, colour, roughness);
+    }
+
     float3 glow = m.glow;
     if (m.vary > 0)
     {
@@ -335,7 +396,15 @@ void surfaces(uint3 id : SV_DispatchThreadID)
 
     out_colour[id.xy] = float4(sqrt(saturate(colour)), saturate(roughness));
     out_normal[id.xy] = pack_normal(normal);
-    out_extra[id.xy] = float4(saturate(metal), saturate(open_sky), m.unlit, m.waves > 0 && foam < 0.5);
+    // The last says water, or, where the surface is unlit, a line or a word drawn over the things.
+    bool drawn_over = false;
+    if (m.unlit)
+    {
+        StructuredBuffer<Scene> scenes = ResourceDescriptorHeap[c.scene];
+        drawn_over = seen.x - 1 >= scenes[0].overlay_from;
+    }
+    out_extra[id.xy] = float4(saturate(metal), saturate(open_sky), m.unlit,
+                              m.unlit ? drawn_over : m.waves > 0 && foam < 0.5);
     out_glow[id.xy] = float4(glow, 0);
     out_distance[id.xy] = seen_at;
 }

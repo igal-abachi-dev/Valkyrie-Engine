@@ -166,6 +166,17 @@ pub struct Seen {
     pub(crate) placed: ResourceId,
     pub(crate) vertices: ResourceId,
     pub(crate) indices: ResourceId,
+    /// Where shaders find the instances, the vertices and the indices.
+    pub(crate) holes: [u32; 3],
+}
+
+/// Which pipeline draws a mesh.
+#[derive(Clone, Copy)]
+enum Sides {
+    Front,
+    Both,
+    /// Both sides, with holes.
+    Cut,
 }
 
 struct Sized {
@@ -201,6 +212,10 @@ pub struct Visibility {
     shaders: ShaderSet,
     one_sided: Pipeline,
     two_sided: Pipeline,
+    /// Draws both sides and leaves out the holes of cut-out materials.
+    cut: Pipeline,
+    /// Where shaders find each texture, by its `TextureId`, for the cut-outs.
+    pub(crate) maps: Vec<u32>,
     reduce: Pipeline,
     motion: Pipeline,
     frame: Buffer,
@@ -248,17 +263,18 @@ impl Visibility {
     /// ```
     pub fn new(gpu: &mut Gpu, folder: &str) -> Result<Visibility> {
         let mut shaders = ShaderSet::new(folder)?;
-        let recipe = |cull| MeshRecipe {
+        let recipe = |cull, pixel| MeshRecipe {
             file: "visibility.hlsl",
             amplify: Some("amplify"),
             mesh: "mesh",
-            pixel: Some("pixel"),
+            pixel: Some(pixel),
             targets: vec![Format::Rg32Uint],
             depth: Some(Format::Depth32),
             cull,
         };
-        let one_sided = shaders.mesh(gpu, "visibility", recipe(Cull::Back))?;
-        let two_sided = shaders.mesh(gpu, "visibility, both sides", recipe(Cull::None))?;
+        let one_sided = shaders.mesh(gpu, "visibility", recipe(Cull::Back, "pixel"))?;
+        let two_sided = shaders.mesh(gpu, "visibility, both sides", recipe(Cull::None, "pixel"))?;
+        let cut = shaders.mesh(gpu, "visibility, cut out", recipe(Cull::None, "pixel_cut"))?;
         let reduce = shaders.compute(gpu, "depth pyramid", "visibility.hlsl", "reduce")?;
         let motion = shaders.compute(gpu, "motion", "visibility.hlsl", "motion")?;
         let desc = BufferDesc::new("frame", Frame::BYTES as u64, Frame::BYTES as u32);
@@ -267,6 +283,8 @@ impl Visibility {
             shaders,
             one_sided,
             two_sided,
+            cut,
+            maps: Vec::new(),
             reduce,
             motion,
             frame,
@@ -404,7 +422,7 @@ impl Visibility {
         self.materials.clear();
         let mut known = BTreeMap::new();
         // Which instances to draw, and whether both sides of their triangles are seen.
-        let mut draws: Vec<(u32, u32, bool)> = Vec::new();
+        let mut draws: Vec<(u32, u32, Sides)> = Vec::new();
         for (number, instance) in instances.iter().enumerate() {
             let range = |id: crate::MeshId| {
                 geometry.ranges.get(id.0 as usize).copied().ok_or_else(|| {
@@ -454,22 +472,38 @@ impl Visibility {
                     at
                 }
             };
+            let holes = instance.material.cutout && instance.material.opacity >= 1.0;
+            let cut = match instance.material.colour_map.filter(|_| holes) {
+                Some(map) => Some(*self.maps.get(map.0 as usize).ok_or_else(|| {
+                    let message = "a cut-out material names a texture that this renderer does not have";
+                    Error::new("render.bad_material", message, "give it a texture through `add_texture`")
+                })?),
+                None => None,
+            };
             Placed {
                 rows: now,
                 previous: rows(instance.previous_position, instance.previous_rotation),
                 cluster_first: mesh.cluster_first,
                 cluster_count: mesh.cluster_count,
                 largest_scale: largest,
-                flags: u32::from(!even),
+                // Both sides of a cut-out are seen, so none of its clusters faces wholly away.
+                flags: u32::from(!even) | u32::from(cut.is_some()) << 1,
                 material,
                 variation: instance.variation,
+                cut: cut.unwrap_or(u32::MAX),
+                cut_tile: instance.material.tile,
             }
             .put(&mut placed);
             // Wholly outside the view: no need to ask cluster by cluster.
             let outside = planes.iter().any(|p| Vec3::new(p[0], p[1], p[2]).dot(centre) + p[3] < -radius);
             let left_out = self.hide_see_through && instance.material.opacity < 1.0;
             if !outside && !left_out && mesh.cluster_count > 0 {
-                draws.push((number as u32, mesh.cluster_count.div_ceil(32), mesh.two_sided || mirrored));
+                let sides = match cut {
+                    Some(_) => Sides::Cut,
+                    None if mesh.two_sided || mirrored => Sides::Both,
+                    None => Sides::Front,
+                };
+                draws.push((number as u32, mesh.cluster_count.div_ceil(32), sides));
             }
         }
 
@@ -508,6 +542,7 @@ impl Visibility {
             cluster_triangles: gpu.read_index(geometry.cluster_triangles)?,
             vertices: gpu.read_index(geometry.vertices)?,
             counts: gpu.storage_index(pictures.counts)?,
+            indices: gpu.read_index(geometry.indices)?,
             pyramid: table,
         };
         let mut bytes = Vec::with_capacity(Frame::BYTES);
@@ -534,7 +569,7 @@ impl Visibility {
             graph.import("cluster vertices", geometry.cluster_vertices),
             graph.import("cluster triangles", geometry.cluster_triangles),
         ];
-        let (one_sided, two_sided) = (self.one_sided, self.two_sided);
+        let (one_sided, two_sided, cut) = (self.one_sided, self.two_sided, self.cut);
         let draws = std::rc::Rc::new(draws);
 
         let phases: &[(&str, u32)] =
@@ -563,8 +598,12 @@ impl Visibility {
                 let depth = Some(pass.texture(depth)?);
                 pass.commands.targets(&RasterPass { targets, depth, clear: phase == 0 })?;
                 let frame = pass.read_index(frame_data)?;
-                for &(instance, groups, both) in draws.iter() {
-                    let pipeline = if both { two_sided } else { one_sided };
+                for &(instance, groups, drawn) in draws.iter() {
+                    let pipeline = match drawn {
+                        Sides::Front => one_sided,
+                        Sides::Both => two_sided,
+                        Sides::Cut => cut,
+                    };
                     pass.commands.draw_mesh(pipeline, &[frame, instance, phase], [groups, 1, 1])?;
                 }
                 Ok(())
@@ -607,6 +646,8 @@ impl Visibility {
                 ];
                 pass.commands.dispatch(pipeline, &constants, [width.div_ceil(8), height.div_ceil(8), 1])
             });
-        Ok(Seen { ids, depth, motion, frame: frame_data, placed, vertices, indices })
+        let holes =
+            [gpu.read_index(instance_buffer)?, gpu.read_index(geometry.vertices)?, gpu.read_index(geometry.indices)?];
+        Ok(Seen { ids, depth, motion, frame: frame_data, placed, vertices, indices, holes })
     }
 }

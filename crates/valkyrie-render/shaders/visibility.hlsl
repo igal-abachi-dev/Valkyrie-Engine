@@ -6,6 +6,7 @@
 // Places are relative to this frame's eye. Depth is reversed: near / distance along the view.
 
 #include "common.hlsli"
+#include "cut.hlsli"
 
 struct Constants
 {
@@ -178,6 +179,35 @@ void mesh(uint3 group : SV_GroupID, uint index : SV_GroupIndex, in payload Paylo
 
 uint2 pixel(Corner corner, Triangle name) : SV_Target
 {
+    return uint2(name.instance, name.triangle_number);
+}
+
+// The same for a cut-out: nothing is drawn where its texture has a hole.
+uint2 pixel_cut(Corner corner, Triangle name) : SV_Target
+{
+    Frame f = frame();
+    StructuredBuffer<Placed> instances = ResourceDescriptorHeap[f.instances];
+    StructuredBuffer<Vertex> vertices = ResourceDescriptorHeap[f.vertices];
+    StructuredBuffer<uint> indices = ResourceDescriptorHeap[f.indices];
+    Placed instance = instances[name.instance - 1];
+    Vertex v[3];
+    float3 world[3];
+    for (uint k = 0; k < 3; k++)
+    {
+        v[k] = vertices[indices[name.triangle_number * 3 + k]];
+        world[k] = place(instance.rows, v[k].position);
+    }
+    // Where the pixel's ray meets the triangle's plane, as shares of its two edges. The pixels
+    // beside it do the same, which tells how small a size of the texture to read.
+    float3 ray = ray_through(f.view, uint2(corner.position.xy), uint2(f.width, f.height));
+    float3 e1 = world[1] - world[0], e2 = world[2] - world[0];
+    float3 q = cross(ray, e2);
+    float det = dot(e1, q);
+    det = abs(det) < 1e-20 ? 1e-20 : det;
+    float3 from = f.view.eye.xyz - world[0];
+    float2 at = float2(dot(from, q), dot(ray, cross(from, e1))) / det;
+    Texture2D<float4> map = ResourceDescriptorHeap[NonUniformResourceIndex(instance.cut)];
+    clip(map.Sample(anywhere, cut_uv(instance, v[0], v[1], v[2], at)).a - 0.5);
     return uint2(name.instance, name.triangle_number);
 }
 

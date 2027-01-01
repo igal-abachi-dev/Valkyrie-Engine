@@ -1,6 +1,7 @@
 //! From the visibility buffer to the lit picture: what each pixel's surface is, then the light
 //! that falls on it from the sun, the lamps and all round.
 
+use crate::decals::{self, Decal, DecalRow};
 use crate::lights::{self, AIR_REACH, CELL, FOG_VOLUMES, FogRow, FogVolume, GRID, Grade, LampRow, Lens, Scene, Sky};
 use crate::material::{self, MaterialRow};
 use crate::rays::Traced;
@@ -126,6 +127,7 @@ pub(crate) struct Lit<'a> {
     pub sun: Sun,
     pub sky: Sky,
     pub lamps: &'a [Lamp],
+    pub decals: &'a [Decal],
     pub fog_volumes: &'a [FogVolume],
     pub lens: Lens,
     pub grade: Grade,
@@ -133,6 +135,8 @@ pub(crate) struct Lit<'a> {
     pub reference: bool,
     /// Where the eye is, in m.
     pub eye: [f64; 3],
+    /// The instances from this number on are lines and words drawn over the things.
+    pub overlay_from: u32,
 }
 
 /// The textures of materials, and the passes that light a picture.
@@ -178,6 +182,9 @@ pub(crate) struct Shading {
     volumes: Grown,
     cells: Grown,
     cell_lamps: Grown,
+    decals: Grown,
+    decal_cells: Grown,
+    decal_list: Grown,
     targets: Option<(Targets, [u32; 5])>,
     /// Frames drawn since the history was last thrown away.
     frames: u32,
@@ -225,6 +232,9 @@ impl Shading {
             volumes: Grown::default(),
             cells: Grown::default(),
             cell_lamps: Grown::default(),
+            decals: Grown::default(),
+            decal_cells: Grown::default(),
+            decal_list: Grown::default(),
             targets: None,
             frames: 0,
         })
@@ -264,6 +274,11 @@ impl Shading {
         }
         self.textures.push(texture);
         Ok(TextureId(self.textures.len() as u32 - 1))
+    }
+
+    /// Where shaders find each texture, in the order of their IDs.
+    pub(crate) fn texture_indices(&self, gpu: &Gpu) -> Result<Vec<u32>> {
+        self.textures.iter().map(|&texture| gpu.read_index(texture)).collect()
     }
 
     /// The rows of the card's table, with each texture named by where shaders find it.
@@ -465,6 +480,21 @@ impl Shading {
         let words = |list: &[u32]| list.iter().flat_map(|n| n.to_le_bytes()).collect::<Vec<u8>>();
         let cells = self.cells.write(gpu, "lamp cells", 8, &words(grid.cells.as_flattened()))?;
         let cell_lamps = self.cell_lamps.write(gpu, "cell lamps", 4, &words(&grid.list))?;
+        let mut laid = decals::grid(lit.decals, lit.eye);
+        for (row, map) in laid.rows.iter_mut().zip(&laid.maps) {
+            if let Some(id) = map {
+                let Some(&texture) = self.textures.get(id.0 as usize) else {
+                    let message = "a decal names a texture that this renderer does not have";
+                    return Err(Error::new("render.bad_material", message, "use the IDs `add_texture` gave"));
+                };
+                row.map = gpu.read_index(texture)?;
+            }
+        }
+        let mut bytes = Vec::with_capacity(laid.rows.len() * DecalRow::BYTES);
+        laid.rows.iter().for_each(|d| d.put(&mut bytes));
+        let decal_rows = self.decals.write(gpu, "decals", DecalRow::BYTES, &bytes)?;
+        let decal_cells = self.decal_cells.write(gpu, "decal cells", 8, &words(laid.cells.as_flattened()))?;
+        let decal_list = self.decal_list.write(gpu, "decal list", 4, &words(&laid.list))?;
 
         // Banks of fog, the nearest first, as far as there is room for them. How near is how far
         // to the bank and not to its middle, or a large one that holds the eye would give way to
@@ -515,6 +545,17 @@ impl Shading {
             lamps: gpu.read_index(lamps)?,
             cells: gpu.read_index(cells)?,
             cell_lamps: gpu.read_index(cell_lamps)?,
+            decal_grid: {
+                let half = decals::GRID as f32 * decals::CELL * 0.5;
+                [-half, -half, decals::CELL, decals::GRID as f32]
+            },
+            decals: gpu.read_index(decal_rows)?,
+            decal_cells: gpu.read_index(decal_cells)?,
+            decal_list: gpu.read_index(decal_list)?,
+            decal_count: laid.rows.len() as u32,
+            bands: lit.grade.drawn()[0],
+            outline: lit.grade.drawn()[1],
+            overlay_from: lit.overlay_from,
             air: match air {
                 Some(air) => gpu.read_index(air[2])?,
                 None => u32::MAX,
@@ -532,6 +573,7 @@ impl Shading {
             rain: lit.sky.rain.clamp(0.0, 1.0),
             emitters: traced.emitter_index,
             emitter_count: traced.emitter_count,
+            holes: [seen.holes[0], seen.holes[1], seen.holes[2], traced.first_index],
         };
         let mut bytes = Vec::with_capacity(Scene::BYTES);
         constants.put(&mut bytes);
@@ -552,6 +594,11 @@ impl Shading {
         let lists = [graph.import("lamps", lamps), graph.import("lamp cells", cells)];
         let cell_lamps = graph.import("cell lamps", cell_lamps);
         let volumes = graph.import("fog volumes", volumes);
+        let laid = [
+            graph.import("decals", decal_rows),
+            graph.import("decal cells", decal_cells),
+            graph.import("decal list", decal_list),
+        ];
         let air = air.map(|[cells, before, sums]| {
             [graph.import("air cells", cells), graph.import("air cells before", before), graph.import("air sums", sums)]
         });
@@ -621,9 +668,11 @@ impl Shading {
         // writes. `also` are those it reaches through `Scene`.
         let reads = [seen.frame, seen.placed, seen.vertices, seen.indices, seen.ids, table, scene, traced.scene];
         let writes = [colour, normal, extra, glow, distance];
-        add("surfaces", self.surfaces, &reads, &writes, &[]);
+        add("surfaces", self.surfaces, &reads, &writes, &laid);
 
-        let also = [lists[0], lists[1], cell_lamps];
+        // Its rays look into cut-outs, which takes what says where their holes are.
+        let cut = [seen.placed, seen.vertices, seen.indices, traced.first];
+        let also = [&[lists[0], lists[1], cell_lamps][..], &cut].concat();
         let reads = [seen.frame, scene, distance, normal, colour, extra, traced.scene];
         add("direct light", self.direct, &reads, &[sun_light, lamp_light, raw], &also);
 
@@ -679,7 +728,7 @@ impl Shading {
         if let Some([cells, cells_before, sums]) = air {
             let reads = [seen.frame, scene, traced.scene, cells_before];
             let groups = [AIR[0].div_ceil(8), AIR[1].div_ceil(8), AIR[2]];
-            let also = [lists[0], lists[1], cell_lamps, dome, volumes];
+            let also = [&[lists[0], lists[1], cell_lamps, dome, volumes][..], &cut].concat();
             let has_before = [u32::from(air_has_before)];
             add_pass(graph, "air light", self.air_light, groups, &reads, &[cells], &also, &has_before);
             let groups = [AIR[0].div_ceil(8), AIR[1].div_ceil(8), 1];

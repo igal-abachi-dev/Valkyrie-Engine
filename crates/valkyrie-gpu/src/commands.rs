@@ -265,7 +265,7 @@ impl Commands<'_> {
     ///
     /// # fn pass(commands: &mut valkyrie_gpu::Commands, scene: valkyrie_gpu::Accel, shape: valkyrie_gpu::Accel) -> valkyrie_core::Result<()> {
     /// let transform = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
-    /// commands.build_instances(scene, &[AccelInstance { shape, transform, id: 0, mask: 0xff }])?;
+    /// commands.build_instances(scene, &[AccelInstance { shape, transform, id: 0, mask: 0xff, holes: false }])?;
     /// # Ok(())
     /// # }
     /// ```
@@ -285,7 +285,11 @@ impl Commands<'_> {
             descs.push(D3D12_RAYTRACING_INSTANCE_DESC {
                 Transform: transform,
                 _bitfield1: instance.id | (u32::from(instance.mask) << 24),
-                _bitfield2: 0,
+                _bitfield2: if instance.holes {
+                    (D3D12_RAYTRACING_INSTANCE_FLAG_FORCE_NON_OPAQUE.0 as u32) << 24
+                } else {
+                    0
+                },
                 // SAFETY: a plain query of a live buffer.
                 AccelerationStructure: unsafe { shape.result.GetGPUVirtualAddress() },
             });

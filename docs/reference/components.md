@@ -232,6 +232,8 @@ The colour and feel a place gives the picture. With no `reach` it holds everywhe
 | `vignette` | F32 | 1 | 0.0 to 1.0 | How much the corners darken. |
 | `grain` | F32 | 1 | 0.0 to 1.0 | How much the picture crawls with grain. |
 | `fringe` | F32 | 1 | 0.0 to 1.0 | How far red and blue part towards the edges. |
+| `bands` | F32 | 1 | 0.0 to 4.0 | A cartoon's flat light: its steps are this many stops apart. 0: the light stays smooth. |
+| `outline` | F32 | 1 | 0.0 to 4.0 | A cartoon's dark lines, this many pixels wide. 0: none. |
 | `reach` | F32 | m | 0.0 to  | How far from its place it holds; 0: everywhere. |
 | `soft` | F32 | m | 0.0 to  | Over how far it fades out beyond `reach`. |
 

@@ -122,6 +122,7 @@ fn a_ray_tracing_pass_hits_what_was_placed() {
         transform: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]],
         id,
         mask: 0xff,
+        holes: false,
     };
 
     // Placed elsewhere each frame: what one frame writes, the card may still be reading.
@@ -339,7 +340,7 @@ fn a_scene_built_twice_in_one_frame_keeps_each_build() {
     gpu.pass("shape", |commands| commands.build_triangles(shape)).unwrap();
     let coming = [(1.0f32, hits[0]), (3.0, hits[1])].map(|(x, into)| {
         let transform = [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
-        let one = AccelInstance { shape, transform, id: 0, mask: 0xff };
+        let one = AccelInstance { shape, transform, id: 0, mask: 0xff, holes: false };
         gpu.pass("scene", |commands| commands.build_instances(scene, &[one])).unwrap();
         gpu.transition(into, State::Storage).unwrap();
         let (read, write) = (gpu.read_index(scene).unwrap(), gpu.storage_index(into).unwrap());
@@ -390,7 +391,7 @@ fn a_scene_is_not_read_before_it_is_built_or_after_a_shape_of_it_is_gone() {
     let scene = gpu.create_instances_accel("scene", 1).unwrap();
     assert_eq!(gpu.read_index(scene).unwrap_err().code(), "gpu.not_readable");
     let transform = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
-    let one = AccelInstance { shape, transform, id: 0, mask: 0xff };
+    let one = AccelInstance { shape, transform, id: 0, mask: 0xff, holes: false };
     gpu.begin_frame().unwrap();
     gpu.transition(vertices, State::ShaderRead).unwrap();
     gpu.transition(indices, State::ShaderRead).unwrap();

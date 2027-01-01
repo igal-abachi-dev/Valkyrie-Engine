@@ -123,7 +123,7 @@ Run until something is true. Needs: execute.
 
 ## render_capture
 
-A picture of the World. Numbered labels say which entity is where: id, name, kind, pixel, position and distance. x is east, y up, z south. Needs: read, core.
+A picture of the World. Numbered labels say which entity is where: id, name, kind, pixel, position and distance. A number sits on its entity, or just above a small one; `pixel` is always on the entity. x is east, y up, z south. Needs: read, core.
 
 | Argument | Type | About |
 |---|---|---|

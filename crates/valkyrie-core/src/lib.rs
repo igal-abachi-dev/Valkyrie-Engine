@@ -39,7 +39,7 @@ mod position;
 mod rng;
 
 pub use clock::{CatchUp, Clock, Tick};
-pub use draw::{Drawing, Mark};
+pub use draw::{DecalShape, Drawing, Mark};
 pub use error::{Error, Result};
 pub use hash::{Hasher64, canonical_f32, canonical_f64, hash_str};
 pub use id::{IdSource, StableId};

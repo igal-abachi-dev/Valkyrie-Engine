@@ -126,6 +126,9 @@ pub struct AccelInstance {
     pub id: u32,
     /// A ray sees it when its own mask shares a bit with this.
     pub mask: u8,
+    /// Whether parts of its triangles may be holes: a ray query that does not force everything
+    /// opaque then meets each hit as a candidate, and its shader says whether it counts.
+    pub holes: bool,
 }
 
 struct Slots<T> {

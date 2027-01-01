@@ -18,7 +18,8 @@ pub struct TextureId(pub(crate) u32);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TextureKind {
-    /// Colour as screens show it (sRGB). The fourth byte is not used.
+    /// Colour as screens show it (sRGB). The fourth byte is how solid a texel is, used by
+    /// [`Material::cutout`]: below 128 there is a hole.
     Colour,
     /// The way the surface faces, away from how the triangle does: x to the right of the texture,
     /// y down it, z out of the surface, each -1 to 1 stored as 0 to 255.
@@ -73,6 +74,10 @@ pub struct Material {
     /// Whether a see-through box fades to nothing towards its two sides along its own x, as a
     /// tyre mark does.
     pub feather: bool,
+    /// Whether the holes of its colour map are holes in the thing, as between leaves and the
+    /// wires of a fence: what is behind is seen through them, light and mirrors pass through,
+    /// and both sides are drawn. Needs a `colour_map`; does nothing below an `opacity` of 1.
+    pub cutout: bool,
 }
 
 impl Default for Material {
@@ -92,6 +97,7 @@ impl Default for Material {
             wet: 0.0,
             opacity: 1.0,
             feather: false,
+            cutout: false,
         }
     }
 }
@@ -125,11 +131,15 @@ impl Material {
         if self.tile != 0.0 {
             within("tile", &[self.tile], 0.01, 1000.0)?;
         }
+        if self.cutout && self.colour_map.is_none() {
+            let fix = "give it a colour map whose fourth byte is below 128 where the holes are";
+            return Err(Error::new("render.bad_material", "a cut-out material has no colour map", fix));
+        }
         Ok(())
     }
 
     /// What tells two materials apart, so that each is written for the card once.
-    pub(crate) fn key(&self) -> [u32; 18] {
+    pub(crate) fn key(&self) -> [u32; 19] {
         let [r, g, b] = self.colour.map(f32::to_bits);
         let [x, y, z] = self.glow.map(f32::to_bits);
         let map = |m: Option<TextureId>| m.map_or(u32::MAX, |id| id.0);
@@ -140,7 +150,12 @@ impl Material {
         let wet = self.wet.to_bits();
         let [opacity, feather] = [self.opacity.to_bits(), u32::from(self.feather)];
         let [unlit, waves] = flags;
-        [r, g, b, rough, x, y, z, metal, maps[0], maps[1], maps[2], tile, vary, unlit, waves, wet, opacity, feather]
+        let cutout = u32::from(self.cutout);
+        let numbers = [r, g, b, rough, x, y, z, metal, maps[0], maps[1], maps[2], tile, vary, unlit, waves];
+        let mut key = [0; 19];
+        key[..15].copy_from_slice(&numbers);
+        key[15..].copy_from_slice(&[wet, opacity, feather, cutout]);
+        key
     }
 }
 
@@ -188,7 +203,15 @@ fn average(kind: TextureKind, four: [&[u8]; 4]) -> [u8; 4] {
     match kind {
         // Light is what averages, not the numbers it is stored as.
         TextureKind::Colour => {
-            let light = |i: usize| from_light(four.iter().map(|t| to_light(t[i])).sum::<f32>() / 4.0);
+            // By how solid each is, so that the colour in a hole does not bleed into what is
+            // beside it. Where nothing is solid, all count alike.
+            let weights = four.map(|t| f32::from(t[3]));
+            let weights = if weights == [0.0; 4] { [1.0; 4] } else { weights };
+            let all: f32 = weights.iter().sum();
+            let light = |i: usize| {
+                let sum: f32 = four.iter().zip(weights).map(|(t, weight)| to_light(t[i]) * weight).sum();
+                from_light(sum / all)
+            };
             [light(0), light(1), light(2), plain(3)]
         }
         TextureKind::Normal => {
@@ -216,6 +239,9 @@ pub(crate) fn levels(kind: TextureKind, width: u32, height: u32, texels: &[u8]) 
         let (w, h, from) = levels.last().expect("the full size is in it");
         let (w, h) = (*w, *h);
         if w == 1 && h == 1 {
+            if kind == TextureKind::Colour {
+                keep_holes(&mut levels);
+            }
             return Ok(levels);
         }
         let (next_w, next_h) = ((w / 2).max(1), (h / 2).max(1));
@@ -229,6 +255,37 @@ pub(crate) fn levels(kind: TextureKind, width: u32, height: u32, texels: &[u8]) 
         }
         levels.push((next_w, next_h, into));
     }
+}
+
+/// Averaging thins out what a texture with holes is solid in: far off, leaves would vanish.
+/// Each smaller size is made as solid on the whole as the full one: as many of its texels as
+/// that share, those that average the most solid, are solid and the rest are holes.
+fn keep_holes(levels: &mut [Level]) {
+    let full = levels[0].2.as_chunks::<4>().0;
+    let (wanted, all) = (full.iter().filter(|t| t[3] >= 128).count(), full.len());
+    if wanted == all {
+        return;
+    }
+    for (width, _, texels) in &mut levels[1..] {
+        let texels = texels.as_chunks_mut::<4>().0;
+        let count = (wanted * texels.len() + all / 2) / all;
+        let mut order: Vec<(u8, u32, usize)> = texels
+            .iter()
+            .enumerate()
+            .map(|(at, t)| (t[3], spread(at as u32 % *width, at as u32 / *width), at))
+            .collect();
+        // Among those alike, as in a fence's bars, the ones taken lie spread out evenly.
+        order.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        for (place, &(_, _, at)) in order.iter().enumerate() {
+            texels[at][3] = if place < count { 255 } else { 0 };
+        }
+    }
+}
+
+/// The order of a texel in an ordered dither: the first few of any even patch lie far apart.
+fn spread(x: u32, y: u32) -> u32 {
+    let both = x ^ y;
+    (0..16).fold(0, |order, bit| order << 2 | ((both >> bit) & 1) << 1 | ((y >> bit) & 1))
 }
 
 #[cfg(test)]
@@ -259,6 +316,34 @@ mod tests {
         assert_eq!((made.len(), made[1].2.clone()), (2, vec![188, 188, 188, 255]));
         let made = levels(TextureKind::Surface, 2, 2, &checker).unwrap();
         assert_eq!(made[1].2, [128, 128, 128, 255]);
+    }
+
+    /// The share of a size that is solid.
+    fn solid(level: &Level) -> f64 {
+        let texels = level.2.as_chunks::<4>().0;
+        texels.iter().filter(|t| t[3] >= 128).count() as f64 / texels.len() as f64
+    }
+
+    #[test]
+    fn smaller_sizes_stay_as_solid_as_the_full_one() {
+        // Bars one texel wide, every fourth: a quarter is solid. A plain average would leave no
+        // texel solid two sizes down, and making all the alike ones solid would leave a wall.
+        let bars: Vec<u8> = (0..16 * 16_u32).flat_map(|i| [9, 9, 9, if i % 4 == 0 { 255 } else { 0 }]).collect();
+        let made = levels(TextureKind::Colour, 16, 16, &bars).unwrap();
+        for level in &made[..4] {
+            assert_eq!(solid(level), 0.25, "{} wide", level.0);
+        }
+        // A solid texture is not touched.
+        let plain = levels(TextureKind::Colour, 2, 2, &[255; 16]).unwrap();
+        assert_eq!(plain[1].2, [255; 4]);
+    }
+
+    #[test]
+    fn the_colour_of_a_hole_does_not_bleed_into_what_is_solid() {
+        // White and solid beside black holes.
+        let half = [255, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255];
+        let made = levels(TextureKind::Colour, 2, 2, &half).unwrap();
+        assert_eq!(made[1].2[..3], [255, 255, 255]);
     }
 
     #[test]

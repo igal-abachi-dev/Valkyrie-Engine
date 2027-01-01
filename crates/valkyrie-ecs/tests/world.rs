@@ -518,6 +518,16 @@ fn skid_marks_never_crowd_out_other_drawings() {
     let mut world = World::new(0);
     let line = Mark::Line { from: [0.0; 3], to: [1.0, 0.0, 0.0] };
     world.draw(Drawing { mark: line.clone(), colour: [1.0; 3], ticks: 60 });
+    // Decals are marks on surfaces too, and share the room of the patches.
+    let hole = Mark::Decal {
+        at: [0.0; 3],
+        normal: [0.0, 1.0, 0.0],
+        size: 0.1,
+        turn: 0.0,
+        shape: Default::default(),
+        cover: 1.0,
+    };
+    (0..10_000).for_each(|_| world.draw(Drawing { mark: hole.clone(), colour: [0.0; 3], ticks: 60 }));
     for i in 0..30_000 {
         let at = f64::from(i);
         let mark = Mark::Patch {

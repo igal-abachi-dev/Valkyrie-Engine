@@ -59,6 +59,7 @@ void see_through(uint3 id : SV_DispatchThreadID)
         return;
     StructuredBuffer<Scene> scenes = ResourceDescriptorHeap[c.scene];
     Scene s = scenes[0];
+    holes = s.holes;
     Texture2D<float> distances = ResourceDescriptorHeap[c.distance];
     RaytracingAccelerationStructure world = ResourceDescriptorHeap[c.world];
     Texture2D<float4> dome = ResourceDescriptorHeap[c.dome];

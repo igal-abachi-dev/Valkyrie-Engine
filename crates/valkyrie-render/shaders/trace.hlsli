@@ -5,8 +5,6 @@
 #include "light.hlsli"
 #include "sky.hlsli"
 
-SamplerState anywhere : register(s0);
-
 // Where a hit's parts are found.
 struct Hits
 {
@@ -30,14 +28,14 @@ float3 along(Scene s, Hits h, float3 from, float3 direction, float far, inout ui
     emitter = NOT_AIMED;
     RaytracingAccelerationStructure world = ResourceDescriptorHeap[h.world];
     Texture2D<float4> dome = ResourceDescriptorHeap[h.dome];
-    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_OPAQUE> query;
+    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
     RayDesc ray;
     ray.Origin = from;
     ray.Direction = direction;
     ray.TMin = 0.001;
     ray.TMax = far;
     query.TraceRayInline(world, RAY_FLAG_NONE, MASK_ALL, ray);
-    query.Proceed();
+    THROUGH_HOLES(query);
     if (query.CommittedStatus() == COMMITTED_NOTHING)
     {
         away = far;
@@ -249,14 +247,14 @@ float3 glow_aimed(Scene s, Hits h, float3 p, float3 normal, float3 pick, inout u
     if (pdf <= 0 || cosine <= 0)
         return 0;
     RaytracingAccelerationStructure world = ResourceDescriptorHeap[h.world];
-    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_OPAQUE> query;
+    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
     RayDesc ray;
     ray.Origin = p;
     ray.Direction = direction;
     ray.TMin = 0.001;
     ray.TMax = far + 0.01;
     query.TraceRayInline(world, RAY_FLAG_NONE, MASK_ALL, ray);
-    query.Proceed();
+    THROUGH_HOLES(query);
     // Counted only if the ray comes to the thing itself first: nothing stands between.
     if (query.CommittedStatus() == COMMITTED_NOTHING || query.CommittedInstanceID() != e.number)
         return 0;

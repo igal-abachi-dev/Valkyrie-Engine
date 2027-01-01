@@ -3,6 +3,7 @@
 
 #include "common.hlsli"
 #include "surface.hlsli"
+#include "cut.hlsli"
 
 static const float PI = 3.14159265;
 
@@ -124,14 +125,14 @@ float3 lamp_light(LampRow lamp, float3 position, out float3 toward)
 // Whether nothing is in the way for `far` m.
 bool sees(RaytracingAccelerationStructure scene, float3 from, float3 direction, float far, uint mask)
 {
-    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES | RAY_FLAG_FORCE_OPAQUE> query;
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH | RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
     RayDesc ray;
     ray.Origin = from;
     ray.Direction = direction;
     ray.TMin = 0.001;
     ray.TMax = far;
     query.TraceRayInline(scene, RAY_FLAG_NONE, mask, ray);
-    query.Proceed();
+    THROUGH_HOLES(query);
     return query.CommittedStatus() == COMMITTED_NOTHING;
 }
 

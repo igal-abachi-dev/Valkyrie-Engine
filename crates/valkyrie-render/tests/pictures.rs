@@ -1,9 +1,10 @@
 //! Pictures without a window, on the card of this PC.
 #![cfg(windows)]
 
-use valkyrie_core::Quat;
+use valkyrie_core::{DecalShape, Quat};
 use valkyrie_render::{
-    Blender, Camera, Capture, Grade, Lamp, Lens, Look, Material, Offscreen, Shape, Snapshot, Sun, TextureKind, Thing,
+    Blender, Camera, Capture, Decal, Grade, Lamp, Lens, Line, Look, Material, Note, Offscreen, Shape, Snapshot, Sun,
+    TextureKind, Thing,
 };
 
 const SIZE: [u32; 2] = [256, 128];
@@ -1027,4 +1028,211 @@ fn a_see_through_pane_is_lit_by_the_lamps_as_a_solid_one_is() {
     println!("pane under a lamp: {solid} solid, {nearly} a hair less, {faint} faint");
     assert!(solid > 60 && (solid - nearly).abs() < solid / 4, "{nearly} against {solid}");
     assert!(faint < nearly);
+}
+
+#[test]
+fn a_cut_out_shows_and_lets_light_through_its_holes() {
+    let mut offscreen = open();
+    // Solid where the column and the row are both even or both odd, holes elsewhere.
+    let checker: Vec<u8> = [255_u8, 0, 0, 255].iter().flat_map(|&solid| [255, 255, 255, solid]).collect();
+    let map = offscreen.add_texture(TextureKind::Colour, 2, 2, &checker).unwrap();
+    // A red square of 4 m, 3 m above a white floor.
+    let mut roof = thing(3, [0.0, 3.0, 0.0], 4.0, [0.8, 0.05, 0.05]);
+    roof.shape = Shape::Plane;
+    roof.material = Material { colour_map: Some(map), cutout: true, roughness: 1.0, ..Material::default() };
+    // The sun stands 45 degrees high in the east: the shadow lies 3 m to the west.
+    let sun = Sun { towards: [1.0, 1.0, 0.0], softness: 0.0, ..Sun::default() };
+    let picture = lit_floor(&mut offscreen, vec![roof], sun, Vec::new());
+
+    // From above, 11 m from the square: a metre is 20.2 pixels. Its quarters' middles are 1 m
+    // from its own.
+    let quarter = |x: f32, z: f32| pixel(&picture, (128.0 + x * 20.2) as u32, (64.0 + z * 20.2) as u32);
+    let quarters = [quarter(-1.0, -1.0), quarter(1.0, -1.0), quarter(-1.0, 1.0), quarter(1.0, 1.0)];
+    println!("quarters of the square: {quarters:?}");
+    let red = |p: [u8; 3]| p[0] > 60 && p[1] < p[0] / 2;
+    let solid: Vec<bool> = quarters.iter().map(|&p| red(p)).collect();
+    assert_eq!(solid.iter().filter(|&&s| s).count(), 2, "two quarters are solid: {quarters:?}");
+    assert_eq!(solid[0], solid[3], "and they lie cross-wise");
+    // What is seen through a hole is named: the floor, not the square.
+    let at = |x: f32, z: f32| picture.at((128.0 + x * 20.2) as u32, (64.0 + z * 20.2) as u32).map(|a| a.0);
+    let named = [at(-1.0, -1.0), at(1.0, -1.0)];
+    assert_ne!(named[0], named[1]);
+    assert!(named.contains(&Some(0)) && named.contains(&Some(1)), "{named:?}");
+
+    // Its shadow is a checker too.
+    let shade = [floor_at(&picture, -4.0, -1.0), floor_at(&picture, -4.0, 1.0)];
+    println!("its shadow: {shade:?}");
+    assert!(i32::from(shade[0]).abs_diff(i32::from(shade[1])) > 60, "{shade:?}");
+
+    // Laid by size and not by the mesh, on a square turned over from left to right: the same.
+    let tiled = Material { tile: 4.0, ..roof.material };
+    let mut laid = roof;
+    (laid.material, laid.scale) = (tiled, valkyrie_core::Vec3::new(-4.0, 1.0, 4.0));
+    let picture = lit_floor(&mut offscreen, vec![laid], sun, Vec::new());
+    let quarter = |x: f32, z: f32| pixel(&picture, (128.0 + x * 20.2) as u32, (64.0 + z * 20.2) as u32);
+    let solid = [quarter(-1.0, -1.0), quarter(1.0, -1.0), quarter(-1.0, 1.0), quarter(1.0, 1.0)].map(red);
+    assert!(solid[0] == solid[3] && solid[1] == solid[2] && solid[0] != solid[1], "{solid:?}");
+    let shade = [floor_at(&picture, -4.0, -1.0), floor_at(&picture, -4.0, 1.0)];
+    assert!(i32::from(shade[0]).abs_diff(i32::from(shade[1])) > 60, "tiled: {shade:?}");
+
+    // A lamp above it, by night: its shadow spreads to twice the size, past what the square
+    // hides from above.
+    let night = valkyrie_render::Sky { night: 1.0, clouds: 0.0, ..Default::default() };
+    let lamp = Lamp { position: [0.0, 6.0, 0.0], strength: 40.0, reach: 20.0, size: 0.02, ..Lamp::default() };
+    let mut things = floor_of(Material::default());
+    things.push(roof);
+    let dark = Sun { colour: [0.0; 3], ..sun };
+    let snapshot = Snapshot { things, sky: night, sun: dark, lamps: vec![lamp], ..seen() };
+    let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+    let camera = Camera::looking_at([0.0, 14.0, 0.01], [0.0, 0.0, 0.0], 60.0);
+    let picture = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+    let shade = [floor_at(&picture, -3.3, -3.0), floor_at(&picture, 3.3, -3.0)];
+    println!("its shadow under a lamp: {shade:?}");
+    assert!(i32::from(shade[0]).abs_diff(i32::from(shade[1])) > 30, "lamp: {shade:?}");
+    assert!(offscreen.messages().unwrap().is_empty());
+}
+
+#[test]
+fn decals_lie_on_what_faces_them_in_their_own_outline() {
+    let mut offscreen = open();
+    let half = [255_u8, 255, 255, 255, 255, 255, 255, 0];
+    let map = offscreen.add_texture(TextureKind::Colour, 2, 1, &half).unwrap();
+    let red = [0.8, 0.02, 0.02];
+    let at = |x: f64, z: f64, shape: DecalShape| {
+        let size = [2.0, 0.6, 2.0];
+        Decal { position: [x, 0.0, z], size, colour: red, shape, ..Decal::default() }
+    };
+    let decals = vec![
+        at(-4.0, 0.0, DecalShape::Square),
+        at(-1.0, 0.0, DecalShape::Round),
+        Decal { map: Some(map), ..at(2.0, 0.0, DecalShape::Square) },
+        // One whose box takes in the side of the block as well as the floor at its foot.
+        at(5.0, 0.0, DecalShape::Square),
+        at(-1.0, 2.6, DecalShape::Splat),
+    ];
+    let mut things = floor_of(Material::default());
+    things.push(block([6.0, 0.5, 0.0], [1.0, 1.0, 2.0]));
+    let mut paint = |decals: Vec<Decal>| {
+        let sun = Sun { towards: [0.0, 1.0, 0.0], ..Sun::default() };
+        let snapshot = Snapshot { things: things.clone(), sun, decals, ..seen() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let camera = Camera::looking_at([0.0, 14.0, 0.01], [0.0, 0.0, 0.0], 60.0);
+        let found = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+        assert!(offscreen.messages().unwrap().is_empty());
+        found
+    };
+    let (bare, painted) = (paint(Vec::new()), paint(decals));
+    let red = |capture: &Capture, x: f32, z: f32| {
+        let p = colour_at(capture, x, z);
+        p[0] > 60 && p[1] < p[0] / 2
+    };
+    // A square covers its corner, a disc does not.
+    assert!(red(&painted, -4.0, 0.0) && red(&painted, -4.8, -0.8) && !red(&bare, -4.0, 0.0));
+    assert!(red(&painted, -1.0, 0.0) && !red(&painted, -1.8, -0.8));
+    // A picture covers where its texels are solid: its left half.
+    assert!(red(&painted, 1.4, 0.0) && !red(&painted, 2.6, 0.0));
+    // The floor at the block's foot is painted, the block's top, out of the box, is not.
+    assert!(red(&painted, 4.5, 0.0) && !red(&painted, 5.8, 0.0));
+    // A splat covers its middle and not the corners of its box.
+    assert!(red(&painted, -1.0, 2.6) && !red(&painted, -1.9, 1.7) && !red(&painted, -0.1, 3.5));
+    // Nothing is painted outside the boxes.
+    assert_eq!(colour_at(&painted, -2.5, 2.5), colour_at(&bare, -2.5, 2.5));
+
+    // Seen from the west, the side of the block faces away from the decal and stays white.
+    let sun = Sun { towards: [-1.0, 1.0, 0.0], ..Sun::default() };
+    let snapshot = Snapshot { things, sun, decals: vec![at(5.0, 0.0, DecalShape::Square)], ..seen() };
+    let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+    let camera = Camera::looking_at([1.5, 1.0, 0.0], [5.5, 0.15, 0.0], 40.0);
+    let side = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+    let [r, g, _] = pixel(&side, SIZE[0] / 2, SIZE[1] / 2);
+    assert!(g > r / 2 && r > 40, "the side of the block: {r} {g}");
+}
+
+#[test]
+fn a_cartoon_look_has_flat_light_and_dark_edges() {
+    let mut offscreen = open();
+    let ball = {
+        let mut one = thing(2, [0.0, 1.5, 0.0], 3.0, [0.7, 0.7, 0.7]);
+        one.shape = Shape::Ball;
+        one.material = Material { roughness: 1.0, ..Material::default() };
+        one
+    };
+    let mut draw = |grade: Grade| {
+        let mut things = floor_of(Material::default());
+        things.push(ball);
+        // A sun from the side: the ball's light runs from full to none across it.
+        let sun = Sun { towards: [1.0, 0.6, 0.4], ..Sun::default() };
+        let snapshot = Snapshot { things, sun, grade, ..seen() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let camera = Camera::looking_at([0.0, 2.0, 8.0], [0.0, 1.5, 0.0], 45.0);
+        let found = offscreen.capture(&picture, &camera, [256, 128], Look::Lit).expect("a picture");
+        assert!(offscreen.messages().unwrap().is_empty());
+        found
+    };
+    let real = draw(Grade::default());
+    let flat = draw(Grade { bands: 1.5, outline: 1.0, ..Grade::default() });
+    // Across the middle of the ball.
+    let across = |c: &Capture| (100..156).map(|x| i32::from(pixel(c, x, 64)[1])).collect::<Vec<_>>();
+    let changes = |row: &[i32]| row.windows(2).filter(|w| (w[0] - w[1]).abs() > 1).count();
+    let (smooth, stepped) = (across(&real), across(&flat));
+    println!("real {smooth:?}\nflat {stepped:?}");
+    assert!(changes(&smooth) > 3 * changes(&stepped).max(1), "{} {}", changes(&smooth), changes(&stepped));
+    // A dark line runs round the ball: going in from the sky side there is a near black pixel.
+    let darkest = |c: &Capture| (70..128).map(|x| pixel(c, x, 45)[1]).min().unwrap();
+    assert!(darkest(&flat) < 40 && darkest(&real) > 40, "{} {}", darkest(&flat), darkest(&real));
+}
+
+#[test]
+fn outlines_leave_lines_and_words_alone_and_run_along_every_edge() {
+    let mut offscreen = open();
+    let mut draw = |outline: f32| {
+        let mut things = floor_of(Material::default());
+        things.push(block([0.0, 1.0, 0.0], [2.0, 2.0, 2.0]));
+        // One line lying over the floor and one note above it.
+        let lines = vec![Line { from: [-6.0, 0.05, 3.0], to: [-2.0, 0.05, 3.0], colour: [0.0, 1.0, 0.0] }];
+        let notes = vec![Note { at: [2.0, 2.0, 2.0], text: "HELLO".into(), colour: [1.0, 0.0, 1.0] }];
+        let sun = Sun { towards: [0.4, 1.0, 0.6], ..Sun::default() };
+        let grade = Grade { outline, ..Grade::default() };
+        let snapshot = Snapshot { things, lines, notes, sun, grade, ..seen() };
+        let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+        let camera = Camera::looking_at([4.0, 5.0, 8.0], [0.0, 1.0, 0.0], 50.0);
+        let found = offscreen.capture(&picture, &camera, SIZE, Look::Lit).expect("a picture");
+        assert!(offscreen.messages().unwrap().is_empty());
+        found
+    };
+    let (plain, drawn) = (draw(0.0), draw(2.0));
+    let all = |c: &Capture, wanted: fn([u8; 3]) -> bool| {
+        (0..SIZE[1]).flat_map(|y| (0..SIZE[0]).map(move |x| (x, y))).filter(|&(x, y)| wanted(pixel(c, x, y))).count()
+    };
+    let green: fn([u8; 3]) -> bool = |p| p[1] > 180 && p[0] < 80 && p[2] < 80;
+    let purple: fn([u8; 3]) -> bool = |p| p[0] > 180 && p[2] > 180 && p[1] < 80;
+    for (name, colour) in [("line", green), ("word", purple)] {
+        assert!(all(&plain, colour) > 20, "{name}");
+        assert_eq!(all(&drawn, colour), all(&plain, colour), "the outline took pixels of the {name}");
+    }
+    // Dark where there was none, on the block, the second thing: against the floor that lies behind
+    // it, and between pixels of its own, where two faces meet.
+    let block = |x: u32, y: u32| plain.at(x, y).map(|a| a.0);
+    let (mut behind, mut between) = (0, 0);
+    for x in 3..SIZE[0] - 3 {
+        for y in 3..SIZE[1] - 3 {
+            let new = pixel(&drawn, x, y)[0] < pixel(&plain, x, y)[0] / 2;
+            if !new || block(x, y) != Some(1) {
+                continue;
+            }
+            let beside = [(x - 3, y), (x + 3, y), (x, y - 3), (x, y + 3)];
+            if beside.iter().all(|&(x, y)| block(x, y) == Some(1)) {
+                between += 1;
+                continue;
+            }
+            // An edge with the floor well behind, not where the block stands on it.
+            let distance = |x: u32, y: u32| plain.at(x, y).map_or(f32::INFINITY, |a| a.1);
+            let here = distance(x, y);
+            if beside.iter().any(|&(bx, by)| block(bx, by) == Some(0) && distance(bx, by) > here + 1.0) {
+                behind += 1;
+            }
+        }
+    }
+    println!("{behind} with the floor behind, {between} between faces");
+    assert!(behind > 100 && between > 100, "{behind} with the floor behind, {between} between faces");
 }

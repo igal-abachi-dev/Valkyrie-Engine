@@ -4,7 +4,7 @@
 //!
 //! Time is passed in and never read here.
 
-use crate::{Camera, Instance, Shape, Shapes};
+use crate::{Camera, Decal, Instance, Shape, Shapes};
 use crate::{FogVolume, Grade, Lamp, Lens, Material, Sky, Sun};
 use crate::{Line, Note};
 use std::collections::{BTreeMap, VecDeque};
@@ -76,6 +76,8 @@ pub struct Snapshot {
     pub sun: Sun,
     /// The lamps, wherever they are.
     pub lamps: Vec<Lamp>,
+    /// Pictures laid onto surfaces; of those that overlap, a later one lies on top.
+    pub decals: Vec<Decal>,
     /// Banks of fog, wherever they are.
     pub fog_volumes: Vec<FogVolume>,
     /// The sky, the air and the time they move by.
@@ -109,6 +111,8 @@ pub struct Picture {
     pub sun: Sun,
     /// The lamps, wherever they are.
     pub lamps: Vec<Lamp>,
+    /// Pictures laid onto surfaces; of those that overlap, a later one lies on top.
+    pub decals: Vec<Decal>,
     /// Banks of fog, wherever they are.
     pub fog_volumes: Vec<FogVolume>,
     /// The sky, the air and the time they move by.
@@ -197,6 +201,7 @@ impl Blender {
         picture.lens = newer.lens;
         picture.grade = newer.grade;
         picture.lamps.clone_from(&newer.lamps);
+        picture.decals.clone_from(&newer.decals);
         picture.fog_volumes.clone_from(&newer.fog_volumes);
         picture
     }

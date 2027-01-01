@@ -167,7 +167,8 @@ const TOOLS: &[Def] = &[
             arg("path", Kind::Text, "write a .png in the session folder instead of answering with the picture"),
         ],
         purpose: "A picture of the World. Numbered labels say which entity is where: id, name, kind, pixel, \
-                  position and distance. x is east, y up, z south." },
+                  position and distance. A number sits on its entity, or just above a small one; `pixel` is \
+                  always on the entity. x is east, y up, z south." },
     Def { name: "render_pick", right: Right::Read, core: false, paged: false,
         args: &[
             need("pixel", Kind::List, "[x, y] from the left and top"),

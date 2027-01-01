@@ -2,7 +2,7 @@
 
 use crate::session::Session;
 use serde_json::{Value as Json, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use valkyrie_core::{Error, Result, StableId};
 use valkyrie_ecs::{Value, World};
 use valkyrie_engine::{Camera, Image, Look, Model, Photo, Shot};
@@ -118,8 +118,59 @@ fn camera_json(camera: &Camera) -> Json {
     json!({"from": rounded(camera.position), "forward": rounded(forward), "fov": camera.fov_degrees})
 }
 
-/// What each entity covers: how many pixels, and the one of its own nearest their middle.
-fn covered(photo: &Photo) -> BTreeMap<usize, (u32, [u32; 2])> {
+/// What one entity covers in a picture.
+struct Cover {
+    /// How many pixels are its own.
+    count: u32,
+    /// The one of them nearest their middle.
+    at: [u32; 2],
+    /// Its leftmost, top, rightmost and bottom pixel.
+    bounds: [u32; 4],
+}
+
+/// The pixels of the box `Image::mark` draws for a number with its middle at `at`: left, top,
+/// right and bottom.
+fn tag_box(at: [i64; 2], number: u32) -> [i64; 4] {
+    let (wide, high) = (i64::from(8 * (number.checked_ilog10().unwrap_or(0) + 1) + 2), 14);
+    let [left, top] = [at[0] - wide / 2, at[1] - high / 2];
+    [left, top, left + wide - 1, top + high - 1]
+}
+
+impl Cover {
+    /// Whether a number on it would hide it.
+    fn small(&self) -> bool {
+        let [left, top, right, bottom] = self.bounds;
+        // Twice the box of a number of two digits.
+        right - left + 1 < 36 || bottom - top + 1 < 28
+    }
+}
+
+/// Where the middle of the number for an entity goes: on the entity, or, when the entity is so
+/// small that the number would hide it, beside it: above, below, right or left. The first of
+/// these that lies inside the picture and is not `taken` by another number or a small thing.
+fn tag_at(cover: &Cover, number: u32, picture: [u32; 2], taken: impl Fn([i64; 4]) -> bool) -> [u32; 2] {
+    let at = cover.at.map(i64::from);
+    let [left, top, right, bottom] = cover.bounds.map(i64::from);
+    let [box_left, box_top, box_right, box_bottom] = tag_box([0, 0], number);
+    let (middle, centre) = ((left + right) / 2, (top + bottom) / 2);
+    let beside = [
+        [middle, top - 2 - box_bottom],
+        [middle, bottom + 2 - box_top],
+        [right + 2 - box_left, centre],
+        [left - 2 - box_right, centre],
+    ];
+    let on = (!cover.small()).then_some(at);
+    let inside = |spot: &[i64; 2]| {
+        let [l, t, r, b] = tag_box(*spot, number);
+        l >= 0 && t >= 0 && r < i64::from(picture[0]) && b < i64::from(picture[1])
+    };
+    let spots = || on.into_iter().chain(beside).filter(inside);
+    let spot = spots().find(|&spot| !taken(tag_box(spot, number))).or_else(|| spots().next()).unwrap_or(at);
+    spot.map(|v| v.max(0) as u32)
+}
+
+/// What each entity covers in the picture.
+fn covered(photo: &Photo) -> BTreeMap<usize, Cover> {
     let width = photo.capture.image.width;
     let all = || photo.capture.ids.iter().zip(0_u32..).filter(|p| *p.0 != 0);
     let mut sums: BTreeMap<usize, (u32, u64, u64)> = BTreeMap::new();
@@ -127,37 +178,61 @@ fn covered(photo: &Photo) -> BTreeMap<usize, (u32, [u32; 2])> {
         let sum = sums.entry(id as usize - 1).or_default();
         *sum = (sum.0 + 1, sum.1 + u64::from(pixel % width), sum.2 + u64::from(pixel / width));
     }
-    let mut best: BTreeMap<usize, (u64, u32, [u32; 2])> = BTreeMap::new();
+    let mut best: BTreeMap<usize, (u64, Cover)> = BTreeMap::new();
     for (&id, pixel) in all() {
         let (count, x_sum, y_sum) = sums[&(id as usize - 1)];
         let at = [pixel % width, pixel / width];
         let middle = [x_sum / u64::from(count), y_sum / u64::from(count)];
         let away = [0, 1].map(|i| u64::from(at[i]).abs_diff(middle[i]).pow(2)).iter().sum();
-        let entry = best.entry(id as usize - 1).or_insert((away, count, at));
-        if away < entry.0 {
-            *entry = (away, count, at);
+        let [x, y] = at;
+        let first = || (away, Cover { count, at, bounds: [x, y, x, y] });
+        let (nearest, cover) = best.entry(id as usize - 1).or_insert_with(first);
+        if away < *nearest {
+            (*nearest, cover.at) = (away, at);
         }
+        let [left, top, right, bottom] = cover.bounds;
+        cover.bounds = [left.min(x), top.min(y), right.max(x), bottom.max(y)];
     }
-    best.into_iter().map(|(instance, (_, count, at))| (instance, (count, at))).collect()
+    best.into_iter().map(|(instance, (_, cover))| (instance, cover)).collect()
 }
 
 /// Numbers the nearest entities in the picture and lists what the numbers stand for.
 fn label(world: &World, photo: &Photo, image: &mut Image, most: usize) -> (usize, Vec<Json>) {
     let width = photo.capture.image.width;
     let covered = covered(photo);
-    let mut seen: Vec<(f32, usize, [u32; 2])> = covered
+    let mut seen: Vec<(f32, usize, &Cover)> = covered
         .iter()
-        .filter(|(_, (count, _))| *count >= SMALLEST)
-        .map(|(&instance, &(_, at))| (photo.capture.distance[(at[1] * width + at[0]) as usize], instance, at))
+        .filter(|(_, cover)| cover.count >= SMALLEST)
+        .map(|(&instance, cover)| {
+            let [x, y] = cover.at;
+            (photo.capture.distance[(y * width + x) as usize], instance, cover)
+        })
         .collect();
     seen.sort_by(|a, b| a.0.total_cmp(&b.0).then(photo.things[a.1].0.cmp(&photo.things[b.1].0)));
     let total = seen.len();
+    // What a number must not lie on: the small things, and the numbers already written.
+    let small: BTreeSet<usize> =
+        covered.iter().filter(|(_, c)| c.count >= SMALLEST && c.small()).map(|(&i, _)| i).collect();
+    let mut written: Vec<[i64; 4]> = Vec::new();
     let labels = seen
         .into_iter()
         .take(most)
         .zip(1_u32..)
-        .map(|((distance, instance, at), n)| {
-            image.mark(at[0], at[1], n);
+        .map(|((distance, instance, cover), n)| {
+            let at = cover.at;
+            let tag = tag_at(cover, n, [image.width, image.height], |[left, top, right, bottom]| {
+                let meets = |w: &[i64; 4]| left <= w[2] && right >= w[0] && top <= w[3] && bottom >= w[1];
+                let thing = |x: i64, y: i64| photo.capture.ids[(y * i64::from(width) + x) as usize] as usize;
+                written.iter().any(meets)
+                    || (top..=bottom).any(|y| {
+                        (left..=right).any(|x| {
+                            let id = thing(x, y);
+                            id != 0 && id - 1 != instance && small.contains(&(id - 1))
+                        })
+                    })
+            });
+            written.push(tag_box(tag.map(i64::from), n));
+            image.mark(tag[0], tag[1], n);
             let (id, position) = photo.things[instance];
             let mut label = json!({
                 "n": n, "id": id.to_string(), "kind": kind(world, photo, instance), "pixel": at,
@@ -275,5 +350,28 @@ mod tests {
         for (plain, coded) in pairs {
             assert_eq!(super::base64(plain.as_bytes()), coded);
         }
+    }
+
+    #[test]
+    fn a_number_does_not_hide_the_thing_it_names() {
+        use super::{Cover, tag_at, tag_box};
+
+        let cover = |at: [u32; 2], bounds: [u32; 4]| Cover { count: 100, at, bounds };
+        let picture = [640, 360];
+        let free = |_: [i64; 4]| false;
+        // A large thing carries its number.
+        assert_eq!(tag_at(&cover([100, 100], [60, 60, 140, 140]), 3, picture, free), [100, 100]);
+        // A small one has it above, clear of itself.
+        let small = cover([394, 196], [388, 190, 400, 202]);
+        let tag = tag_at(&small, 3, picture, free);
+        assert!(tag[0] == 394 && tag_box(tag.map(i64::from), 3)[3] < 190, "{tag:?}");
+        // At the top of the picture it goes below.
+        let top = tag_at(&cover([50, 4], [44, 0, 56, 9]), 3, picture, free);
+        assert!(tag_box(top.map(i64::from), 3)[1] > 9, "{top:?}");
+        // With another small thing just above, it goes below and not over that one.
+        let lower = cover([106, 116], [100, 110, 112, 122]);
+        let above = |[l, t, r, b]: [i64; 4]| l <= 112 && r >= 100 && t <= 108 && b >= 96;
+        let tag = tag_at(&lower, 3, picture, above);
+        assert!(tag_box(tag.map(i64::from), 3)[1] > 122, "{tag:?}");
     }
 }

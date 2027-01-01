@@ -517,9 +517,14 @@ impl Param for Log<'_> {
 pub struct Draw<'a>(&'a mut Queue);
 
 impl Draw<'_> {
-    fn mark(&mut self, mark: Mark, colour: [f32; 3], ticks: u32) {
+    fn put(&mut self, mark: Mark, colour: [f32; 3], ticks: u32) {
         self.0.count += 1;
         Drawing { mark, colour, ticks }.encode(&mut self.0.bytes);
+    }
+
+    /// Draws any mark, such as a [`Mark::Decal`] on a surface.
+    pub fn mark(&mut self, mark: Mark, colour: [f32; 3]) {
+        self.put(mark, colour, 1);
     }
 
     /// The same, for drawings that stay for this many ticks.
@@ -529,22 +534,22 @@ impl Draw<'_> {
 
     /// A straight line between two places.
     pub fn line(&mut self, from: [f64; 3], to: [f64; 3], colour: [f32; 3]) {
-        self.mark(Mark::Line { from, to }, colour, 1);
+        self.put(Mark::Line { from, to }, colour, 1);
     }
 
     /// The edges of a box: its middle, half its size and its turn as a quaternion.
     pub fn cuboid(&mut self, centre: [f64; 3], half: [f32; 3], turn: [f32; 4], colour: [f32; 3]) {
-        self.mark(Mark::Box { centre, half, turn }, colour, 1);
+        self.put(Mark::Box { centre, half, turn }, colour, 1);
     }
 
     /// A ball of this radius in m.
     pub fn sphere(&mut self, centre: [f64; 3], radius: f32, colour: [f32; 3]) {
-        self.mark(Mark::Sphere { centre, radius }, colour, 1);
+        self.put(Mark::Sphere { centre, radius }, colour, 1);
     }
 
     /// Words standing at a place.
     pub fn text(&mut self, at: [f64; 3], text: impl Into<String>, colour: [f32; 3]) {
-        self.mark(Mark::Text { at, text: text.into() }, colour, 1);
+        self.put(Mark::Text { at, text: text.into() }, colour, 1);
     }
 }
 
@@ -555,24 +560,29 @@ pub struct Lasting<'a> {
 }
 
 impl Lasting<'_> {
+    /// As [`Draw::mark`].
+    pub fn mark(&mut self, mark: Mark, colour: [f32; 3]) {
+        self.draw.put(mark, colour, self.ticks);
+    }
+
     /// As [`Draw::line`].
     pub fn line(&mut self, from: [f64; 3], to: [f64; 3], colour: [f32; 3]) {
-        self.draw.mark(Mark::Line { from, to }, colour, self.ticks);
+        self.draw.put(Mark::Line { from, to }, colour, self.ticks);
     }
 
     /// As [`Draw::cuboid`].
     pub fn cuboid(&mut self, centre: [f64; 3], half: [f32; 3], turn: [f32; 4], colour: [f32; 3]) {
-        self.draw.mark(Mark::Box { centre, half, turn }, colour, self.ticks);
+        self.draw.put(Mark::Box { centre, half, turn }, colour, self.ticks);
     }
 
     /// As [`Draw::sphere`].
     pub fn sphere(&mut self, centre: [f64; 3], radius: f32, colour: [f32; 3]) {
-        self.draw.mark(Mark::Sphere { centre, radius }, colour, self.ticks);
+        self.draw.put(Mark::Sphere { centre, radius }, colour, self.ticks);
     }
 
     /// As [`Draw::text`].
     pub fn text(&mut self, at: [f64; 3], text: impl Into<String>, colour: [f32; 3]) {
-        self.draw.mark(Mark::Text { at, text: text.into() }, colour, self.ticks);
+        self.draw.put(Mark::Text { at, text: text.into() }, colour, self.ticks);
     }
 }
 

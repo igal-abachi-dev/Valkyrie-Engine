@@ -1241,7 +1241,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | In progress | M | `games/empty`, `valk` | M4-05, M4-06, M4-07, M3-10 | You | Claude |
+| Story | High | In review | M | `games/empty`, `valk` | M4-05, M4-06, M4-07, M3-10 | You | Claude |
 
 **What:** Prove the whole loop without graphics: create, code, run, check, finish.
 
@@ -1249,10 +1249,16 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 |---|---|---|---|---|
 | M4-08.1 | `valk new`: a tiny game with one scene, one system, one test and notes for agents. `games/empty` is its output. | High | - | Done |
 | M4-08.2 | Task: build a driving course with ramps and cones, a timer and a finish line. Hidden checks decide whether it can be finished and is not trivial. | High | M4-08.1 | Done |
-| M4-08.3 | Run a fresh agent on it, after your yes. Record tries, time and tokens. | High | M4-08.2 | To do |
-| M4-08.4 | Fix what confused it. | High | M4-08.3 | To do |
+| M4-08.3 | Run a fresh agent on it, after your yes. Record tries, time and tokens. | High | M4-08.2 | Done |
+| M4-08.4 | Fix what confused it. | High | M4-08.3 | Done |
 
-**Result:** Task `tests/tasks/12-course.md` with its hidden check in `xtask`; `cargo xtask tasks --self-test` passes. M4-08.3, the fresh agent, waits for the person's yes.
+**Result:** Task `tests/tasks/12-course.md` with its hidden check in `xtask`; `cargo xtask tasks --self-test` passes. 
+**Agent run (2026-12-31):** `claude-sonnet-5-6`, one try, $4 cap: 208 s, 78 turns, 77 calls of which 9
+failed, 2.32 million tokens (mostly cached), $0.89. The hidden check passed. The runner reported a
+failure because the agent had changed its own game's files; the runner now allows that. Most failed
+calls were the test sandbox refusing chained shell commands; the task's introduction now says so.
+**Open:** the agent wrote a scene file and found no way to load it into its running session: there is
+`scene_save` and no `scene_load`. It joined files by hand. Adding the tool needs your yes.
 
 **Done when:**
 
@@ -1604,7 +1610,7 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Critical | In progress | M | `valkyrie-render`, `control` | M5-08, M5-07 | Automatic | Claude |
+| Story | Critical | In review | M | `valkyrie-render`, `control` | M5-08, M5-07 | Automatic | Claude |
 
 **What:** As an agent, I take a picture and know which object I am looking at.
 
@@ -1619,7 +1625,11 @@ The spike city is wound both ways, so it is drawn two-sided, as spike 8 did; lea
 
 - An agent finds and moves an object using only a labelled screenshot.
 
-**Result so far:** The tools are `render_capture` (tool names cannot hold a dot) and `render_pick`, over MCP and `valk`. A test checks that every label names what is really at its pixel. The collision picture shows the collision shapes instead of the models. Labels carry the entity's `Name.name` where it has one. A picture can be of any tick that has run, and a contact sheet takes several views or ticks. No agent has tried it yet: that needs a fresh agent run, and your yes.
+**Result so far:** The tools are `render_capture` (tool names cannot hold a dot) and `render_pick`, over MCP and `valk`. A test checks that every label names what is really at its pixel. The collision picture shows the collision shapes instead of the models. Labels carry the entity's `Name.name` where it has one. A picture can be of any tick that has run, and a contact sheet takes several views or ticks.
+**Agent run (2026-12-31):** task `13-find`, `claude-sonnet-5-6`, one try: found the blue ball and the
+yellow box in pictures, checked each with `render_pick` and moved the ball; it did not read the scene
+or query for them. 19 s, 18 turns, 17 calls of which 1 failed (sandbox), 133,000 tokens, $0.09.
+Before the run the number tags covered small things; they now sit just above them.
 
 ### M5-10 Picture comparison
 
@@ -1864,9 +1874,17 @@ up to six times these, because the card lowers its clock while it waits.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-08.1 | Cut-out textures in the visibility buffer and in shadow rays. Every ray query then needs its loop and an alpha test. Measure the cost of a street with trees. | High | - | To do |
+| M6-08.1 | Cut-out textures in the visibility buffer and in shadow rays. Every ray query then needs its loop and an alpha test. Measure the cost of a street with trees. | High | - | Done |
 | M6-08.2 | Transparent surfaces with light and shadow, sorted correctly. | High | - | Done |
 | M6-08.3 | Glass that reflects and tints. | Medium | M6-08.2 | Done |
+
+**Cut-outs (2026-12-31):** `Material::cutout` in the renderer: texels of the colour map whose fourth
+byte is below 128 are holes, for the eye, sun and lamp shadows, mirrors and bounced light. Both sides
+are drawn. Smaller sizes of a texture keep the same share solid, and a hole's colour does not bleed
+into them. A picture test checks a checker square, laid by the mesh and by size, its shadow from the
+sun and from a lamp, and what is named through a hole. Not done: games cannot use it until they
+can load textures (M7-04); mirrors and bounced light are not tested; the foam and roof rays still
+treat a cut-out as solid; no leaf is lit from behind; the cost is not measured.
 
 **Done when:**
 
@@ -1879,7 +1897,7 @@ of the sky under a roof), and reflects its surroundings where it is smooth. Skid
 soft edges. Not done: it casts no shadow; it gets no bounced light; it is not seen in mirrors, wet roads
 or bounced light, and what glows and is see-through lights nothing; a lit picture and `render_pick` name what is
 behind it; its own movement is not in the motion picture, so glass on a moving car may trail when
-upscaled; its cost is not measured. Cut-out textures (8.1) are not started.
+upscaled; its cost is not measured.
 
 
 ### M6-09 Make room in the frame
@@ -1899,7 +1917,20 @@ upscaled; its cost is not measured. Cut-out textures (8.1) are not started.
 | M6-09.3 | Share rays that would give the same answer. | Medium | M6-09.1 | To do |
 | M6-09.4 | Keep a cache of light on surfaces for later bounces. Only if the first two are not enough. | Medium | M6-09.1 | To do |
 | M6-09.5 | For each: time saved, difference in the picture, keep or drop. Write it down. | High | M6-09.1, M6-09.2 | To do |
-| M6-09.6 | Measure the foam ray under every water pixel and the 5 by 5 shadow smoothing. Try no ray far off, where foam cannot be seen, and a 3 by 3 filter. | Medium | - | To do |
+| M6-09.6 | Measure the foam ray under every water pixel and the 5 by 5 shadow smoothing. Try no ray far off, where foam cannot be seen, and a 3 by 3 filter. | Medium | - | Done |
+
+**Foam ray and shadow smoothing (M6-09.6, 2026-12-31):** RTX 2070 SUPER, 1440p, sea over the whole
+view with blocks standing in it, five runs of 120 frames, typical / slowest 1%. The foam ray costs
+0.008 ms of the 0.93 / 1.35 ms surface pass. A 3 by 3 filter with a wider step takes 0.34 / 0.62 ms
+against 0.40 / 0.71 ms for 5 by 5, 0.07 ms of a 5.7 ms frame. Both are kept as they are: the saving
+does not pay for more noise in shadows. The pictures of the two filters were not compared.
+
+**Many lamps (for M6-09.1, 2026-12-31):** same card, 1440p, night, five runs of 120 frames: the direct
+light pass takes 1.5 ms with 72 lamps, 5.1 to 5.6 ms with 400 and 6.5 to 6.8 ms with 1,600, typical;
+the whole frame 7.4, 11.3 to 12.1 and 12.9 to 13.4 ms, so from a few hundred lamps the limit is
+missed. One ray a pixel is already traced; the cost is adding up to 64 lamps a cell. Skipping the
+lamps that do not reach a pixel did not help. To do: sample a few lamps a pixel, which needs a noise
+filter for the light itself and a look at it in motion.
 
 **Done when:**
 
@@ -1949,13 +1980,23 @@ A first demo to look at is in `games/demo` (`view.cmd`): a car on a block course
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Medium | To do | S | `valkyrie-render` | M6-03 | Automatic | - |
+| Story | Medium | In review | S | `valkyrie-render` | M6-03 | Automatic | Claude |
 
 **What:** As a player, I see bullet holes, tyre marks and paint on what is already there.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-12.1 | Flat pictures laid on surfaces in a box, with a limit and a lifetime. | Medium | - | To do |
+| M6-12.1 | Flat pictures laid on surfaces in a box, with a limit and a lifetime. | Medium | - | Done |
+
+**Result (2026-12-31):** `Mark::Decal` is a drawing, so games (also in Wasm) lay one with a lifetime,
+it shares the 6,000 places of the skid marks, and it stays out of the World's hash. It has a round,
+splat or square outline; the renderer's `Decal` can carry a texture. They lie on surfaces that face
+them, lit and shadowed as those are. A cell of 2 m takes the last 16, and none are drawn past 64 m.
+RTX 2070 SUPER, 1440p, 1,000 splats, five runs of 120 frames, typical time added to the surface
+pass: spread over the ground 0.29 ms at 1.2 m and 0.18 ms at 0.3 m; crowded so that every near cell
+is full 0.76 and 0.67 ms, which misses the limit. Not done: they are not seen in mirrors or wet
+reflections, not on water or glass, stay put when the thing under them moves, and scene files cannot
+place them; the processor's share was not measured.
 
 **Done when:**
 
@@ -1965,14 +2006,23 @@ A first demo to look at is in `games/demo` (`view.cmd`): a car on a block course
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | Medium | To do | M | `valkyrie-render` | M6-03 | Automatic | - |
+| Story | Medium | In review | M | `valkyrie-render` | M6-03 | Automatic | Claude |
 
 **What:** As a game maker, my game need not look real: flat or banded light, outlines, a colour grade.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-13.1 | Toon light bands and outlines as settings of materials and the lens. | Medium | - | To do |
+| M6-13.1 | Toon light bands and outlines as settings of materials and the lens. | Medium | - | Done |
 | M6-13.2 | A colour grading table on the finished picture. | Medium | M6-13.1 | To do |
+
+**Result (2026-12-31):** `Grade::bands` cuts the light on surfaces into flat steps that many stops
+apart and `Grade::outline` draws dark lines where one thing ends before another and at sharp turns,
+so a place in the World can be drawn flat. They are settings of the grade, for the whole picture, and
+not of materials. Picture tests check flat tones, dark edges against what is behind and between faces,
+and that drawn lines and words stay as they are. No reference pictures exist yet. The slow reference
+picture has neither steps nor lines, and the steps also flatten what a mirror shows. Not done: a colour grading table (13.2), which needs textures from files; lift, gamma,
+gain, tint and saturation grade without one. Sky, mirrors and see-through things are not outlined,
+and the lines' cost is not measured.
 
 **Done when:**
 
@@ -2191,7 +2241,7 @@ to 1 degree; a cut between eyes was drawn half way. A rig that cannot be worked 
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Story | High | Done | M | `valk`, docs | M6-15, M6-16, M6-18, M6-19, M6-22 | You | Claude |
+| Story | High | In review | M | `valk`, docs | M6-15, M6-16, M6-18, M6-19, M6-22 | You | Claude |
 
 **What:** As an agent, I give a new game a mood with one command, then change it. See `docs/looks.md`.
 
@@ -2208,7 +2258,7 @@ to 1 degree; a cut between eyes was drawn half way. A rig that cannot be worked 
 **Result (2026-12-31):** `call look` in `valk`, with the nine recipes as data in `looks.json`. A test
 applies each, changes one value, and checks that a look leaves nothing of the one before. You
 accepted the nine pictures; they are `tests/images/look-*.png`, and a test draws each look again and
-compares. It was started before the tasks it depends on were Done, which the rules do not allow.
+compares. It stays In review until the tasks it depends on are Done; it should not have been started before that.
 
 
 ## M7. Assets and streaming
@@ -2219,16 +2269,31 @@ compares. It was started before the tasks it depends on were Done, which the rul
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `asset`, `cook` | M1-07, M5-03 | You | - |
+| Enabler | Critical | In review | M | `asset`, `cook` | M1-07, M5-03 | You | Claude |
 
 **What:** The `.vasset` file, asset IDs, and how loading is asked for.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M7-01.1 | File layout: header, version, kind, dependencies, and data that can go to the card without changes. Offsets aligned to 4,096 bytes. | Critical | - | To do |
-| M7-01.2 | IDs that survive renaming and moving a file. | High | - | To do |
-| M7-01.3 | Asking for an asset, its state, and what is shown while it loads. | High | M7-01.1 | To do |
-| M7-01.4 | Review with you and accept. | Critical | M7-01.1, M7-01.2, M7-01.3 | To do |
+| M7-01.1 | File layout: header, version, kind, dependencies, and data that can go to the card without changes. Offsets aligned to 4,096 bytes. | Critical | - | Done |
+| M7-01.2 | IDs that survive renaming and moving a file. | High | - | Done |
+| M7-01.3 | Asking for an asset, its state, and what is shown while it loads. | High | M7-01.1 | Done |
+| M7-01.4 | Review with you and accept. | Critical | M7-01.1, M7-01.2, M7-01.3 | In review |
+
+**Proposal (2027-01-01), in `crates/valkyrie-asset`.** Decide three things:
+
+1. **IDs:** 64 bits, made once from the first name and bytes of the source and kept in a small file
+   beside it, so a renamed or moved source keeps its ID. The other choice is an ID from the content,
+   which changes with every edit.
+2. **How a scene names an asset:** `cars/sedan#3f2a91c07be4d815`. The ID decides; the name is for the
+   reader and is brought up to date on save. The other choice is the name alone, as `PLAN.md` shows
+   it, which breaks when a file moves.
+3. **The simulation waits for what it needs** (`require`) and never looks at loading state, so two
+   runs cannot differ by how fast the disk was.
+
+The file is read and written and tested; asking for assets is a trait with nothing behind it.
+Compressed textures, clusters and collision shapes are not laid out inside their parts yet: M7-03
+and M7-04 do that, and they need new dependencies, to be asked for then.
 
 **Done when:**
 

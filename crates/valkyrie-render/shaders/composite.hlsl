@@ -149,13 +149,42 @@ void composite(uint3 id : SV_DispatchThreadID)
     float3 albedo = colours[id.xy].rgb;
     albedo *= albedo;
     float4 extra = extras[id.xy];
+    Texture2D<uint> normals = ResourceDescriptorHeap[c.normal];
+    // A cartoon's dark lines: along the near side of an edge, and along a sharp turn.
+    bool outlined = false;
+    if (s.outline > 0 && !(extra.b > 0.5 && extra.a > 0.5))
+    {
+        int width = max(int(round(s.outline)), 1);
+        int2 size = int2(f.width, f.height);
+        float3 normal_here = unpack_normal(normals[id.xy]);
+        float3 position = f.view.eye.xyz + ray * distance;
+        static const int2 SIDES[4] = { int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1) };
+        for (uint k = 0; k < 4 && !outlined; k++)
+        {
+            int2 q = clamp(int2(id.xy) + SIDES[k] * width, 0, size - 1);
+            float other = distances[q];
+            // A line or a word beside a surface is no edge of it.
+            float4 beside = extras[q];
+            if (beside.b > 0.5 && beside.a > 0.5)
+                continue;
+            if (other <= 0)
+            {
+                outlined = true;
+                break;
+            }
+            float3 there = f.view.eye.xyz + ray_through(f.view, q, uint2(size)) * other;
+            // Off the plane of this surface and farther: something ends here.
+            float off = abs(dot(there - position, normal_here));
+            outlined = (other > distance && off > 0.02 * distance + 0.05)
+                       || (off < 0.02 * distance + 0.05 && dot(unpack_normal(normals[q]), normal_here) < 0.5);
+        }
+    }
     // Unlit things are shown as they are, without air or exposure.
     if (extra.b > 0.5)
     {
-        into[id.xy] = float4(albedo + glows[id.xy].rgb, 1);
+        into[id.xy] = float4((albedo + glows[id.xy].rgb) * (outlined ? 1 - saturate(s.outline) : 1), 1);
         return;
     }
-    Texture2D<uint> normals = ResourceDescriptorHeap[c.normal];
     Texture2D<float4> suns = ResourceDescriptorHeap[c.sun_light];
     Texture2D<float4> lamps = ResourceDescriptorHeap[c.lamp_light];
     Texture2D<float4> through = ResourceDescriptorHeap[c.smooth];
@@ -172,5 +201,19 @@ void composite(uint3 id : SV_DispatchThreadID)
     // Metal has no colour of its own to scatter light with: where it is rough, its surroundings
     // are tinted by it instead.
     lit += albedo * metal * soft * saturate(rough * 1.8);
+    if (s.bands > 0)
+    {
+        // How much light the surface got, however dark its colour, cut into steps of stops.
+        float3 glow = glows[id.xy].rgb;
+        float3 weights = float3(0.2126, 0.7152, 0.0722);
+        float light = max(dot(lit - glow, weights), 0) / max(dot(albedo, weights), 0.02);
+        if (light > 0)
+        {
+            float step_of = exp2((floor(log2(light) / s.bands) + 0.5) * s.bands);
+            lit = glow + (lit - glow) * (step_of / light);
+        }
+    }
+    if (outlined)
+        lit *= lerp(1, 0.03, saturate(s.outline));
     into[id.xy] = float4(through_air(f, s, dome, uv, ray, distance, lit, true), 0);
 }

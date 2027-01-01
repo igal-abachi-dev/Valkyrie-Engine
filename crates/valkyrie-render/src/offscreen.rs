@@ -152,16 +152,19 @@ impl Drawer {
         }
         let mut graph = Graph::new();
         let gpu = &mut self.gpu;
+        self.visibility.maps = self.shading.texture_indices(gpu)?;
         let seen = self.visibility.draw(gpu, &mut graph, &self.geometry, camera, worked, &instances)?;
         // The picture as it is seen is lit from the materials; the others are drawn to be read.
         if look == Look::Lit {
             let coarse_below = self.visibility.coarse_below;
             let traced = self.rays.update(gpu, &mut graph, &self.geometry, camera, worked, coarse_below, &instances)?;
             let (sun, sky, lamps) = (picture.sun, picture.sky, picture.lamps.as_slice());
+            let decals = picture.decals.as_slice();
             let lens = picture.lens;
             let grade = picture.grade;
             let (fog_volumes, eye) = (picture.fog_volumes.as_slice(), camera.position);
-            let lit = Lit { sun, sky, lamps, fog_volumes, lens, grade, eye, reference: self.reference };
+            let (reference, overlay_from) = (self.reference, picture.instances.len() as u32);
+            let lit = Lit { sun, sky, lamps, decals, fog_volumes, lens, grade, eye, reference, overlay_from };
             let materials = self.visibility.materials();
             self.shading.draw(
                 gpu,

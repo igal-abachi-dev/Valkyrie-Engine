@@ -53,7 +53,7 @@ pub use run::{
     Actions, Bundle, Commands, Draw, Events, GameSystem, IntoRun, Lasting, Log, Param, Random, Time, Tuning, describe,
     export, run,
 };
-pub use valkyrie_core::{Error, Result, Rng, StableId, abi};
+pub use valkyrie_core::{DecalShape, Error, Mark, Result, Rng, StableId, abi};
 pub use valkyrie_game_derive::{component, system};
 
 /// The ID of an entity.

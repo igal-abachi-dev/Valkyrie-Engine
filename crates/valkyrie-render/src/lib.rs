@@ -27,6 +27,7 @@
 
 mod camera;
 mod compare;
+mod decals;
 mod deflate;
 mod image;
 mod lights;
@@ -56,6 +57,7 @@ mod visibility;
 
 pub use camera::{Camera, Instance};
 pub use compare::{Comparison, Tolerance, compare};
+pub use decals::Decal;
 pub use image::Image;
 pub use lights::{FogVolume, Grade, Lamp, Lens, Sky, Sun, daylight};
 pub use material::{Material, TEXTURE_LARGEST, TextureId, TextureKind};
