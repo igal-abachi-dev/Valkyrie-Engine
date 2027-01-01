@@ -270,6 +270,7 @@ struct Scene {
     lamps: Vec<Lamp>,
     tour: Route,
     trees: Vec<[f32; 2]>,
+    cube: MeshId,
 }
 
 fn data_folder() -> PathBuf {
@@ -498,7 +499,7 @@ fn load(drawer: &mut Drawer) -> Result<Scene> {
     let city = Geometry::upload(&mut drawer.gpu, &meshes)?;
     std::mem::replace(&mut drawer.geometry, city).destroy(&mut drawer.gpu)?;
     drawer.visibility.coarse_below = COARSE_BELOW;
-    Ok(Scene { still, cut_crowns, solid_crowns, movers, lamps, tour, trees })
+    Ok(Scene { still, cut_crowns, solid_crowns, movers, lamps, tour, trees, cube })
 }
 
 /// One of the reference views.
@@ -513,6 +514,8 @@ struct View {
     height: f32,
     down: f32,
     cut_leaves: bool,
+    /// Everything that costs most at once is added: see [`burden`].
+    heavy: bool,
 }
 
 /// The stretch of the tour with the most trees within 30 m of it.
@@ -529,12 +532,20 @@ fn leafy(scene: &Scene) -> f32 {
     (0..steps).map(|i| 20.0 * i as f32).max_by_key(|&along| near(along)).unwrap_or(0.0)
 }
 
-fn views(scene: &Scene) -> [View; 5] {
+fn views(scene: &Scene) -> [View; 6] {
     let day = [-0.45, 0.82, 0.35];
     let (low, moon) = ([-0.97, 0.13, -0.16], [-0.80, 0.36, -0.28]);
     let start = 0.3 * scene.tour.length();
-    let street =
-        |name, hour, towards| View { name, hour, towards, from: start, height: 3.0, down: -0.03, cut_leaves: false };
+    let street = |name, hour, towards| View {
+        name,
+        hour,
+        towards,
+        from: start,
+        height: 3.0,
+        down: -0.03,
+        cut_leaves: false,
+        heavy: false,
+    };
     [
         street("day", 13.0, day),
         street("sunset", 17.3, low),
@@ -542,7 +553,38 @@ fn views(scene: &Scene) -> [View; 5] {
         View { from: leafy(scene), cut_leaves: true, ..street("trees", 10.0, day) },
         // The most lamps in sight at once: high up at night.
         View { height: 45.0, down: 0.3, ..street("roofs_night", 23.0, moon) },
+        View { from: leafy(scene), cut_leaves: true, heavy: true, ..street("heavy_night", 23.0, moon) },
     ]
+}
+
+/// Glass panes along both sides of the flight and lamps crowded over it, as a busy shopping
+/// street has: more lamps reach each place than a cell holds.
+fn burden(scene: &Scene, from: f32) -> (Vec<Instance>, Vec<Lamp>) {
+    let beside = |along: f32, away: f32| {
+        let (at, ahead) = scene.tour.sample(along);
+        let (dx, dz) = (ahead[0] - at[0], ahead[1] - at[1]);
+        let long = dx.hypot(dz).max(1e-3);
+        let (dx, dz) = (dx / long, dz / long);
+        ([at[0] - dz * away, at[1] + dx * away], (-dz).atan2(dx))
+    };
+    let glass = Material { colour: [0.5, 0.62, 0.68], roughness: 0.05, opacity: 0.25, ..Material::default() };
+    let panes = (0..80).map(|k| {
+        let ([x, z], turn) = beside(from + 5.0 * (k / 2) as f32, if k % 2 == 0 { 5.0 } else { -5.0 });
+        let mut pane = Instance::new(scene.cube, [x, 1.4, z].map(f64::from));
+        pane.rotation = Quat::from_rotation_y(turn);
+        pane.previous_rotation = pane.rotation;
+        pane.scale = Vec3::new(3.5, 2.6, 0.06);
+        pane.material = glass;
+        pane
+    });
+    let lamps = (0..400).map(|k| {
+        let away = (3.0 + 2.0 * (k % 3) as f32) * if k % 2 == 0 { 1.0 } else { -1.0 };
+        let ([x, z], _) = beside(from + 0.5 * k as f32, away);
+        let colour = [[1.0, 0.6, 0.25], [0.4, 0.7, 1.0], [1.0, 0.3, 0.6]][k % 3];
+        let position = [x, 2.5 + 0.5 * (k % 4) as f32, z].map(f64::from);
+        Lamp { position, colour, strength: 8.0, reach: 12.0, ..Lamp::default() }
+    });
+    (panes.collect(), lamps.collect())
 }
 
 fn camera_of(scene: &Scene, view: &View, frame: u32) -> Camera {
@@ -561,13 +603,20 @@ fn picture_of(scene: &Scene, view: &View) -> Picture {
     sun.towards = view.towards;
     let crowns = if view.cut_leaves { &scene.cut_crowns } else { &scene.solid_crowns };
     let movers = scene.movers.iter().map(|(_, instance)| *instance);
-    let instances: Vec<Instance> = movers.chain(crowns.iter().copied()).chain(scene.still.iter().copied()).collect();
+    let mut instances: Vec<Instance> =
+        movers.chain(crowns.iter().copied()).chain(scene.still.iter().copied()).collect();
+    let mut lamps = if night > 0.0 { scene.lamps.clone() } else { Vec::new() };
+    if view.heavy {
+        let (panes, crowd) = burden(scene, view.from);
+        instances.extend(panes);
+        lamps.extend(crowd);
+    }
     Picture {
         ids: (1..=instances.len() as u64).collect(),
         colours: vec![[0.5; 3]; instances.len()],
         instances,
         sun,
-        lamps: if night > 0.0 { scene.lamps.clone() } else { Vec::new() },
+        lamps,
         sky: Sky { night, ..Sky::default() },
         ..Picture::default()
     }

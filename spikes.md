@@ -908,22 +908,31 @@ and with no window.
 
 | View | Card, 1080p to 1440p | Slowest 1% | Frame | Card, native 1440p | Spike 9, native |
 |---|---|---|---|---|---|
-| Day | 7.5 | 8.4 | 11.9 | 10.8 | 13.8 |
-| Sunset | 7.6 | 8.3 | 11.9 | 10.9 | 15.0 |
-| Night | 9.0 | 10.0 | 12.1 | 13.7 | 15.1 |
-| Roofs at night | 8.6 | 9.3 | 12.1 | 13.0 | - |
-| Trees with cut-out leaves | 5.8 | 7.5 | 9.4 | 9.4 | - |
+| Day | 7.6 | 8.6 | 8.3 | 11.5 | 13.8 |
+| Sunset | 8.0 | 8.8 | 8.5 | 11.4 | 15.0 |
+| Night | 9.6 | 10.9 | 10.2 | 14.3 | 15.1 |
+| Roofs at night | 9.2 | 10.3 | 9.7 | 13.4 | - |
+| Trees with cut-out leaves | 6.3 | 8.3 | 7.0 | 9.8 | - |
+| Heavy night: cut-outs, 80 glass panes, 400 lamps in 200 m | 12.6 | 15.6 | 13.3 | 20.6 | - |
 
-- **Within the limits:** at the default setting the card takes at most 9.0 ms of 13, its slowest 1% at
-  most 10.0 of 16.6, and graphics memory is 1.2 GB of 6.
+- **Within the limits:** at the default setting the card takes at most 12.6 ms of 13, its slowest 1%
+  at most 15.6 of 16.6, and graphics memory is 1.2 GB of 6.
+- **The heavy night misses M6-09's 11 ms.** Lamp light takes 3.2 ms of it and the glass 2.8. In the
+  glass, taken apart in single runs: its lamps about 0.8 ms, its reflections 0.6, the layers behind
+  the first 0.8.
+- **Glass was lit by the wrong lamps.** It took the first 16 of a place's list and sent a ray to each.
+  It now adds up all of them and sends rays to the 4 strongest, at the same cost.
 - **Not the same frame as spike 9's, so "faster" is not shown.** The engine draws less: no procedural
   windows, road markings or lit windows (walls have a window texture), cars and people are plain
   boxes, no skinning or physics, simpler trees, nothing streamed. The spike paced itself to 60 frames a
   second, which can lower the card's clock.
-- **The processor limits the frame at the default setting.** Recording a frame of this city, about
-  45,000 instances, takes 9 to 12 ms while the card takes 6 to 9. No tick, physics or game code ran
-  beside it. Not profiled yet.
-- The largest pass is direct light: 1.4 ms by day and 3.2 ms at night at native 1440p.
+- **The processor limited the frame, and no longer does.** Preparing a frame of this city, about
+  45,000 instances, took 9 to 12 ms. It takes about 6 now, 3 in the view with trees: the instance
+  list is no longer copied when nothing is drawn over it (2.7 ms), and the instances are worked out in
+  pieces on the engine's thread pool. No tick, physics or game code ran beside it.
+- The card's own times rose by up to 0.6 ms with that change, every pass alike, for the same work.
+  Probably its clock, now that it no longer idles between frames; not proven.
+- The largest pass is direct light: 1.5 ms by day and 3.3 ms at night at native 1440p.
 - A first, single run was disturbed by other work on the PC: its first five views came out up to
   twice as slow. Only idle runs count.
 

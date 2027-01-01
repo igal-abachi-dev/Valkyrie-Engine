@@ -23,31 +23,64 @@ ConstantBuffer<Constants> c : register(b0);
 
 // Things met beyond these are not drawn.
 static const uint MOST_LAYERS = 4;
-// Lamps of a place beyond these do not light them.
-static const uint MOST_LAMPS = 16;
+// Only this many of a place's lamps, the strongest, are asked whether they can be seen.
+static const uint ASKED = 4;
 
-// The lamps of the place, each asked whether it can be seen. No chance takes part: nothing
-// smooths this pass over time, so it must not be noisy.
+// The light of the place's lamps. The rest are taken to be hidden as far as the strongest are,
+// so the rays do not grow with the lamps. No chance takes part: nothing smooths this pass over
+// time, so it must not be noisy.
 float3 lamps_at(Scene s, RaytracingAccelerationStructure world, float3 position, float3 from, float3 normal)
 {
     StructuredBuffer<uint2> cells = ResourceDescriptorHeap[s.cells];
     StructuredBuffer<uint> listed = ResourceDescriptorHeap[s.cell_lamps];
     StructuredBuffer<LampRow> lamps = ResourceDescriptorHeap[s.lamps];
     uint2 cell = cell_of(s, cells, position);
-    float3 sum = 0;
-    for (uint k = 0; k < min(cell.y, MOST_LAMPS); k++)
+    float3 all = 0;
+    // The strongest so far, the strongest first.
+    float3 light_of[ASKED];
+    float weight_of[ASKED];
+    uint number_of[ASKED];
+    for (uint j = 0; j < ASKED; j++)
     {
-        LampRow lamp = lamps[listed[cell.x + k]];
-        float3 to;
-        float3 light = lamp_light(lamp, position, to) * saturate(dot(normal, to));
-        if (!any(light > 0))
-            continue;
-        float3 way = lamp.position - from;
-        float length_of = length(way);
-        if (sees(world, from, way / length_of, length_of - 0.02, MASK_LAMP))
-            sum += light;
+        light_of[j] = 0;
+        weight_of[j] = 0;
+        number_of[j] = 0;
     }
-    return sum;
+    for (uint k = 0; k < cell.y; k++)
+    {
+        uint number = listed[cell.x + k];
+        float3 to;
+        float3 light = lamp_light(lamps[number], position, to) * saturate(dot(normal, to));
+        float weight = luminance(light);
+        if (weight <= 0)
+            continue;
+        all += light;
+        for (uint j = 0; j < ASKED; j++)
+            if (weight > weight_of[j])
+            {
+                // It takes this place, and what was here moves down.
+                float3 moved = light_of[j];
+                float less = weight_of[j];
+                uint other = number_of[j];
+                light_of[j] = light;
+                weight_of[j] = weight;
+                number_of[j] = number;
+                light = moved;
+                weight = less;
+                number = other;
+            }
+    }
+    float3 asked = 0, seen = 0;
+    for (uint j = 0; j < ASKED && weight_of[j] > 0; j++)
+    {
+        float3 way = lamps[number_of[j]].position - from;
+        float length_of = length(way);
+        asked += light_of[j];
+        if (sees(world, from, way / length_of, length_of - 0.02, MASK_LAMP))
+            seen += light_of[j];
+    }
+    float share = luminance(seen) / max(luminance(asked), 1e-6);
+    return seen + max(all - asked, 0) * share;
 }
 
 [numthreads(8, 8, 1)]

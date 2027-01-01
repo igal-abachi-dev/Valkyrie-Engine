@@ -1012,22 +1012,27 @@ fn a_see_through_pane_is_lit_by_the_lamps_as_a_solid_one_is() {
     let night = valkyrie_render::Sky { night: 1.0, clouds: 0.0, ..Default::default() };
     let lamp = Lamp { position: [0.0, 2.0, 5.0], strength: 3.0, reach: 12.0, size: 0.1, ..Lamp::default() };
     let camera = Camera::looking_at([2.5, 2.5, 7.0], [0.0, 1.5, 2.0], 45.0);
-    let mut red = |opacity: f32| {
+    // Then the same lamp last of many, the others behind the pane, where they cannot light it.
+    let behind = Lamp { position: [0.0, 2.0, -1.0], ..lamp };
+    let crowd: Vec<Lamp> = std::iter::repeat_n(behind, 20).chain([lamp]).collect();
+    let mut red = |opacity: f32, lamps: &[Lamp]| {
         let mut pane = thing(3, [0.0, 1.5, 2.0], 1.0, [0.8, 0.05, 0.05]);
         pane.scale = valkyrie_core::Vec3::new(3.0, 3.0, 0.05);
         pane.material = Material { opacity, roughness: 1.0, ..Material::default() };
         let sun = Sun { colour: [0.0; 3], ..Sun::default() };
         let snapshot =
-            Snapshot { things: vec![pane], sky: night, sun, lamps: vec![lamp], lens: PLAIN, ..Snapshot::default() };
+            Snapshot { things: vec![pane], sky: night, sun, lamps: lamps.to_vec(), lens: PLAIN, ..Snapshot::default() };
         let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
         let found = offscreen.capture(&picture, &camera, [256, 128], Look::Lit).expect("a picture");
         assert!(offscreen.messages().unwrap().is_empty());
         i32::from(pixel(&found, 128, 64)[0])
     };
-    let (solid, nearly, faint) = (red(1.0), red(0.999), red(0.3));
-    println!("pane under a lamp: {solid} solid, {nearly} a hair less, {faint} faint");
-    assert!(solid > 60 && (solid - nearly).abs() < solid / 4, "{nearly} against {solid}");
-    assert!(faint < nearly);
+    for lamps in [std::slice::from_ref(&lamp), &crowd] {
+        let (solid, nearly, faint) = (red(1.0, lamps), red(0.999, lamps), red(0.3, lamps));
+        println!("pane under {} lamps: {solid} solid, {nearly} a hair less, {faint} faint", lamps.len());
+        assert!(solid > 60 && (solid - nearly).abs() < solid / 4, "{nearly} against {solid}");
+        assert!(faint < nearly);
+    }
 }
 
 #[test]

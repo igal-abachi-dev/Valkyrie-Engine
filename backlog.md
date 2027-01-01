@@ -1932,6 +1932,12 @@ missed. One ray a pixel is already traced; the cost is adding up to 64 lamps a c
 lamps that do not reach a pixel did not help. To do: sample a few lamps a pixel, which needs a noise
 filter for the light itself and a look at it in motion.
 
+**The worst street we could build (2027-01-01):** cut-out leaves, 80 glass panes and 400 lamps in
+200 m, at night. At the default setting the card takes 12.6 ms typical and 15.6 for the slowest 1%,
+five runs (`cargo xtask bench frame`, view `heavy_night`): under the 13 ms limit, over the 11 ms
+below. Every other view takes 9.6 ms or less. Lamp light (3.2 ms) is for M6-09.1. Glass (2.8 ms) was
+looked at and lit by the right lamps now, at the same cost.
+
 **Done when:**
 
 - At the default setting the frame takes at most 11 ms with transparency and cut-outs in it.
@@ -1957,10 +1963,10 @@ filter for the light itself and a look at it in motion.
 - At native 1440p, day, sunset and night are no slower than 13.8, 15.0 and 15.1 ms.
 - You are happy with how it looks in motion.
 
-**Result (2027-01-01):** `cargo xtask bench frame` draws spike 9's city from five views and holds the
+**Result (2027-01-01):** `cargo xtask bench frame` draws spike 9's city from six views and holds the
 default setting to the limits; all are met (`spikes.md`). It needs spike 9's `city.bin` and the
-textures unpacked by `spike9_textures.py`. At native 1440p day, sunset and night took 10.8, 10.9 and
-13.7 ms, but the engine draws less than the spike did, so the first "Done when" line is not shown like
+textures unpacked by `spike9_textures.py`. At native 1440p day, sunset and night took 11.5, 11.4 and
+14.3 ms, but the engine draws less than the spike did, so the first "Done when" line is not shown like
 for like. No result is accepted yet (`--accept`, after your yes); until then no pass can be named as
 grown. There is no way yet to watch these views moving.
 
@@ -2781,6 +2787,9 @@ Below is what no task covered.
 | M8-13.8 | `games/telaviv/view.cmd` with spike 9's controls: free camera and tour, viewpoints (beach, marina, sea, sky), 1 2 3 for night, sunset and midday, pause, drive, change vehicle, stand it up, picture size and 4K. | High | - | To do |
 | M8-13.9 | Still things stay on the card and only what moved is sent: recording a frame of the city under 3 ms. It took 9 to 12 ms for about 45,000 things (M6-10). | Critical | - | To do |
 | M8-13.10 | Side by side with spike 9 from the same cameras, still and moving; `cargo xtask bench frame` draws the game's city in place of its stand-in. You look. | Critical | M8-13.1, M8-13.2, M8-13.3, M8-13.4, M8-13.5, M8-13.6, M8-13.7 | To do |
+
+**So far:** 11.6 to 5.9 ms by dropping a needless copy and working the things out over the cores
+(2027-01-01). Under 3 ms needs the still things kept on the card.
 
 **Done when:**
 
