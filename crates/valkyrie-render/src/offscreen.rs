@@ -8,6 +8,9 @@ use crate::{Material, Shapes, TextureId, TextureKind, Visibility, overlay};
 use valkyrie_core::{Error, Result};
 use valkyrie_gpu::{Gpu, PassTime, Settings, State, Surface, Texture};
 
+#[cfg(test)]
+mod frame_speed;
+
 /// The largest a picture may be along either side.
 const LARGEST: u32 = 8192;
 /// How often a still lit picture is drawn over itself, so that the noise of its single shadow

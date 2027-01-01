@@ -899,6 +899,34 @@ A game with 10,000 moving boxes, drawn at 2560x1440 without a window on the RTX 
 - **The delay is much more than the "about a frame" the plan assumed.** It is the wait for the next tick, the tick itself, a picture drawn one tick plus the slowest recent tick behind, and two frames queued on the card. Not tried: one frame queued, or blending less far behind.
 - "Picture" means the card has finished it. A window and a screen add more, and were not measured.
 
+## The whole frame on spike 9's city (M6-10, 1 January 2027)
+
+`cargo xtask bench frame`: five runs, each flying 600 frames a view after 120 to settle, on the
+Ryzen 9 5900X and RTX 2070 SUPER, with no busy-PC warning. Times are the middle value of the runs, in
+ms. "Card" is the sum of the passes; "frame" is from one frame to the next, not paced to 60 a second
+and with no window.
+
+| View | Card, 1080p to 1440p | Slowest 1% | Frame | Card, native 1440p | Spike 9, native |
+|---|---|---|---|---|---|
+| Day | 7.5 | 8.4 | 11.9 | 10.8 | 13.8 |
+| Sunset | 7.6 | 8.3 | 11.9 | 10.9 | 15.0 |
+| Night | 9.0 | 10.0 | 12.1 | 13.7 | 15.1 |
+| Roofs at night | 8.6 | 9.3 | 12.1 | 13.0 | - |
+| Trees with cut-out leaves | 5.8 | 7.5 | 9.4 | 9.4 | - |
+
+- **Within the limits:** at the default setting the card takes at most 9.0 ms of 13, its slowest 1% at
+  most 10.0 of 16.6, and graphics memory is 1.2 GB of 6.
+- **Not the same frame as spike 9's, so "faster" is not shown.** The engine draws less: no procedural
+  windows, road markings or lit windows (walls have a window texture), cars and people are plain
+  boxes, no skinning or physics, simpler trees, nothing streamed. The spike paced itself to 60 frames a
+  second, which can lower the card's clock.
+- **The processor limits the frame at the default setting.** Recording a frame of this city, about
+  45,000 instances, takes 9 to 12 ms while the card takes 6 to 9. No tick, physics or game code ran
+  beside it. Not profiled yet.
+- The largest pass is direct light: 1.4 ms by day and 3.2 ms at night at native 1440p.
+- A first, single run was disturbed by other work on the PC: its first five views came out up to
+  twice as slow. Only idle runs count.
+
 ## Still unknown
 
 1. **Agent success rate on real work.** The main selling point. Ten fresh agents passed ten small tasks (M2-12, above); repeated runs, larger tasks and writing game code are still to do.

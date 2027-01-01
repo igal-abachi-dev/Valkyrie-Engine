@@ -1,8 +1,8 @@
 //! `cargo xtask bench`: run a benchmark five times, one at a time, on an idle PC, and compare
 //! it with the last accepted result in `tests/bench/`.
 //!
-//! A benchmark is a program that prints lines of the form `BENCH <name> <unit> <value>`.
-//! Every value is a time or a size: lower is better.
+//! A benchmark is a program, or an ignored test of a library, that prints lines of the form
+//! `BENCH <name> <unit> <value>`. Every value is a time or a size: lower is better.
 
 use crate::hardware;
 use crate::util::{self, Failure, Result};
@@ -23,18 +23,56 @@ const NOISE: f64 = 0.05;
 struct Benchmark {
     name: &'static str,
     package: &'static str,
+    /// The example to run, or the ignored test when `in_library`.
     example: &'static str,
+    /// The benchmark is a test inside the library, for what only the crate itself can reach.
+    in_library: bool,
+    /// What its values may not pass.
+    limits: &'static [Limit],
     /// Settings passed to the program, recorded with the result.
     arguments: &'static [&'static str],
     /// The seed of its random data.
     seed: u64,
 }
 
-const BENCHMARKS: [Benchmark; 4] = [
-    Benchmark { name: "save", package: "valkyrie-save", example: "measure", arguments: &["--bench"], seed: 1 },
-    Benchmark { name: "workload", package: "valkyrie-ecs", example: "workload", arguments: &["--bench"], seed: 1 },
-    Benchmark { name: "vehicles", package: "valkyrie-vehicle", example: "traffic", arguments: &["--bench"], seed: 1 },
-    Benchmark { name: "pile", package: "valkyrie-physics", example: "pile", arguments: &["--bench"], seed: 1 },
+/// A value whose name ends in `ends` may not be above `most`. Over a limit that `fails`, the
+/// run is a failure; over one that does not, the person has to agree.
+struct Limit {
+    ends: &'static str,
+    most: f64,
+    fails: bool,
+}
+
+/// The two gates for graphics time and the one for its memory, at the default setting (M6-10).
+const FRAME_LIMITS: [Limit; 3] = [
+    Limit { ends: ".default.gpu", most: 13.0, fails: false },
+    Limit { ends: ".default.gpu_p99", most: 16.6, fails: true },
+    Limit { ends: "memory.used", most: 6144.0, fails: true },
+];
+
+const fn example(
+    name: &'static str,
+    package: &'static str,
+    example: &'static str,
+    arguments: &'static [&'static str],
+) -> Benchmark {
+    Benchmark { name, package, example, in_library: false, limits: &[], arguments, seed: 1 }
+}
+
+const BENCHMARKS: [Benchmark; 5] = [
+    example("save", "valkyrie-save", "measure", &["--bench"]),
+    example("workload", "valkyrie-ecs", "workload", &["--bench"]),
+    example("vehicles", "valkyrie-vehicle", "traffic", &["--bench"]),
+    example("pile", "valkyrie-physics", "pile", &["--bench"]),
+    Benchmark {
+        name: "frame",
+        package: "valkyrie-render",
+        example: "frame_speed",
+        in_library: true,
+        limits: &FRAME_LIMITS,
+        arguments: &[],
+        seed: 1,
+    },
 ];
 
 /// One measured value over the five runs.
@@ -147,8 +185,13 @@ fn measure(benchmark: &Benchmark, force: bool) -> Result<Record> {
     let root = util::root();
     // Build before the idle check: compiling is exactly what must not run beside a measurement.
     let mut build = Command::new("cargo");
-    build.current_dir(&root).args(["build", "--release", "--quiet", "-p", benchmark.package]);
-    util::run(build.args(["--example", benchmark.example]), "fix the build")?;
+    if benchmark.in_library {
+        build.current_dir(&root).args(["test", "--release", "--quiet", "-p", benchmark.package, "--lib", "--no-run"]);
+    } else {
+        build.current_dir(&root).args(["build", "--release", "--quiet", "-p", benchmark.package]);
+        build.args(["--example", benchmark.example]);
+    }
+    util::run(&mut build, "fix the build")?;
     // Where that build put it: a stale program elsewhere must not be measured.
     let target = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| "target".into(), std::path::PathBuf::from);
     let program = root.join(target).join("release/examples").join(format!("{}.exe", benchmark.example));
@@ -170,8 +213,18 @@ fn measure(benchmark: &Benchmark, force: bool) -> Result<Record> {
     let mut runs: BTreeMap<String, (String, Vec<f64>)> = BTreeMap::new();
     for run in 1..=RUNS {
         println!("run {run} of {RUNS}");
-        let mut command = Command::new(&program);
-        let out = util::output(command.arg(&scratch).args(benchmark.arguments), "the benchmark program failed")?;
+        let mut command = if benchmark.in_library {
+            // Already built above, so cargo only starts it.
+            let mut cargo = Command::new("cargo");
+            cargo.current_dir(&root).args(["test", "--release", "--quiet", "-p", benchmark.package, "--lib", "--"]);
+            cargo.args(["--ignored", "--nocapture", benchmark.example]);
+            cargo
+        } else {
+            let mut command = Command::new(&program);
+            command.arg(&scratch).args(benchmark.arguments);
+            command
+        };
+        let out = util::output(&mut command, "the benchmark program failed")?;
         for (name, unit, value) in parse(&out) {
             runs.entry(name).or_insert_with(|| (unit, Vec::new())).1.push(value);
         }
@@ -200,10 +253,23 @@ fn measure(benchmark: &Benchmark, force: bool) -> Result<Record> {
     })
 }
 
+/// The values over a limit: those that fail, and those the person has to agree to.
+fn over_limits(limits: &[Limit], values: &BTreeMap<String, Value>) -> (Vec<String>, Vec<String>) {
+    let (mut failed, mut asked) = (Vec::new(), Vec::new());
+    for limit in limits {
+        for (name, v) in values.iter().filter(|(name, v)| name.ends_with(limit.ends) && v.median > limit.most) {
+            let said = format!("{name} is {:.3} {}, over the limit of {}", v.median, v.unit, limit.most);
+            if limit.fails { failed.push(said) } else { asked.push(said) }
+        }
+    }
+    (failed, asked)
+}
+
 fn print(record: &Record) {
-    println!("\n{:<28} {:>10} {:>10} {:>10}  unit", record.benchmark, "median", "min", "max");
+    let wide = record.values.keys().map(String::len).max().unwrap_or(0).max(28);
+    println!("\n{:<wide$} {:>10} {:>10} {:>10}  unit", record.benchmark, "median", "min", "max");
     for (name, v) in &record.values {
-        println!("{name:<28} {:>10.3} {:>10.3} {:>10.3}  {}", v.median, v.min, v.max, v.unit);
+        println!("{name:<wide$} {:>10.3} {:>10.3} {:>10.3}  {}", v.median, v.min, v.max, v.unit);
     }
     for warning in &record.warnings {
         println!("warning: {warning}");
@@ -217,6 +283,14 @@ fn one(benchmark: &Benchmark, accept: bool, force: bool) -> Result {
     let kept = util::cache_dir()?.join("bench-records").join(format!("{}-{}.json", benchmark.name, record.unix_time));
     util::write(&kept, &json)?;
     println!("record: {}", kept.display());
+
+    let (failed, asked) = over_limits(benchmark.limits, &record.values);
+    for value in &asked {
+        println!("needs your approval: {value}");
+    }
+    if !failed.is_empty() {
+        return Err(Failure::new(failed.join("; "), "make it faster or smaller; see the passes that grew"));
+    }
 
     let accepted = util::root().join("tests/bench").join(format!("{}.json", benchmark.name));
     if accept {
@@ -280,6 +354,22 @@ mod tests {
     fn median_and_spread_of_five_runs() {
         let value = summarize("ms", &[5.0, 1.0, 3.0, 2.0, 4.0]);
         assert_eq!((value.median, value.min, value.max, value.spread), (3.0, 1.0, 5.0, 4.0));
+    }
+
+    #[test]
+    fn a_limit_fails_or_asks_by_the_end_of_a_name() {
+        let mut now = BTreeMap::new();
+        for (name, value) in [
+            ("day.default.gpu", 14.0),
+            ("day.default.gpu_p99", 17.0),
+            ("day.native.gpu_p99", 30.0),
+            ("memory.used", 100.0),
+        ] {
+            now.insert(name.to_string(), summarize("ms", &[value; RUNS]));
+        }
+        let (failed, asked) = over_limits(&FRAME_LIMITS, &now);
+        assert_eq!((failed.len(), asked.len()), (1, 1), "{failed:?} {asked:?}");
+        assert!(failed[0].starts_with("day.default.gpu_p99") && asked[0].starts_with("day.default.gpu "));
     }
 
     #[test]

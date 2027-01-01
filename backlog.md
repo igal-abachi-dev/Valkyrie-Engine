@@ -1940,22 +1940,29 @@ filter for the light itself and a look at it in motion.
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | M | `xtask` | M6-06, M6-09, M0-05 | You | - |
+| Enabler | Critical | In progress | M | `xtask` | M6-06, M6-09, M0-05 | You | Claude |
 
 **What:** Stop small changes from using up the frame.
 
 | Subtask | What to do | Priority | Depends on | Status |
 |---|---|---|---|---|
-| M6-10.1 | Reference views: day, sunset, night, street with trees, and the worst view we can find. | Critical | - | To do |
-| M6-10.2 | Over 13 ms at the default setting: needs your approval. Slowest 1% over 16.6 ms or memory over 6 GB: fails. | Critical | M6-10.1 | To do |
-| M6-10.3 | Compare with spike 9 at native 1440p. | High | M6-10.1 | To do |
-| M6-10.4 | Show in every result which pass grew. | High | M6-10.2 | To do |
+| M6-10.1 | Reference views: day, sunset, night, street with trees, and the worst view we can find. | Critical | - | Done |
+| M6-10.2 | Over 13 ms at the default setting: needs your approval. Slowest 1% over 16.6 ms or memory over 6 GB: fails. | Critical | M6-10.1 | Done |
+| M6-10.3 | Compare with spike 9 at native 1440p. | High | M6-10.1 | Done |
+| M6-10.4 | Show in every result which pass grew. | High | M6-10.2 | In review |
 | M6-10.5 | You look at all views moving. | High | M6-10.1 | To do |
 
 **Done when:**
 
 - At native 1440p, day, sunset and night are no slower than 13.8, 15.0 and 15.1 ms.
 - You are happy with how it looks in motion.
+
+**Result (2027-01-01):** `cargo xtask bench frame` draws spike 9's city from five views and holds the
+default setting to the limits; all are met (`spikes.md`). It needs spike 9's `city.bin` and the
+textures unpacked by `spike9_textures.py`. At native 1440p day, sunset and night took 10.8, 10.9 and
+13.7 ms, but the engine draws less than the spike did, so the first "Done when" line is not shown like
+for like. No result is accepted yet (`--accept`, after your yes); until then no pass can be named as
+grown. There is no way yet to watch these views moving.
 
 A first demo to look at is in `games/demo` (`view.cmd`): a car on a block course, with 1, 2 and 3 for the hour.
 
