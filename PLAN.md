@@ -524,18 +524,19 @@ Milestone 5 can start once the types in `valkyrie-core` are settled, so two trac
 
 **Goal:** a person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads.
 
-**Build:** `games/telaviv` on the engine alone, with traffic, people, a lived-in building and a day, sunset and night setting.
+**Build:** `games/telaviv` on the engine alone, with traffic, people, a lived-in building and a day, sunset and night setting. **Everything spike 9 showed is in it, as good or better** (task M8-13).
 
 **Worth knowing**
 - `build_city.py` and `fetch_coast.py` make the city. `fleet.h` holds the traffic rules, including what to do with stuck cars.
 - Getting in and out of vehicles was never tested.
-- People keep spike 9's simple walk until milestone 9 brings real animation.
+- People keep spike 9's simple walk, with bending limbs, until milestone 9 brings real animation.
 - Trees, lamp posts and some walls have no collision in spike 9.
 
 **Done when**
 - 60 fps at 1440p output on the minimum PC, slowest 1% under 16.6 ms, measured from frame to frame.
 - Save, load and replay work in the middle of play.
 - Fresh agents widen a street and plant trees, add a drivable car, and fix a broken script, all checked automatically.
+- Beside spike 9, from the same cameras, nothing is missing or worse.
 - You have played it. Then the interfaces are frozen as version 1.
 
 ### 9. Game systems

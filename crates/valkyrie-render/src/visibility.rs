@@ -6,8 +6,10 @@ use crate::{
     Camera, Cluster, Graph, Instance, Material, MeshRange, MeshRecipe, Meshes, ResourceId, ShaderSet, ShaderStruct,
     Vertex,
 };
-use std::collections::BTreeMap;
-use valkyrie_core::{Error, Mat3, Result, Vec3};
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+use valkyrie_core::{Error, Mat3, Result, ThreadPool, Vec3};
 use valkyrie_gpu::{
     Buffer, BufferDesc, Category, Cull, Format, Gpu, Pipeline, RasterPass, State, Texture, TextureDesc,
 };
@@ -54,6 +56,15 @@ pub struct Geometry {
     /// For each mesh, half the size of the box that holds it.
     halves: Vec<[f32; 3]>,
     vertex_count: u32,
+}
+
+/// How many things one job works out: enough that handing it over costs nothing beside it.
+pub(crate) const PIECE: usize = 1024;
+
+/// Runs `work` on pieces of `count` things side by side, and gives the results in their order.
+pub(crate) fn in_pieces<R: Send>(count: usize, work: impl Fn(Range<usize>) -> R + Send + Sync) -> Vec<R> {
+    let pieces = (0..count).step_by(PIECE).map(|first| first..count.min(first + PIECE)).collect();
+    ThreadPool::global().map(pieces, work)
 }
 
 /// Half the size of the box around the mesh's middle that holds all its clusters' boxes.
@@ -231,6 +242,8 @@ pub struct Visibility {
     /// Leave out what is hidden.
     pub occlusion: bool,
     materials: Vec<Material>,
+    /// Room for the bytes of the things, kept so that a city does not ask for it every frame.
+    bytes: Vec<u8>,
     /// An instance whose radius shows as fewer pixels than this is drawn with its coarse mesh.
     pub coarse_below: f32,
     /// Whether to leave out what can be seen through, for a later pass to lay over the light.
@@ -296,6 +309,7 @@ impl Visibility {
             now: 0,
             occlusion: true,
             materials: Vec::new(),
+            bytes: Vec::new(),
             coarse_below: 120.0,
             hide_see_through: false,
         })
@@ -417,94 +431,127 @@ impl Visibility {
             *plane = [n.x, n.y, n.z, 0.0];
         }
 
-        let mut placed = Vec::with_capacity(instances.len() * Placed::BYTES);
-        // Each material once, however many things are made of it.
+        // A city has tens of thousands of things, so they are worked out in pieces side by side.
+        // Each material once, however many things are made of it, in the order they first appear.
+        let firsts = in_pieces(instances.len(), |piece| {
+            let (mut seen, mut order) = (BTreeSet::new(), Vec::new());
+            let mut last = None;
+            for instance in &instances[piece] {
+                let key = instance.material.key();
+                if last.replace(key) != Some(key) && seen.insert(key) {
+                    order.push(instance.material);
+                }
+            }
+            order
+        });
         self.materials.clear();
         let mut known = BTreeMap::new();
-        // Which instances to draw, and whether both sides of their triangles are seen.
-        let mut draws: Vec<(u32, u32, Sides)> = Vec::new();
-        for (number, instance) in instances.iter().enumerate() {
-            let range = |id: crate::MeshId| {
-                geometry.ranges.get(id.0 as usize).copied().ok_or_else(|| {
-                    let message = "an instance names a mesh that is not in this geometry";
-                    Error::new("render.bad_mesh", message, "use the IDs of the meshes uploaded")
-                })
-            };
-            let mut mesh = range(instance.mesh)?;
-            let scale = instance.scale.abs();
-            let largest = scale.x.max(scale.y).max(scale.z);
-            let rows = |position: [f64; 3], rotation| {
-                let turned = Mat3::from_quat(rotation);
-                let at = from_eye(position);
-                [0, 1, 2].map(|i| {
-                    let row = turned.row(i) * instance.scale;
-                    [row.x, row.y, row.z, at.to_array()[i]]
-                })
-            };
-            let now = rows(instance.position, instance.rotation);
-            // The sphere around a mesh, as this instance places it.
-            let sphere = |mesh: &MeshRange| {
-                let local = Vec3::from_array(mesh.centre);
-                let centre = Vec3::from_array(now.map(|r| Vec3::new(r[0], r[1], r[2]).dot(local) + r[3]));
-                (centre, mesh.radius * largest)
-            };
-            let (mut centre, mut radius) = sphere(&mesh);
-            if let Some(coarse) = instance.coarse {
-                let away = (centre.length() - radius).max(camera.near);
-                if radius / away / tan_x * width as f32 * 0.5 < self.coarse_below {
-                    mesh = range(coarse)?;
-                    // It has its own middle and size.
-                    (centre, radius) = sphere(&mesh);
-                }
+        for material in firsts.into_iter().flatten() {
+            if let Entry::Vacant(entry) = known.entry(material.key()) {
+                material.check()?;
+                entry.insert(self.materials.len() as u32);
+                self.materials.push(material);
             }
-            // Which way a cluster faces is only carried over by a turn and one size for all axes.
-            // A mirrored mesh has its front faces wound the other way round.
-            let size = instance.scale;
-            let mirrored = size.x * size.y * size.z < 0.0;
-            let even = size.min_element() > 0.0 && size.max_element() - size.min_element() <= 1e-3 * largest;
-            let material = match known.get(&instance.material.key()) {
-                Some(&at) => at,
-                None => {
-                    instance.material.check()?;
-                    let at = self.materials.len() as u32;
-                    self.materials.push(instance.material);
-                    known.insert(instance.material.key(), at);
-                    at
-                }
-            };
-            let holes = instance.material.cutout && instance.material.opacity >= 1.0;
-            let cut = match instance.material.colour_map.filter(|_| holes) {
-                Some(map) => Some(*self.maps.get(map.0 as usize).ok_or_else(|| {
-                    let message = "a cut-out material names a texture that this renderer does not have";
-                    Error::new("render.bad_material", message, "give it a texture through `add_texture`")
-                })?),
-                None => None,
-            };
-            Placed {
-                rows: now,
-                previous: rows(instance.previous_position, instance.previous_rotation),
-                cluster_first: mesh.cluster_first,
-                cluster_count: mesh.cluster_count,
-                largest_scale: largest,
-                // Both sides of a cut-out are seen, so none of its clusters faces wholly away.
-                flags: u32::from(!even) | u32::from(cut.is_some()) << 1,
-                material,
-                variation: instance.variation,
-                cut: cut.unwrap_or(u32::MAX),
-                cut_tile: instance.material.tile,
-            }
-            .put(&mut placed);
-            // Wholly outside the view: no need to ask cluster by cluster.
-            let outside = planes.iter().any(|p| Vec3::new(p[0], p[1], p[2]).dot(centre) + p[3] < -radius);
-            let left_out = self.hide_see_through && instance.material.opacity < 1.0;
-            if !outside && !left_out && mesh.cluster_count > 0 {
-                let sides = match cut {
-                    Some(_) => Sides::Cut,
-                    None if mesh.two_sided || mirrored => Sides::Both,
-                    None => Sides::Front,
+        }
+
+        let mut placed = std::mem::take(&mut self.bytes);
+        placed.resize(instances.len() * Placed::BYTES, 0);
+        let (maps, coarse_below, hide_see_through) = (&self.maps, self.coarse_below, self.hide_see_through);
+        let pieces: Vec<_> =
+            instances.chunks(PIECE).zip(placed.chunks_mut(PIECE * Placed::BYTES)).enumerate().collect();
+        let made = ThreadPool::global().map(pieces, |(piece, (things, out))| -> Result<Vec<(u32, u32, Sides)>> {
+            let mut bytes = Vec::with_capacity(out.len());
+            // Which instances to draw, and whether both sides of their triangles are seen.
+            let mut draws = Vec::new();
+            let mut last = None;
+            for (number, instance) in (piece * PIECE..).zip(things) {
+                let range = |id: crate::MeshId| {
+                    geometry.ranges.get(id.0 as usize).copied().ok_or_else(|| {
+                        let message = "an instance names a mesh that is not in this geometry";
+                        Error::new("render.bad_mesh", message, "use the IDs of the meshes uploaded")
+                    })
                 };
-                draws.push((number as u32, mesh.cluster_count.div_ceil(32), sides));
+                let mut mesh = range(instance.mesh)?;
+                let scale = instance.scale.abs();
+                let largest = scale.x.max(scale.y).max(scale.z);
+                let rows = |position: [f64; 3], rotation| {
+                    let turned = Mat3::from_quat(rotation);
+                    let at = from_eye(position);
+                    [0, 1, 2].map(|i| {
+                        let row = turned.row(i) * instance.scale;
+                        [row.x, row.y, row.z, at.to_array()[i]]
+                    })
+                };
+                let now = rows(instance.position, instance.rotation);
+                // The sphere around a mesh, as this instance places it.
+                let sphere = |mesh: &MeshRange| {
+                    let local = Vec3::from_array(mesh.centre);
+                    let centre = Vec3::from_array(now.map(|r| Vec3::new(r[0], r[1], r[2]).dot(local) + r[3]));
+                    (centre, mesh.radius * largest)
+                };
+                let (mut centre, mut radius) = sphere(&mesh);
+                if let Some(coarse) = instance.coarse {
+                    let away = (centre.length() - radius).max(camera.near);
+                    if radius / away / tan_x * width as f32 * 0.5 < coarse_below {
+                        mesh = range(coarse)?;
+                        // It has its own middle and size.
+                        (centre, radius) = sphere(&mesh);
+                    }
+                }
+                // Which way a cluster faces is only carried over by a turn and one size for all
+                // axes. A mirrored mesh has its front faces wound the other way round.
+                let size = instance.scale;
+                let mirrored = size.x * size.y * size.z < 0.0;
+                let even = size.min_element() > 0.0 && size.max_element() - size.min_element() <= 1e-3 * largest;
+                let key = instance.material.key();
+                let material = match last.filter(|(before, _)| *before == key) {
+                    Some((_, at)) => at,
+                    None => known[&key],
+                };
+                last = Some((key, material));
+                let holes = instance.material.cutout && instance.material.opacity >= 1.0;
+                let cut = match instance.material.colour_map.filter(|_| holes) {
+                    Some(map) => Some(*maps.get(map.0 as usize).ok_or_else(|| {
+                        let message = "a cut-out material names a texture that this renderer does not have";
+                        Error::new("render.bad_material", message, "give it a texture through `add_texture`")
+                    })?),
+                    None => None,
+                };
+                // Most things stand still, and then where they were is where they are.
+                let still =
+                    instance.previous_position == instance.position && instance.previous_rotation == instance.rotation;
+                Placed {
+                    rows: now,
+                    previous: if still { now } else { rows(instance.previous_position, instance.previous_rotation) },
+                    cluster_first: mesh.cluster_first,
+                    cluster_count: mesh.cluster_count,
+                    largest_scale: largest,
+                    // Both sides of a cut-out are seen, so none of its clusters faces wholly away.
+                    flags: u32::from(!even) | u32::from(cut.is_some()) << 1,
+                    material,
+                    variation: instance.variation,
+                    cut: cut.unwrap_or(u32::MAX),
+                    cut_tile: instance.material.tile,
+                }
+                .put(&mut bytes);
+                // Wholly outside the view: no need to ask cluster by cluster.
+                let outside = planes.iter().any(|p| Vec3::new(p[0], p[1], p[2]).dot(centre) + p[3] < -radius);
+                let left_out = hide_see_through && instance.material.opacity < 1.0;
+                if !outside && !left_out && mesh.cluster_count > 0 {
+                    let sides = match cut {
+                        Some(_) => Sides::Cut,
+                        None if mesh.two_sided || mirrored => Sides::Both,
+                        None => Sides::Front,
+                    };
+                    draws.push((number as u32, mesh.cluster_count.div_ceil(32), sides));
+                }
             }
+            out.copy_from_slice(&bytes);
+            Ok(draws)
+        });
+        let mut draws = Vec::new();
+        for piece in made {
+            draws.extend(piece?);
         }
 
         let needed = instances.len().max(1);
@@ -551,6 +598,7 @@ impl Visibility {
         if !placed.is_empty() {
             gpu.write_buffer(instance_buffer, 0, &placed)?;
         }
+        self.bytes = placed;
         gpu.write_buffer(pictures.counts, 0, &[0; 8])?;
         self.before = Some((*camera, self.jitter));
 

@@ -3,7 +3,9 @@
 
 use crate::rays::Rays;
 use crate::shading::{Lit, Shading};
-use crate::{Camera, Capture, Executor, Geometry, Graph, Image, Look, Meshes, Paint, Painter, Picture, Shape};
+use crate::{
+    Camera, Capture, Executor, Geometry, Graph, Image, Instance, Look, Meshes, Paint, Painter, Picture, Shape,
+};
 use crate::{Material, Shapes, TextureId, TextureKind, Visibility, overlay};
 use valkyrie_core::{Error, Result};
 use valkyrie_gpu::{Gpu, PassTime, Settings, State, Surface, Texture};
@@ -78,6 +80,8 @@ struct Drawer {
     jitters: u32,
     jitter_before: Option<[f32; 2]>,
     executor: Executor,
+    /// Room for a picture's things and its drawn lines together, kept from frame to frame.
+    joined: Vec<Instance>,
 }
 
 impl Drawer {
@@ -102,6 +106,7 @@ impl Drawer {
             jitters: 0,
             jitter_before: None,
             executor: Executor::new(),
+            joined: Vec::new(),
         })
     }
 
@@ -139,28 +144,30 @@ impl Drawer {
         self.visibility.hide_see_through = look == Look::Lit;
         self.visibility.sharper = worked[0] as f32 / size[0] as f32;
 
-        let mut paints: Vec<Paint> = (picture.colours.iter().zip(&picture.ids))
-            .map(|(&colour, &id)| Paint { colour, key: (id ^ (id >> 32)) as u32, flat: false })
-            .collect();
         // Lines and words come after the things: what a pixel of theirs stands for is nothing.
         let cube = self.shapes.mesh(Shape::Box);
-        let mut instances = picture.instances.clone();
-        for (instance, colour) in overlay::boxes(&picture.lines, &picture.notes, camera, worked, cube) {
-            let mut instance = instance;
-            // A drawn colour is what the screen is to show, so the light for it is worked back.
-            let colour_light = colour.map(|c| crate::material::light_of(c.clamp(0.0, 1.0)));
-            instance.material = Material { colour: colour_light, unlit: true, ..Material::default() };
-            instances.push(instance);
-            paints.push(Paint { colour, key: 0, flat: true });
-        }
+        let drawn = overlay::boxes(&picture.lines, &picture.notes, camera, worked, cube);
+        // A city's things are many megabytes, so they are copied only to have lines after them.
+        let instances: &[Instance] = if drawn.is_empty() {
+            &picture.instances
+        } else {
+            self.joined.clear();
+            self.joined.extend_from_slice(&picture.instances);
+            self.joined.extend(drawn.iter().map(|(instance, colour)| {
+                // A drawn colour is what the screen is to show, so the light for it is worked back.
+                let colour = colour.map(|c| crate::material::light_of(c.clamp(0.0, 1.0)));
+                Instance { material: Material { colour, unlit: true, ..Material::default() }, ..*instance }
+            }));
+            &self.joined
+        };
         let mut graph = Graph::new();
         let gpu = &mut self.gpu;
         self.visibility.maps = self.shading.texture_indices(gpu)?;
-        let seen = self.visibility.draw(gpu, &mut graph, &self.geometry, camera, worked, &instances)?;
+        let seen = self.visibility.draw(gpu, &mut graph, &self.geometry, camera, worked, instances)?;
         // The picture as it is seen is lit from the materials; the others are drawn to be read.
         if look == Look::Lit {
             let coarse_below = self.visibility.coarse_below;
-            let traced = self.rays.update(gpu, &mut graph, &self.geometry, camera, worked, coarse_below, &instances)?;
+            let traced = self.rays.update(gpu, &mut graph, &self.geometry, camera, worked, coarse_below, instances)?;
             let (sun, sky, lamps) = (picture.sun, picture.sky, picture.lamps.as_slice());
             let decals = picture.decals.as_slice();
             let lens = picture.lens;
@@ -183,6 +190,13 @@ impl Drawer {
             self.executor.run(gpu, graph)?;
             Ok(self.shading.picture().expect("drawn above"))
         } else {
+            let things = (picture.colours.iter().zip(&picture.ids)).map(|(&colour, &id)| Paint {
+                colour,
+                key: (id ^ (id >> 32)) as u32,
+                flat: false,
+            });
+            let lines = drawn.iter().map(|&(_, colour)| Paint { colour, key: 0, flat: true });
+            let paints: Vec<Paint> = things.chain(lines).collect();
             self.painter.paint(gpu, &mut graph, seen, &paints, size, look)?;
             self.executor.run(gpu, graph)?;
             Ok(self.painter.picture().expect("painted above"))
@@ -592,7 +606,7 @@ impl Screen {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Blender, Lens, Shape, Snapshot, Thing, daylight};
+    use crate::{Blender, Lens, Material, Shape, Snapshot, Thing, daylight};
     use valkyrie_core::{Quat, Vec3};
 
     /// One frame after what was drawn before, as on a screen, and how bright it is.
@@ -642,5 +656,43 @@ mod tests {
         // From then on it holds still.
         let steady = &after[60..];
         assert!(steady.iter().max().unwrap() - steady.iter().min().unwrap() <= 4, "{steady:?}");
+    }
+
+    #[test]
+    fn things_far_down_a_long_list_are_drawn_as_at_its_start() {
+        let mut offscreen = Offscreen::open(&Default::default()).expect("a graphics card");
+        let thing = |id: u64, position: [f64; 3], size: [f32; 3], colour: [f32; 3], glow: f32| Thing {
+            id,
+            shape: Shape::Box,
+            position,
+            rotation: Quat::IDENTITY,
+            scale: Vec3::from_array(size),
+            colour,
+            material: Material { glow: [glow; 3], ..Default::default() },
+        };
+        let near = [
+            thing(5001, [0.0, -0.5, 0.0], [20.0, 1.0, 20.0], [0.5, 0.5, 0.5], 0.0),
+            thing(5002, [-1.0, 0.5, 0.0], [1.0; 3], [0.7, 0.1, 0.1], 0.0),
+            thing(5003, [1.5, 0.5, 0.0], [0.5; 3], [1.0, 0.8, 0.5], 4.0),
+        ];
+        // Several jobs' worth of things far behind the eye, of materials the near ones do not have.
+        let far = (0..3 * crate::visibility::PIECE as u64).map(|n| {
+            let colour = [(n % 7) as f32 / 7.0, 0.3, 0.9];
+            thing(n + 1, [(n % 50) as f64, 0.0, 500.0 + (n / 50) as f64], [0.5; 3], colour, 0.0)
+        });
+        let (sun, night) = daylight(20.0);
+        let camera = Camera::looking_at([0.0, 2.0, 5.0], [0.0, 0.3, 0.0], 60.0);
+        let mut capture = |things: Vec<Thing>, look| {
+            let sky = crate::Sky { night, ..Default::default() };
+            let snapshot = Snapshot { things, sun, sky, lens: Lens::default(), ..Snapshot::default() };
+            let picture = Blender::default().picture(offscreen.shapes(), &snapshot, &snapshot, 1.0);
+            offscreen.capture(&picture, &camera, [160, 90], look).unwrap().image.pixels
+        };
+        let long: Vec<Thing> = far.chain(near).collect();
+        for look in [Look::Lit, Look::Normal, Look::Object] {
+            let (short, long) = (capture(near.to_vec(), look), capture(long.clone(), look));
+            let different = short.iter().zip(&long).filter(|(a, b)| a != b).count();
+            assert_eq!(different, 0, "{look:?}");
+        }
     }
 }

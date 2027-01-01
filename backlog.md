@@ -45,7 +45,7 @@ Made on 30 December 2026 from the milestones in `PLAN.md`. It holds 13 epics, 12
 | **M5** First picture | The city's shapes on screen and in screenshots, from Rust. | Critical | M1 | 11 | 48 | In progress |
 | **M6** Full picture | Match spike 9's look and speed in the engine, then make room. | High | M5 | 23 | 74 | In progress |
 | **M7** Assets and streaming | Get art in quickly and cross the city without stalls. | High | M5 | 9 | 36 | To do |
-| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 12 | 53 | In progress |
+| **M8** Playable slice | A person walks through Tel Aviv, takes a car, crashes it into a building, saves, quits and loads. | High | M2, M3, M4, M6, M7 | 13 | 66 | In progress |
 | **M9** Game systems | The parts every game needs, side by side. Each starts with one short test that can still change the choice. | Medium | M8 | 12 | 55 | To do |
 | **M10** Networking | Four players in the city over a real connection. | Medium | M8 | 7 | 23 | To do |
 | **M11** Scale and hardware | More cards, more destruction, higher settings. | Medium | M8 | 6 | 19 | To do |
@@ -2632,7 +2632,7 @@ over 2 km from north to south (and squeezed about 2 m from east to west). Keep t
 
 | Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
 |---|---|---|---|---|---|---|---|
-| Enabler | Critical | To do | L | everything | M8-02, M8-03, M8-04, M8-05, M8-06 | Automatic | - |
+| Enabler | Critical | To do | L | everything | M8-02, M8-03, M8-04, M8-05, M8-06, M8-13 | Automatic | - |
 
 **What:** The whole game within its budget, not each part alone.
 
@@ -2751,6 +2751,41 @@ times. `car`, the motorcycle and the tank give the figures they gave before. The
 of 200 road cars against 200 plain ones is not measured. Wet roads (`RoadWetness`) lengthen the hatch's
 stop from 100 km/h from 35.3 to 49.7 m; the 30% of grip lost is an estimate. Loose ground takes grip
 by its own `Surface.friction`. How it feels by hand is the person's to say.
+
+### M8-13 Everything spike 9 showed
+
+| Type | Priority | Status | Size | Crate or area | Depends on | Review | Owner |
+|---|---|---|---|---|---|---|---|
+| Story | Critical | To do | L | `games/telaviv`, `render` | M8-01, M8-02, M8-03, M8-04, M8-05, M7-03, M7-04, M6-09 | You | - |
+
+**What:** As the person, I see in the engine everything spike 9 drew and did, as good or better.
+Nothing is left out (your decision, 2027-01-01).
+
+**Start from:** `spikes/09-combined`: `build_city.py`, `main.cpp`, `combined.hlsl`, `view.cmd`.
+
+**Already covered elsewhere:** buildings, roads, coast and marina (M8-01), 280 cars (M8-02), 700
+people and 180 cyclists (M8-03), getting in, driving and getting out of the car, motorcycle and tank
+(M8-04), the lived-in building and the truck (M8-05), textures and models (M7-03, M7-04), chunks
+loading as you move (M7-06). Sea, sky, clouds, sun, moon, bloom, exposure and upscaling are built (M6).
+Below is what no task covered.
+
+| Subtask | What to do | Priority | Depends on | Status |
+|---|---|---|---|---|
+| M8-13.1 | Fronts of buildings: windows, balcony bands, brick, plaster and painted walls, glass towers, and windows lit at night, each its own colour and brightness. Materials have no glow picture yet. | Critical | - | To do |
+| M8-13.2 | Road markings and cycle paths; the shore cut pixel by pixel between sea, sand and earth; foam along breakwaters. | High | - | To do |
+| M8-13.3 | The water's edge: piers, sail and motor boats that rise and roll, beach umbrellas, palms along the promenade. | High | - | To do |
+| M8-13.4 | Street things: lamp posts, benches, bins, plants, hydrants, barriers, barrels, crates, covered parked cars, tanks and panels on roofs, the fountain. Spike 9's downloaded models, through the importer. | High | - | To do |
+| M8-13.5 | Every lamp at night inside the budget: 1,600 street lamps, a headlight on each car, 48 lamps in rooms. The 1,666 street lamps are already in the speed check (9.0 ms at the default setting); headlights and room lamps are not, and lamps crowded together cost far more (M6-09.1). | Critical | - | To do |
+| M8-13.6 | People with bodies, 200 of them walking with bending limbs as spike 9's do (M6-02.2 and one walk; blending stays in M9-01). Cars, cycles, motorcycle and tank with their shapes and wheels. | High | - | To do |
+| M8-13.7 | The piles of crates that balls hit, and the truck crash on a key, with a key that puts the building back. | High | - | To do |
+| M8-13.8 | `games/telaviv/view.cmd` with spike 9's controls: free camera and tour, viewpoints (beach, marina, sea, sky), 1 2 3 for night, sunset and midday, pause, drive, change vehicle, stand it up, picture size and 4K. | High | - | To do |
+| M8-13.9 | Still things stay on the card and only what moved is sent: recording a frame of the city under 3 ms. It took 9 to 12 ms for about 45,000 things (M6-10). | Critical | - | To do |
+| M8-13.10 | Side by side with spike 9 from the same cameras, still and moving; `cargo xtask bench frame` draws the game's city in place of its stand-in. You look. | Critical | M8-13.1, M8-13.2, M8-13.3, M8-13.4, M8-13.5, M8-13.6, M8-13.7 | To do |
+
+**Done when:**
+
+- Beside spike 9, from the same cameras, you find nothing missing and nothing worse.
+- At native 1440p with everything in, day, sunset and night are no slower than 13.8, 15.0 and 15.1 ms.
 
 ## M9. Game systems
 

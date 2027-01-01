@@ -313,7 +313,14 @@ impl Commands<'_> {
         let slot = self.gpu.resources.accel_mut(scene)?;
         // SAFETY: plain queries of live buffers.
         let (result, scratch) = unsafe { (slot.result.GetGPUVirtualAddress(), slot.scratch.GetGPUVirtualAddress()) };
-        slot.shapes = instances.iter().map(|i| i.shape).collect();
+        // Neighbours are mostly of one shape, and a set of tens of thousands of them is slow to make.
+        slot.shapes.clear();
+        let mut last = None;
+        for instance in instances {
+            if last.replace(instance.shape) != Some(instance.shape) {
+                slot.shapes.insert(instance.shape);
+            }
+        }
         if !std::mem::replace(&mut slot.built, true) {
             self.gpu.journal.built.push(scene);
         }

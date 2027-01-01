@@ -2,8 +2,9 @@
 //! stand, built every frame from the instances that are drawn.
 
 use crate::lights::{AIMED, EmitterRow};
+use crate::visibility::in_pieces;
 use crate::{Camera, Geometry, Graph, Instance, Material, MeshRange, ResourceId, ShaderStruct, Vertex};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use valkyrie_core::{Mat3, Result, Vec3};
 use valkyrie_gpu::{Accel, AccelInstance, Buffer, BufferDesc, Category, Gpu, State, Triangles};
 
@@ -113,57 +114,72 @@ impl Rays {
         let _ = up;
         let tan_x = right.length();
 
-        let mut placements = Vec::with_capacity(instances.len());
-        // Glowing things, each with how much it may matter from where the eye is.
-        let mut glowing: Vec<(f32, EmitterRow)> = Vec::new();
-        // For each mesh that has no structure yet, how near its nearest instance is.
-        let mut wanted: BTreeMap<usize, f32> = BTreeMap::new();
-        for (number, instance) in instances.iter().enumerate() {
-            // Drawn lines are only to be looked at.
-            // What can be seen through is not in the visibility buffer and is drawn by its rays.
-            if instance.material.unlit && instance.material.glow == [0.0; 3] && instance.material.opacity >= 1.0 {
-                continue;
-            }
-            let turned = Mat3::from_quat(instance.rotation);
-            let at = [0, 1, 2].map(|i| (instance.position[i] - camera.position[i]) as f32);
-            let rows: [[f32; 4]; 3] = [0, 1, 2].map(|i| {
-                let row = turned.row(i) * instance.scale;
-                [row.x, row.y, row.z, at[i]]
-            });
-            let scale = instance.scale.abs();
-            let largest = scale.x.max(scale.y).max(scale.z);
-            let sphere = |mesh: &MeshRange| {
-                let local = Vec3::from_array(mesh.centre);
-                let centre = Vec3::from_array(rows.map(|r| Vec3::new(r[0], r[1], r[2]).dot(local) + r[3]));
-                (centre, mesh.radius * largest)
-            };
-            let (mut mesh, mut fallback) = (instance.mesh.0 as usize, instance.coarse.map(|c| c.0 as usize));
-            let Some(range) = ranges.get(mesh) else { continue };
-            let (centre, radius) = sphere(range);
-            let away = centre.length();
-            if centre.dot(forward) + radius < 0.0 && away > NEAR_BEHIND && radius < SMALL_BEHIND * away {
-                continue;
-            }
-            if let Some(coarse) = fallback {
-                let pixels = radius / (away - radius).max(camera.near) / tan_x * size[0] as f32 * 0.5;
-                if pixels < coarse_below * COARSER && coarse < ranges.len() {
-                    (mesh, fallback) = (coarse, Some(mesh));
+        let shapes = &self.shapes;
+        let made = in_pieces(instances.len(), |piece| {
+            let mut placements = Vec::with_capacity(piece.len());
+            // Glowing things, each with how much it may matter from where the eye is.
+            let mut glowing: Vec<(f32, EmitterRow)> = Vec::new();
+            // For each mesh that has no structure yet, how near its nearest instance is.
+            let mut wanted: BTreeMap<usize, f32> = BTreeMap::new();
+            for (number, instance) in piece.clone().zip(&instances[piece]) {
+                // Drawn lines are only to be looked at.
+                // What can be seen through is not in the visibility buffer and is drawn by its rays.
+                if instance.material.unlit && instance.material.glow == [0.0; 3] && instance.material.opacity >= 1.0 {
+                    continue;
+                }
+                let turned = Mat3::from_quat(instance.rotation);
+                let at = [0, 1, 2].map(|i| (instance.position[i] - camera.position[i]) as f32);
+                let rows: [[f32; 4]; 3] = [0, 1, 2].map(|i| {
+                    let row = turned.row(i) * instance.scale;
+                    [row.x, row.y, row.z, at[i]]
+                });
+                let scale = instance.scale.abs();
+                let largest = scale.x.max(scale.y).max(scale.z);
+                let sphere = |mesh: &MeshRange| {
+                    let local = Vec3::from_array(mesh.centre);
+                    let centre = Vec3::from_array(rows.map(|r| Vec3::new(r[0], r[1], r[2]).dot(local) + r[3]));
+                    (centre, mesh.radius * largest)
+                };
+                let (mut mesh, mut fallback) = (instance.mesh.0 as usize, instance.coarse.map(|c| c.0 as usize));
+                let Some(range) = ranges.get(mesh) else { continue };
+                let (centre, radius) = sphere(range);
+                let away = centre.length();
+                if centre.dot(forward) + radius < 0.0 && away > NEAR_BEHIND && radius < SMALL_BEHIND * away {
+                    continue;
+                }
+                if let Some(coarse) = fallback {
+                    let pixels = radius / (away - radius).max(camera.near) / tan_x * size[0] as f32 * 0.5;
+                    if pixels < coarse_below * COARSER && coarse < ranges.len() {
+                        (mesh, fallback) = (coarse, Some(mesh));
+                    }
+                }
+                if shapes[mesh].is_none() {
+                    let nearest = wanted.entry(mesh).or_insert(f32::MAX);
+                    *nearest = nearest.min(away - radius);
+                }
+                let mask = match (instance.material.opacity < 1.0, instance.material.glow == [0.0; 3]) {
+                    (true, _) => MASK_CLEAR,
+                    (false, true) => MASK_ALL | MASK_LAMP,
+                    (false, false) => MASK_ALL,
+                };
+                let holes = instance.material.cutout && instance.material.opacity >= 1.0;
+                placements.push(Placement { number: number as u32, mesh, fallback, rows, mask, holes });
+                if mask == MASK_ALL {
+                    let row = emitter(&instance.material, &rows, range.centre, geometry.halves()[mesh], number as u32);
+                    glowing.push((weight_of(&row), row));
                 }
             }
-            if self.shapes[mesh].is_none() {
+            (placements, glowing, wanted)
+        });
+        let mut placements = Vec::with_capacity(instances.len());
+        let mut glowing = Vec::new();
+        let mut wanted: BTreeMap<usize, f32> = BTreeMap::new();
+        for (placed, glow, want) in made {
+            placements.extend(placed);
+            glowing.extend(glow);
+            for (mesh, away) in want {
                 let nearest = wanted.entry(mesh).or_insert(f32::MAX);
-                *nearest = nearest.min(away - radius);
-            }
-            let mask = match (instance.material.opacity < 1.0, instance.material.glow == [0.0; 3]) {
-                (true, _) => MASK_CLEAR,
-                (false, true) => MASK_ALL | MASK_LAMP,
-                (false, false) => MASK_ALL,
-            };
-            let holes = instance.material.cutout && instance.material.opacity >= 1.0;
-            placements.push(Placement { number: number as u32, mesh, fallback, rows, mask, holes });
-            if mask == MASK_ALL {
-                let row = emitter(&instance.material, &rows, range.centre, geometry.halves()[mesh], number as u32);
-                glowing.push((weight_of(&row), row));
+                *nearest = nearest.min(away);
             }
         }
 
@@ -212,8 +228,11 @@ impl Rays {
         self.report = RayReport { placed: scene.len(), built: build.len(), waiting: queue.len() - build.len() };
 
         // Those that matter most are aimed at, among those that rays can hit yet.
-        let placed: BTreeSet<u32> = scene.iter().map(|placed| placed.id).collect();
-        glowing.retain(|(_, row)| placed.contains(&row.number));
+        let mut placed = vec![false; instances.len()];
+        for at in &scene {
+            placed[at.id as usize] = true;
+        }
+        glowing.retain(|(_, row)| placed[row.number as usize]);
         glowing.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.number.cmp(&b.1.number)));
         glowing.truncate(AIMED);
         let mut emitters = Vec::with_capacity(AIMED * EmitterRow::BYTES);
@@ -238,7 +257,10 @@ impl Rays {
             self.first = Some((gpu.create_buffer(&desc)?, room));
         }
         let (accel, buffer) = (self.scene.expect("made above").0, self.first.expect("made above").0);
-        let bytes: Vec<u8> = first.as_flattened().iter().flat_map(|n| n.to_le_bytes()).collect();
+        let mut bytes = Vec::with_capacity(first.len() * 8);
+        for number in first.as_flattened() {
+            bytes.extend_from_slice(&number.to_le_bytes());
+        }
         gpu.write_buffer(buffer, 0, &bytes)?;
         let glow_buffer = match self.emitters {
             Some(buffer) => buffer,
